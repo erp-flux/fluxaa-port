@@ -23,6 +23,13 @@ class AssistantRun(AppendOnlyModel):
         REMARKS = "REMARKS", _("Draft remarks for the statement of facts")
         BRIEF = "BRIEF", _("Brief of the port")
         QUESTION = "QUESTION", _("Question on the registry of the port")
+        # v1.9: the assistant serves every role within its rights, drafts and translates
+        MYCALLS = "MYCALLS", _("Brief of one's calls")
+        TRANSL = "TRANSL", _("Translation of a text")
+        DRAFT = "DRAFT", _("Draft (incident review, minutes)")
+        COMMENT = "COMMENT", _("Commentary of a report")
+        INVOICE = "INVOICE", _("Reading of an invoice")
+        CLAUSE = "CLAUSE", _("Reading of charter-party clauses")
 
     class Status(models.TextChoices):
         OK = "OK", _("Completed")

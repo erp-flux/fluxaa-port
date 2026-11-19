@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import zoneinfo
+from urllib.parse import quote
 
 from django.conf import settings
 from django.shortcuts import redirect
@@ -71,8 +72,9 @@ class MfaEnforcementMiddleware:
             and not request.path.startswith(EXEMPT_PREFIXES)
             and not request.path.startswith("/admin/logout")
         ):
-            if not user.mfa_enabled:
-                return redirect("core:mfa_setup")
             if not mfa.session_verified(request):
-                return redirect(f"/compte/mfa/verifier/?next={request.get_full_path()}")
+                # nothing to verify with — no authenticator application, and no code by e-mail for this port: enrol
+                if not mfa.methods(user):
+                    return redirect("core:mfa_setup")
+                return redirect(f"/compte/mfa/verifier/?next={quote(request.get_full_path())}")
         return self.get_response(request)

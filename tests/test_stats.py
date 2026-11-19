@@ -81,6 +81,11 @@ def test_bar_chart_geometry():
     assert len(chart["bars"]) == 3 and chart["bars"][1]["value"] is None and chart["bars"][1]["h"] == 0
     assert chart["bars"][2]["h"] > chart["bars"][0]["h"] > 0
     assert [g["value"] for g in chart["grid"]] == ["1", "2", "3", "4"]  # small counts: one line per unit
+    # each line sits at the height of its own value: the line of 2 at the top of the bar of 2, the line of 4 at the
+    # top of the bar of 4 — not all of them above the chart with « 1 » written where the tallest bar ends
+    heights = [g["y"] for g in chart["grid"]]
+    assert heights == sorted(heights, reverse=True) and min(heights) >= 0
+    assert chart["grid"][1]["y"] == chart["bars"][0]["y"] and chart["grid"][3]["y"] == chart["bars"][2]["y"]
     assert stats.bar_chart([])["bars"] == [] and stats.bar_chart([("a", None)])["grid"] == []
 
 
@@ -92,11 +97,13 @@ def test_statistics_page_roles_and_export(client, world):
     assert response.status_code == 200
     html = response.content.decode()
     assert "<svg" in html and "Jet A-1" in html and "130,7" not in html
+    # the side a stop is attributed to is read in words; the code of the registry stays in the export
+    assert ">SHORE<" not in html and ("<td>the shore</td>" in html or "<td>la terre</td>" in html)
     response = client.get("/statistiques/?from=2020-01-01&to=2020-12-31")
     assert response.status_code == 200
     response = client.get("/statistiques/?format=csv")
     assert response.status_code == 200 and response["Content-Type"].startswith("text/csv")
-    assert "month;calls" in response.content.decode()
+    assert "month;calls" in response.content.decode() and ";SHORE;" in response.content.decode()
     # not for the parties of a call, nor for the master's access
     for role in ("TER", "AGE", "INS"):
         client.logout()
@@ -105,3 +112,27 @@ def test_statistics_page_roles_and_export(client, world):
     client.logout()
     login(client, world, "CAP")
     assert client.get("/statistiques/").status_code == 200
+
+
+@pytest.mark.django_db(databases=["default", "secure"])
+def test_the_statement_of_facts_names_the_side_of_a_stop_in_both_languages(client, world):
+    """The registry stores SHIP, SHORE, WEATHER, THIRD; the paper signed by the parties says it in words, in French
+    and in English like the rest of the statement."""
+    first, _second = past_calls(world)
+    login(client, world, "AGE")
+    response = client.get(f"/escales/{first.pk}/rapport-des-faits/")
+    assert response.status_code == 200
+    paper = response.content.decode()
+    assert "<td>terre / shore</td>" in paper and "<td>SHORE</td>" not in paper
+
+
+def test_a_figure_prepared_as_text_takes_the_decimal_mark_of_the_language():
+    from django.utils import translation
+
+    from apps.registry.templatetags.fluxaa import decimal_mark, stop_side, stop_side_paper
+    with translation.override("fr"):
+        assert decimal_mark("22.0") == "22,0" and decimal_mark("48200") == "48200" and decimal_mark(None) is None
+        assert stop_side("SHIP") == "le navire" and stop_side("") == "non précisé" and stop_side("?") == "non précisé"
+    with translation.override("en"):
+        assert decimal_mark("22.0") == "22.0" and stop_side("WEATHER") == "the weather"
+        assert stop_side_paper("THIRD") == "tiers / third party" and stop_side_paper("") == "—" and stop_side_paper("ELSE") == "ELSE"

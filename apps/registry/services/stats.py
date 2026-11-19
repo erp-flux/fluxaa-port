@@ -287,7 +287,7 @@ def bar_chart(points: list[tuple[str, float | None]], *, unit: str = "", decimal
                      "lx": round(x + bar_w / 2, 1)})
     grid = []
     if decimals == 0 and 0 < top <= 6:  # small counts: one line per unit, no rounded duplicates
-        steps = [(k, k) for k in range(1, int(top) + 1)]
+        steps = [(k, k / top) for k in range(1, int(top) + 1)]  # the line of k sits at k/top of the height, the top one at the top
     else:
         steps = [(top * k / 3, k / 3) for k in range(1, 4)]
     for value, share in steps:

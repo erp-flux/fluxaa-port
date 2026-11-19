@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% trans "Screening lists" %}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><p class="crumb"><a href="{% url 'compliance:hub' %}">{% trans "Vessel compliance" %}</a> › {% trans "Screening lists" %}</p><h1>{% trans "Screening lists" %}</h1>
+  <p style="max-width:84ch">{% trans "The sanctions lists the port follows and the lists of vessels the port or a terminal does not receive. Every vessel declared is screened against the lists in force — by IMO number, by name, by owner and manager — and again when a list changes." %}</p></div></div>
+<div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "List" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Kept by" %}</th><th class="num">{% trans "Entries" %}</th><th>{% trans "Source" %}</th><th>{% trans "Updated" %}</th><th>{% trans "State" %}</th></tr></thead>
+{% for r in rows %}<tr><td><a href="{% url 'compliance:list_detail' r.list.pk %}">{{ r.list.name }}</a></td><td>{{ r.list.get_kind_display }}</td><td>{{ r.list.owner_org|default:_("the port") }}</td><td class="num">{{ r.count }}</td><td class="small">{{ r.list.source }}</td><td class="small"><time>{{ r.list.updated_at|date:"d/m/Y" }}</time> {{ r.list.updated_label }}</td>
+  <td>{% if r.list.is_active %}<span class="chip done">{% trans "in force" %}</span>{% else %}<span class="chip pending">{% trans "not in force" %}</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">{% trans "No list yet." %}</td></tr>{% endfor %}</table></div>
+{% if port_manager or terminal %}<section class="section" style="margin-top:16px"><details class="action"><summary>{% trans "Create a list" %}</summary><div><form method="post" class="form">{% csrf_token %}
+  <label for="ln">{% trans "Name" %}</label><input id="ln" name="name" maxlength="160" required>
+  {% if port_manager %}<label for="lk">{% trans "Kind" %}</label><select id="lk" name="kind">{% for value, label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+  {% else %}<input type="hidden" name="kind" value="EXCLUSION"><input type="hidden" name="own" value="1"><p class="small muted">{% trans "Your own list of vessels your terminal does not receive: read by your terminal and the harbour master's office only." %}</p>{% endif %}
+  <label for="ls">{% trans "Source" %}</label><input id="ls" name="source" maxlength="300" placeholder="{% trans 'Authority, publication, date' %}">
+  <div><button class="btn">{% trans "Create the list" %}</button></div></form></div></details></section>{% endif %}
+{% endblock %}

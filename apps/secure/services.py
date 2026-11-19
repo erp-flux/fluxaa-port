@@ -28,6 +28,8 @@ from .models import SecureAccessLog, SecureAttachment, SecureChainHead, SecureIt
 
 log = logging.getLogger(__name__)
 DEPOSIT_ROLES = {"AGE", "NAV", "SUR", "CAP"}
+# the ship's side acting on its own declaration of security is not an access to what is not its own: no e-mail
+QUIET_ACTIONS = {"CREATE", "DOS_VIEW", "DOS_SIGN", "DOS_AMEND"}
 DB = "secure"
 
 
@@ -69,7 +71,7 @@ def _log(port_code: str, user, role: str, action: str, item=None, detail: str = 
                     "user": entry.user_id, "label": entry.user_label, "role": role, "action": action,
                     "detail": entry.detail, "ip": ip, "prev": entry.prev_hash}
         entry.hash = sha256_hex(canonical_json(material))
-        notify_authority = role != "SUR" and action != "CREATE"
+        notify_authority = role != "SUR" and action not in QUIET_ACTIONS
         entry.notified = notify_authority
         entry.save(using=DB)
         head.last_seq = entry.seq
@@ -175,6 +177,32 @@ def deposit(call, actor, *, kind: str, payload: dict, request=None) -> str:
     return reference
 
 
+def deposit_incident(actor, *, call, vessel_label: str, payload: dict, request=None) -> str:
+    """A security incident (ISPS) reported by anyone of the port community, with or without a call: filed in N4 only.
+    The depositor gets a receipt; the registry keeps nothing."""
+    if actor.user is None or actor.org is None:
+        raise NotVisible()
+    if call is not None and call.is_terminal_state:
+        raise RuleViolation(_("The call is closed."))
+    role = next((r for r in ("SUR", "CAP", "AGE", "NAV", "TER", "SVC", "INS", "APO", "ADM", "COM", "PRE", "DIR") if r in actor.roles), "AGE")
+    port = actor.port
+    year = timezone.now().year
+    with transaction.atomic(using=DB):
+        SecureSequence.objects.using(DB).get_or_create(port_code=port.code, year=year)
+        seq = SecureSequence.objects.using(DB).select_for_update().get(port_code=port.code, year=year)
+        seq.last_value += 1
+        seq.save(using=DB, update_fields=["last_value"])
+        reference = f"N4-{port.code}-{year}-{seq.last_value:04d}"
+        SecureItem(
+            reference=reference, port_code=port.code, call_id=call.pk if call else 0, call_reference=call.reference if call else "",
+            vessel_name=(vessel_label or "")[:120], kind=SecureItem.Kind.INCIDENT, submitted_by_id=actor.user.pk,
+            submitted_by_label=actor.label, submitted_role=role, submitted_org_label=str(actor.org), payload_enc=encrypt(payload),
+        ).save(using=DB)
+    _log(port.code, actor.user, role, "CREATE", SecureItem.objects.using(DB).get(reference=reference), detail=reference, request=request)
+    _alert_security_users(port, reference)
+    return reference
+
+
 def _alert_security_users(port, reference: str) -> None:
     """E-mail without any detail (EF-18.3); no row is written in the operational database."""
     from apps.core.models import User
@@ -211,6 +239,8 @@ def decide(user, port, reference_or_id, *, decision: str, modalities: str, stron
     item, role = _item_for(user, reference_or_id, port)
     if role != "SUR":
         raise PermissionRefused(_("Only the security authority decides."))
+    if item.kind == SecureItem.Kind.DOS:
+        raise RuleViolation(_("A declaration of security is agreed by both sides and signed by each: use its own steps."))
     if not strong_auth:
         raise StrongAuthRequired()
     if decision not in (SecureItem.Status.APPROVED, SecureItem.Status.APPROVED_COND, SecureItem.Status.REFUSED):

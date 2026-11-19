@@ -256,6 +256,16 @@ class AlertKind(models.TextChoices):
     CONFLICT = "CONFLICT", _("Synchronisation conflict")
     EXPIRY = "EXPIRY", _("Authorization expired")
     ASSISTANT = "ASSISTANT", _("Raised from the assistant review")
+    # planning of the port (v1.9)
+    BERTH = "BERTH", _("Berth: limits or overlap")
+    ANCHOR = "ANCHOR", _("Anchorage: position")
+    WEATHER = "WEATHER", _("Weather beyond the berth limits")
+    ARRIVAL = "ARRIVAL", _("Requested time of arrival")
+    # compliance of the vessel (v1.9)
+    CERTIFICATE = "CERT", _("Certificate expiring before the departure")
+    SCREENING = "SCREEN", _("Vessel found on a screening list")
+    DETENTION = "DETENTION", _("Detention")
+    EMERGENCY = "EMERGENCY", _("Emergency movement ordered by the harbour master")
 
 
 # ======================================================================================
@@ -326,12 +336,29 @@ class Vessel(models.Model):
     draft_m = models.DecimalField(_("summer draft (m)"), max_digits=5, decimal_places=2, null=True, blank=True)
     built_year = models.PositiveSmallIntegerField(_("year built"), null=True, blank=True)
     # particulars compared with the berth limits by the vetting checklist (EXG-R-10)
-    displacement_t = models.PositiveIntegerField(_("displacement (t)"), null=True, blank=True)
+    displacement_t = models.PositiveIntegerField(_("displacement at the summer draft (t)"), null=True, blank=True)
     manifold_height_m = models.DecimalField(_("manifold height above waterline (m)"), max_digits=5, decimal_places=2, null=True, blank=True)
     air_draft_m = models.DecimalField(_("air draft (m)"), max_digits=5, decimal_places=2, null=True, blank=True)
     crane_swl_t = models.DecimalField(_("crane SWL (t)"), max_digits=5, decimal_places=1, null=True, blank=True)
     owner_name = models.CharField(_("registered owner"), max_length=160, blank=True)
     manager_name = models.CharField(_("manager / operator"), max_length=160, blank=True)
+    # Fuller particulars (v1.7): tonnages, hull form, the figures a pilot, a berth master and a draft surveyor read
+    gt = models.PositiveIntegerField(_("gross tonnage (GT)"), null=True, blank=True)
+    nt = models.PositiveIntegerField(_("net tonnage (NT)"), null=True, blank=True)
+    lbp_m = models.DecimalField(_("length between perpendiculars (m)"), max_digits=6, decimal_places=2, null=True, blank=True)
+    depth_m = models.DecimalField(_("moulded depth (m)"), max_digits=5, decimal_places=2, null=True, blank=True)
+    light_displacement_t = models.PositiveIntegerField(_("light displacement (t)"), null=True, blank=True)
+    tpc = models.DecimalField(_("tonnes per centimetre immersion (TPC)"), max_digits=6, decimal_places=2, null=True, blank=True,
+                              help_text=_("At the summer draft: the platform estimates the change of draft a cargo makes."))
+    class_society = models.CharField(_("classification society"), max_length=80, blank=True)
+    pi_club = models.CharField(_("P&I club"), max_length=80, blank=True)
+    # Security particulars of the ship (SOLAS XI-2, ISPS Code part A §19): what the port facility asks before a
+    # declaration of security — certificate, company, company security officer
+    company_imo = models.CharField(_("company IMO number"), max_length=7, blank=True)
+    cso_name = models.CharField(_("company security officer (CSO)"), max_length=120, blank=True)
+    cso_phone = models.CharField(_("CSO 24 h contact"), max_length=60, blank=True)
+    issc_issuer = models.CharField(_("ISSC issued by"), max_length=120, blank=True)
+    issc_valid_until = models.DateField(_("ISSC valid until"), null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -785,6 +812,19 @@ class ReportAccess(models.Model):
         MEASUREMENTS = "MEASUREMENTS", _("Measurements and validated tank readings")
         SAFETY_CHECKLIST = "SAFETY_CHECKLIST", _("Ship/shore safety checklist (reading)")
         CALL_BOARD = "CALL_BOARD", _("Port call board (expected, alongside, departed)")
+        # the report centre (v1.9): each report is read by the roles listed, over the calls of the reader's organisation
+        RPT_DAILY = "RPT_DAILY", _("Report — daily situation of the port")
+        RPT_CALL = "RPT_CALL", _("Report — call file")
+        RPT_ACTIVITY = "RPT_ACTIVITY", _("Report — port activity")
+        RPT_TERMINAL = "RPT_TERMINAL", _("Report — terminal report")
+        RPT_SAFETY = "RPT_SAFETY", _("Report — port safety")
+        RPT_BENCH = "RPT_BENCH", _("Report — comparison of call durations")
+        RPT_MOVES = "RPT_MOVES", _("Report — movements of the day")
+        RPT_COMPLY = "RPT_COMPLY", _("Report — compliance of the vessels")
+        RPT_BILLING = "RPT_BILLING", _("Report — billing facts of the calls")
+        # planning of the port (v1.9)
+        PORT_PLAN = "PORT_PLAN", _("Planning — berth plan, movements of the day, weather")
+        WATCH_LOG = "WATCH_LOG", _("Planning — log of the harbour master's watch")
 
     port = models.ForeignKey(Port, on_delete=models.PROTECT, related_name="report_access")
     code = models.CharField(_("report"), max_length=20, choices=Report.choices)
@@ -812,6 +852,20 @@ DEFAULT_REPORT_READERS: dict[str, list[str]] = {
     "MEASUREMENTS": ["NAV", "TER", "CAP", "INS", "COM", "DIR", "AGE"],
     "SAFETY_CHECKLIST": ["NAV", "TER", "CAP", "APO", "INS", "AGE", "SUR", "DIR"],
     "CALL_BOARD": ["AGE", "TER", "CAP", "APO", "SVC", "ADM", "SUR", "INS", "COM", "PRE", "DIR"],
+    # the report centre (v1.9). A report is computed from the calls of its reader's organisation: these lists say
+    # who reads the report at all, the rights of the application say what each line shows
+    "RPT_DAILY": ["AGE", "TER", "CAP", "APO", "SVC", "ADM", "SUR", "INS", "COM", "PRE", "DIR"],
+    "RPT_CALL": ["AGE", "TER", "CAP", "APO", "SVC", "ADM", "SUR", "INS", "COM", "PRE", "DIR"],
+    "RPT_ACTIVITY": ["CAP", "APO", "DIR", "TER", "AGE"],
+    "RPT_TERMINAL": ["TER", "CAP", "APO", "DIR"],
+    "RPT_SAFETY": ["CAP", "APO", "DIR", "SUR", "TER", "AGE"],
+    "RPT_BENCH": ["CAP", "APO", "DIR", "TER", "AGE"],
+    "RPT_MOVES": ["AGE", "TER", "CAP", "APO", "SVC", "ADM", "SUR", "INS", "COM", "PRE", "DIR"],
+    "RPT_COMPLY": ["CAP", "APO", "SUR", "DIR", "ADM"],
+    # the facts the port bills from: the port reads every call, an agency and its principal read their own
+    "RPT_BILLING": ["CAP", "APO", "DIR", "AGE", "COM"],
+    "PORT_PLAN": ["AGE", "TER", "CAP", "APO", "SVC", "ADM", "SUR", "INS", "COM", "PRE", "DIR"],
+    "WATCH_LOG": ["CAP", "APO", "DIR"],
 }
 
 
@@ -972,6 +1026,74 @@ class PortCall(NoDeleteModel):
     @property
     def template_codes(self) -> list[str]:
         return list(self.template_uses.values_list("template_version__template__code", flat=True))
+
+
+class DraughtCondition(models.TextChoices):
+    ARRIVAL = "ARRIVAL", _("On arrival")
+    OPERATION = "OPERATION", _("During the operation (deepest)")
+    DEPARTURE = "DEPARTURE", _("On departure")
+
+
+class DraughtSource(models.TextChoices):
+    DECLARED = "DECLARED", _("Declared (agency, master)")
+    SURVEY = "SURVEY", _("Draft survey (surveyor)")
+    PILOT = "PILOT", _("Read by the pilot")
+    MEASURED = "MEASURED", _("Measured (port, terminal)")
+
+
+class CallDraught(AppendOnlyModel):
+    """The draughts of a call in each phase — on arrival, at the deepest point of the operation, on departure —
+    forward and aft, with the displacement and the density of the water when known (v1.7). Every statement is a
+    row: a revision adds one and the latest per phase is the one in force; the earlier ones stay as the record of
+    what was declared when. The mean draught, the trim and the checks against the berth are computed, never typed."""
+
+    call = models.ForeignKey("PortCall", on_delete=models.PROTECT, related_name="draughts")
+    condition = models.CharField(_("phase"), max_length=10, choices=DraughtCondition.choices)
+    fwd_m = models.DecimalField(_("forward draught (m)"), max_digits=5, decimal_places=2)
+    aft_m = models.DecimalField(_("aft draught (m)"), max_digits=5, decimal_places=2)
+    mid_m = models.DecimalField(_("midship draught (m)"), max_digits=5, decimal_places=2, null=True, blank=True)
+    displacement_t = models.PositiveIntegerField(_("displacement (t)"), null=True, blank=True)
+    water_density = models.DecimalField(_("density of the water (t/m³)"), max_digits=5, decimal_places=4, null=True, blank=True,
+                                        help_text=_("1.025 sea water, 1.000 fresh water: the allowance of a brackish river berth."))
+    source = models.CharField(_("source"), max_length=10, choices=DraughtSource.choices, default=DraughtSource.DECLARED)
+    note = models.CharField(_("note"), max_length=300, blank=True)
+    recorded_by_label = models.CharField(max_length=200)
+    recorded_role = models.CharField(max_length=3, blank=True)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "pk"]
+        indexes = [models.Index(fields=["call", "condition"])]
+        verbose_name = _("draught statement")
+        verbose_name_plural = _("draught statements")
+
+    def __str__(self) -> str:
+        return f"{self.call.reference} {self.condition} {self.fwd_m}/{self.aft_m}"
+
+    @property
+    def mean_m(self) -> Decimal:
+        """The mean draught: of the ends, or — with the midship reading — the draft survey's mean of means
+        (forward + aft + 6 × midship) / 8, which weighs the middle of the hull the ends do not see."""
+        if self.mid_m is None:
+            return ((self.fwd_m + self.aft_m) / 2).quantize(Decimal("0.01"))
+        return ((self.fwd_m + self.aft_m + 6 * self.mid_m) / 8).quantize(Decimal("0.01"))
+
+    @property
+    def trim_m(self) -> Decimal:
+        """Positive by the stern."""
+        return self.aft_m - self.fwd_m
+
+    @property
+    def max_m(self) -> Decimal:
+        return max(self.fwd_m, self.aft_m, self.mid_m or Decimal("0"))
+
+    def clean(self):
+        for name in ("fwd_m", "aft_m", "mid_m"):
+            value = getattr(self, name)
+            if value is not None and not (Decimal("0.5") <= value <= Decimal("30")):
+                raise ValidationError({name: _("A draught between 0.5 and 30 m is expected.")})
+        if self.water_density is not None and not (Decimal("0.99") <= self.water_density <= Decimal("1.06")):
+            raise ValidationError({"water_density": _("A density between 0.990 and 1.060 t/m³ is expected.")})
 
 
 class CallStage(NoDeleteModel):
@@ -2147,3 +2269,39 @@ class WebhookDelivery(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["status", "next_attempt_at"])]
+
+
+class FormEntry(models.Model):
+    """A standard form being completed on line (v1.8): what the person typed in the fields, tables and boxes of the
+    form before it is filed. DRAFT = kept for later, SUBMITTED = filed into the call as a generated document (the
+    entry keeps the values and points to that document), DISCARDED = abandoned. Completing a form again starts a
+    new entry from the values of the last submitted one — the earlier version stays readable."""
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", _("Draft")
+        SUBMITTED = "SUBMITTED", _("Submitted")
+        DISCARDED = "DISCARDED", _("Discarded")
+
+    call = models.ForeignKey(PortCall, on_delete=models.PROTECT, related_name="form_entries")
+    code = models.CharField(max_length=40)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    values = models.JSONField(default=dict, blank=True)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    user = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    master = models.ForeignKey(MasterAccessLink, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    author_label = models.CharField(max_length=200)
+    as_role = models.CharField(max_length=3, blank=True)
+    based_on = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="followed_by")
+    document = models.ForeignKey(Document, on_delete=models.PROTECT, null=True, blank=True, related_name="form_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        indexes = [models.Index(fields=["call", "code", "status"])]
+        verbose_name = _("form entry")
+        verbose_name_plural = _("form entries")
+
+    def __str__(self) -> str:
+        return f"{self.code} — {self.call_id} — {self.status}"

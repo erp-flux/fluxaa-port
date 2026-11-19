@@ -26,11 +26,19 @@ Garde-fou : ordinaire. Base : `default`.
 | `master_link_grace_hours` | PositiveInteger | validité du lien capitaine après le départ (heures) / master link validity after departure (hours) | défaut `24` |  |
 | `master_link_max_days` | PositiveInteger | validité maximale du lien capitaine (jours) / master link maximum validity (days) | défaut `30` |  |
 | `party_link_max_days` | PositiveInteger | validité maximale des liens d'accès des parties (jours) / party access link maximum validity (days) | défaut `90` | Accès sans compte d'un terminal, d'un inspecteur, d'un armateur, d'un prestataire ou d'un service nautique : valable jusqu'à la clôture de l'escale, au plus ce nombre de jours. / Account-less access of a terminal, surveyor, owner, provider or marine service: valid until the closure of the call, at most this many days. |
+| `security_level` | PositiveSmallInteger | niveau de sûreté en vigueur / security level in force | défaut `1` ; valeurs : `1`, `2`, `3` |  |
+| `dos_continuous_max_days` | PositiveSmallInteger | durée maximale d'une déclaration de sûreté continue (jours) / longest continuous declaration of security (days) | défaut `90` | Une déclaration de sûreté pour plusieurs interfaces d'un même navire aux mêmes niveaux. Le Code ISPS laisse la durée au Gouvernement contractant : saisissez celle de la réglementation nationale. / A declaration of security for several interfaces of the same ship at the same levels. The ISPS Code leaves the period to the Contracting Government: set the one of the national rules. |
+| `second_factor` | Char(14) | second facteur accepté / second factor accepted | défaut `SecondFactor.TOTP_OR_EMAIL` ; énumération `SecondFactor` (ch. 2) | Un code envoyé par courriel permet de se connecter sans rien installer ; il ne vaut que ce que vaut la boîte de réception. Choisissez « application d'authentification seulement » pour exiger l'application de tous ceux qui décident. / A code sent by e-mail lets a person sign in without installing anything; it is only as safe as their mailbox. Choose « authenticator application only » to require the application from everyone who decides. |
 | `retention_years` | PositiveInteger | conservation (années) / retention (years) | défaut `10` |  |
 | `digest_hour_local` | PositiveSmallInteger | heure du résumé quotidien (heure locale) / daily digest hour (local) | défaut `7` |  |
 | `security_authority_email` | Char(254) | e-mail de l'autorité de sûreté / security authority e-mail | peut être vide | Reçoit les notifications nominatives d'accès aux dossiers N4 (EF-12.4). / Receives the nominative notifications of access to N4 records (EF-12.4). |
 | `ai_assistance_enabled` | Boolean | assistance IA activée / AI assistance enabled | défaut `False` | EF-17 : extraction, projet de remarques, revue de cohérence et résumés — jamais une décision. Exige l'accord écrit du port ci-dessous et la clause contractuelle de la plateforme avec le fournisseur. / EF-17: extraction, draft remarks, consistency review and summaries — never a decision. Requires the port's written agreement below and the platform's provider agreement. |
 | `ai_agreement_reference` | Char(200) | référence de l'accord du port pour l'assistance IA / reference of the port's agreement for AI assistance | peut être vide | Clause contractuelle autorisant la transmission des données d'escale au fournisseur d'IA (EF-17). / Contractual clause authorising the transfer of call data to the AI provider (EF-17). |
+| `pilot_station_lat` | Decimal(9,6) | station de pilotage — latitude / pilot station — latitude | nullable |  |
+| `pilot_station_lon` | Decimal(9,6) | station de pilotage — longitude / pilot station — longitude | nullable |  |
+| `tariff_currency` | Char(3) | devise du barème du port / currency of the port tariff | défaut `'USD'` | Code ISO (USD, EUR, XOF…) : le pro forma des droits de port est calculé dans cette devise. / ISO code (USD, EUR, XOF…): the pro forma of port dues is computed in this currency. |
+| `ai_monthly_cap` | PositiveInteger | Assistance IA — demandes autorisées par mois / AI assistance — requests allowed per month | défaut `0` | L'assistant cesse de répondre pour le mois une fois ce nombre de demandes atteint. 0 = sans limite. / The assistant stops answering for the month once this number of requests is reached. 0 = no limit. |
+| `mates_receipt_lock` | Boolean | le connaissement attend le reçu de bord / bill of lading waits for the mate's receipt | défaut `True` | Là où les opérations d'une escale appellent des reçus de bord (vrac sec, marchandises diverses, conteneurs), le connaissement n'est pas émis avant que le navire ait émis le sien. / Where the operations of a call call for mate's receipts (dry bulk, general cargo, containers), the bill of lading is not issued before the ship has issued hers. |
 | `map_lat_min` | Decimal(9,6) | carte — latitude sud / map — southern latitude | nullable |  |
 | `map_lat_max` | Decimal(9,6) | carte — latitude nord / map — northern latitude | nullable |  |
 | `map_lon_min` | Decimal(9,6) | carte — longitude ouest / map — western longitude | nullable |  |
@@ -123,8 +131,9 @@ Garde-fou : ordinaire. Base : `default`.
 | `max_vessel_age_years` | PositiveSmallInteger | âge maximal du navire (ans) / maximum age of the vessel (years) | nullable |  |
 | `min_crane_swl_t` | Decimal(5,1) | SWL minimale des grues (t) / minimum crane SWL (t) | nullable |  |
 | `max_air_draft_m` | Decimal(5,2) | tirant d'air maximal (m) / max air draft (m) | nullable |  |
+| `depth_m` | Decimal(5,2) | profondeur cartographiée à quai (m) / charted depth alongside (m) | nullable | Au zéro des cartes : avec l'état de la marée, la plateforme calcule le pied de pilote d'un tirant d'eau annoncé. / At chart datum: with the state of the tide, the platform computes the under-keel clearance of a draught declared. |
 | `cargo_kinds` | JSON | natures de cargaison traitées / cargo kinds handled | peut être vide ; défaut `list()` | Vide = toutes. Ex. ["LIQUID"] pour un appontement pétrolier, ["CONTAINER", "RORO"] pour un terminal à conteneurs. / Empty = every kind. E.g. ["LIQUID"] for an oil jetty, ["CONTAINER", "RORO"] for a container terminal. |
-| `weather_limits` | JSON | limites météo / weather limits | peut être vide ; défaut `dict()` | p. ex. {"wind_kn": 25, "swell_m": 2.0, "current_kn": 2.5, "visibility_nm": 1} / e.g. {"wind_kn": 25, "swell_m": 2.0, "current_kn": 2.5, "visibility_nm": 1} |
+| `weather_limits` | JSON | limites météo / weather limits | peut être vide ; défaut `dict()` | p. ex. {"wind_kn": 25, "gust_kn": 35, "swell_m": 2.0, "current_kn": 2.5, "visibility_nm": 1} — sans limite propre aux rafales, elles sont lues contre la limite de vent ; la visibilité est un minimum / e.g. {"wind_kn": 25, "gust_kn": 35, "swell_m": 2.0, "current_kn": 2.5, "visibility_nm": 1} — without a limit for the gusts, they are read against the wind limit; the visibility is a minimum |
 | `has_vapour_recovery` | Boolean | récupération des vapeurs / vapour recovery system | défaut `False` |  |
 | `latitude` | Decimal(9,6) |  | nullable | Centre du poste ou de la zone, dessiné sur le tableau AIS. / Centre of the berth or area, drawn on the AIS board. |
 | `longitude` | Decimal(9,6) |  | nullable |  |
@@ -145,6 +154,58 @@ Garde-fou : ordinaire. Base : `default`.
 | `key` | Char(64) |  | unique |  |
 | `started_at` | DateTime |  |  |  |
 | `failures` | PositiveInteger |  | défaut `0` |  |
+
+### `EmailCode` — table `core_emailcode`
+A one-time code sent to a person's e-mail address as a second factor (v1.9). Only its keyed hash is kept; it serves once, for a few minutes, and a new one replaces it
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `user` | FK → User |  | indexé ; on_delete `CASCADE` |  |
+| `code_hash` | Char(64) |  |  |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `expires_at` | DateTime |  |  |  |
+| `used_at` | DateTime |  | nullable |  |
+
+Contraintes et index : tri par défaut : -created_at.
+
+### `TrustedDevice` — table `core_trusteddevice`
+A browser the person asked to be remembered: for a limited time it stands for the second factor at sign-in — never for a decision, which always asks for a code (v1.9). The cookie holds a random token; only its hash is kept here. The person, or the port administrator resetting their second factor, revokes it
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `user` | FK → User |  | indexé ; on_delete `CASCADE` |  |
+| `token_hash` | Char(64) |  | unique |  |
+| `label` | Char(200) | appareil / device | peut être vide |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `expires_at` | DateTime |  |  |  |
+| `last_used_at` | DateTime |  | nullable |  |
+| `revoked_at` | DateTime |  | nullable |  |
+
+Contraintes et index : tri par défaut : -created_at.
+
+### `SecurityLevelChange` — table `core_securitylevelchange`
+Who raised or lowered the security level of the port, when, from what and why (ISPS part A §4.1, B §4.8)
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `from_level` | PositiveSmallInteger |  |  |  |
+| `to_level` | PositiveSmallInteger |  |  |  |
+| `reason` | Char(400) |  |  |  |
+| `set_by_label` | Char(200) |  |  |  |
+| `at` | DateTime |  | défaut `now()` |  |
+| `valid_until` | DateTime |  | nullable |  |
+
+Contraintes et index : tri par défaut : -at, -pk.
 
 ## 1.2 Application `registry — le registre des escales`
 
@@ -169,12 +230,25 @@ Garde-fou : ordinaire. Base : `default`.
 | `beam_m` | Decimal(5,2) | largeur (m) / beam (m) | nullable |  |
 | `draft_m` | Decimal(5,2) | tirant d'eau d'été (m) / summer draft (m) | nullable |  |
 | `built_year` | PositiveSmallInteger | année de construction / year built | nullable |  |
-| `displacement_t` | PositiveInteger | déplacement (t) / displacement (t) | nullable |  |
+| `displacement_t` | PositiveInteger | déplacement au tirant d'eau d'été (t) / displacement at the summer draft (t) | nullable |  |
 | `manifold_height_m` | Decimal(5,2) | hauteur du collecteur au-dessus de l'eau (m) / manifold height above waterline (m) | nullable |  |
 | `air_draft_m` | Decimal(5,2) | tirant d'air (m) / air draft (m) | nullable |  |
 | `crane_swl_t` | Decimal(5,1) | SWL des grues (t) / crane SWL (t) | nullable |  |
 | `owner_name` | Char(160) | propriétaire inscrit / registered owner | peut être vide |  |
 | `manager_name` | Char(160) | gestionnaire / exploitant / manager / operator | peut être vide |  |
+| `gt` | PositiveInteger | jauge brute (GT) / gross tonnage (GT) | nullable |  |
+| `nt` | PositiveInteger | jauge nette (NT) / net tonnage (NT) | nullable |  |
+| `lbp_m` | Decimal(6,2) | longueur entre perpendiculaires (m) / length between perpendiculars (m) | nullable |  |
+| `depth_m` | Decimal(5,2) | creux sur quille (m) / moulded depth (m) | nullable |  |
+| `light_displacement_t` | PositiveInteger | déplacement lège (t) / light displacement (t) | nullable |  |
+| `tpc` | Decimal(6,2) | tonnes par centimètre d'immersion (TPC) / tonnes per centimetre immersion (TPC) | nullable | Au tirant d'eau d'été : la plateforme estime la variation de tirant d'eau que provoque une cargaison. / At the summer draft: the platform estimates the change of draft a cargo makes. |
+| `class_society` | Char(80) | société de classification / classification society | peut être vide |  |
+| `pi_club` | Char(80) | club P&I / P&I club | peut être vide |  |
+| `company_imo` | Char(7) | numéro OMI de la compagnie / company IMO number | peut être vide |  |
+| `cso_name` | Char(120) | agent de sûreté de la compagnie (CSO) / company security officer (CSO) | peut être vide |  |
+| `cso_phone` | Char(60) | contact 24 h du CSO / CSO 24 h contact | peut être vide |  |
+| `issc_issuer` | Char(120) | ISSC délivré par / ISSC issued by | peut être vide |  |
+| `issc_valid_until` | Date | ISSC valable jusqu'au / ISSC valid until | nullable |  |
 | `created_at` | DateTime |  | horodatage automatique à la création ; non modifiable |  |
 | `updated_at` | DateTime |  | horodatage automatique à chaque enregistrement |  |
 
@@ -498,6 +572,31 @@ Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : 
 Contraintes et index : index (port, status) ; index (port, eta) ; tri par défaut : -eta.
 
 Propriétés et méthodes documentées : `anchor_time()` — Actual time when known, otherwise the best estimate ; `validity_remaining` — Time left before the announcement runs out (negative once overrun); None when no validity was fixed ; `billing_basis()` — What the port bills on (EXG-R-02): the validity fixed at the announcement, the time actually spent in the port and any overrun of the validity.
+
+### `CallDraught` — table `registry_calldraught`
+The draughts of a call in each phase — on arrival, at the deepest point of the operation, on departure — forward and aft, with the displacement and the density of the water when known (v1.7). Every statement is a row: a revision adds one and the latest per phase is the one in force; the earlier ones stay as the record of what was declared when. The mean draught, the trim and the checks against the berth are computed, never typed
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `condition` | Char(10) | phase | énumération `DraughtCondition` (ch. 2) |  |
+| `fwd_m` | Decimal(5,2) | tirant d'eau avant (m) / forward draught (m) |  |  |
+| `aft_m` | Decimal(5,2) | tirant d'eau arrière (m) / aft draught (m) |  |  |
+| `mid_m` | Decimal(5,2) | tirant d'eau milieu (m) / midship draught (m) | nullable |  |
+| `displacement_t` | PositiveInteger | déplacement (t) / displacement (t) | nullable |  |
+| `water_density` | Decimal(5,4) | densité de l'eau (t/m³) / density of the water (t/m³) | nullable | 1,025 eau de mer, 1,000 eau douce : la tolérance d'un poste fluvial en eau saumâtre. / 1.025 sea water, 1.000 fresh water: the allowance of a brackish river berth. |
+| `source` | Char(10) |  | défaut `DraughtSource.DECLARED` ; énumération `DraughtSource` (ch. 2) |  |
+| `note` | Char(300) |  | peut être vide |  |
+| `recorded_by_label` | Char(200) |  |  |  |
+| `recorded_role` | Char(3) |  | peut être vide |  |
+| `recorded_at` | DateTime |  | défaut `now()` |  |
+
+Contraintes et index : index (call, condition) ; tri par défaut : recorded_at, pk.
+
+Propriétés et méthodes documentées : `mean_m` — The mean draught: of the ends, or — with the midship reading — the draft survey's mean of means (forward + aft + 6 × midship) / 8, which weighs the middle of the hull the ends do not see ; `trim_m` — Positive by the stern.
 
 ### `CallStage` — table `registry_callstage`
 One operating area of a call, in sequence: a call may go from the roads or an STS area to the quay, from a buoy to the quay, from the quay back to an anchorage… Each stage has its own berth, its own operations (templates added when the stage is planned), its own berthing and leaving times. The first stage is created with the call; the agency or the harbour master plans the next ones; a movement authorization in force is needed to leave a stage (SHIFT_START) and to berth at the next one
@@ -1334,6 +1433,31 @@ Garde-fou : ordinaire. Base : `default`.
 
 Contraintes et index : index (status, next_attempt_at).
 
+### `FormEntry` — table `registry_formentry`
+A standard form being completed on line (v1.8): what the person typed in the fields, tables and boxes of the form before it is filed. DRAFT = kept for later, SUBMITTED = filed into the call as a generated document (the entry keeps the values and points to that document), DISCARDED = abandoned. Completing a form again starts a new entry from the values of the last submitted one — the earlier version stays readable
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `code` | Char(40) |  |  |  |
+| `status` | Char(10) |  | défaut `FormEntry.Status.DRAFT` ; énumération `FormEntry.Status` (ch. 2) |  |
+| `values` | JSON |  | peut être vide ; défaut `dict()` |  |
+| `organization` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `user` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `master` | FK → MasterAccessLink |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `author_label` | Char(200) |  |  |  |
+| `as_role` | Char(3) |  | peut être vide |  |
+| `based_on` | FK → FormEntry |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `document` | FK → Document |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `created_at` | DateTime |  | horodatage automatique à la création ; non modifiable |  |
+| `updated_at` | DateTime |  | horodatage automatique à chaque enregistrement |  |
+| `submitted_at` | DateTime |  | nullable |  |
+
+Contraintes et index : index (call, code, status) ; tri par défaut : -updated_at.
+
 ## 1.3 Application `ais — tableau AIS`
 
 ### `VesselStatic` — table `ais_vesselstatic`
@@ -1453,6 +1577,13 @@ Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : 
 | `embarked_at` | DateTime |  | nullable |  |
 | `disembarked_at` | DateTime |  | nullable |  |
 | `anti_intrusion_confirmed_at` | DateTime |  | nullable |  |
+| `valid_from` | DateTime |  | nullable |  |
+| `valid_until` | DateTime |  | nullable |  |
+| `signed_ship_at` | DateTime |  | nullable |  |
+| `signed_ship_by` | Char(200) |  | peut être vide |  |
+| `signed_facility_at` | DateTime |  | nullable |  |
+| `signed_facility_by` | Char(200) |  | peut être vide |  |
+| `closed_at` | DateTime |  | nullable |  |
 | `updated_at` | DateTime |  | horodatage automatique à chaque enregistrement |  |
 
 Contraintes et index : tri par défaut : -submitted_at.
@@ -1518,3 +1649,650 @@ Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `secure`.
 | `hash` | Char(64) |  | unique |  |
 
 Contraintes et index : `uniq_secure_log_seq` (port_code, seq) — unicité ; tri par défaut : -seq.
+
+## 1.6 Application `safety — sécurité du port : incidents, actions, exercices et réunions (1.7)`
+
+### `Incident` — table `safety_incident`
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `reference` | Char(30) |  | unique |  |
+| `category` | Char(20) | catégorie / category |  |  |
+| `severity` | Char(16) | gravité / severity |  |  |
+| `status` | Char(14) |  | défaut `Incident.Status.REPORTED` ; énumération `Incident.Status` (ch. 2) |  |
+| `call` | FK → PortCall |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `berth` | FK → Berth |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `vessel` | FK → Vessel |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `vessel_label` | Char(160) |  | peut être vide |  |
+| `title` | Char(200) | titre / title |  |  |
+| `occurred_at` | DateTime | survenu le / occurred at |  |  |
+| `reported_at` | DateTime |  | défaut `now()` |  |
+| `location` | Char(200) | lieu / place | peut être vide |  |
+| `description` | Text | ce qui s'est passé / what happened |  |  |
+| `details` | JSON |  | peut être vide ; défaut `dict()` |  |
+| `reporter_user` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `reporter_label` | Char(200) |  |  |  |
+| `reporter_org` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `notice_due_at` | DateTime |  | nullable |  |
+| `acknowledged_at` | DateTime |  | nullable |  |
+| `acknowledged_by` | Char(200) |  | peut être vide |  |
+| `closed_at` | DateTime |  | nullable |  |
+| `root_cause` | Text |  | peut être vide |  |
+| `lessons` | Text |  | peut être vide |  |
+| `shared_with` | M–N → Organization |  | peut être vide |  |
+
+Contraintes et index : index (port, status) ; index (port, category) ; tri par défaut : -occurred_at, -pk.
+
+Propriétés et méthodes documentées : `late_notice` — Reported after the time the category allows, counted from the occurrence.
+
+### `IncidentEntry` — table `safety_incidententry`
+The trail of an incident: the report, each complement, each change of state, each note
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `incident` | FK → Incident |  | indexé ; on_delete `PROTECT` |  |
+| `kind` | Char(10) |  | énumération `IncidentEntry.Kind` (ch. 2) |  |
+| `at` | DateTime |  | défaut `now()` |  |
+| `by_label` | Char(200) |  |  |  |
+| `by_role` | Char(3) |  | peut être vide |  |
+| `text` | Text |  | peut être vide |  |
+| `payload` | JSON |  | peut être vide ; défaut `dict()` |  |
+
+Contraintes et index : tri par défaut : at, pk.
+
+### `FollowUpAction` — table `safety_followupaction`
+An action decided after an incident, an exercise, a meeting or an audit; someone owns it, it has a date
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `incident` | FK → Incident |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `activity` | FK → PortActivity |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `kind` | Char(12) |  | défaut `'CORRECTIVE'` ; valeurs : `CORRECTIVE`, `PREVENTIVE`, `DECISION`, `FOLLOW_UP` |  |
+| `description` | Char(400) | action |  |  |
+| `owner_org` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `owner_label` | Char(200) | responsable / owner | peut être vide |  |
+| `due_date` | Date | échéance / due date | nullable |  |
+| `status` | Char(10) |  | défaut `FollowUpAction.Status.OPEN` ; énumération `FollowUpAction.Status` (ch. 2) |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `created_by_label` | Char(200) |  |  |  |
+| `done_at` | DateTime |  | nullable |  |
+| `done_note` | Char(400) |  | peut être vide |  |
+| `reminded_at` | DateTime |  | nullable |  |
+
+Contraintes et index : tri par défaut : status, due_date, pk.
+
+### `ActivityType` — table `safety_activitytype`
+What a port plans — a catalogue each port adjusts: its frequency, who organises, who is invited
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `code` | Char(24) |  |  |  |
+| `family` | Char(10) |  | valeurs : `EXERCISE`, `TRAINING`, `AUDIT`, `INSPECTION`, `MEETING` |  |
+| `domain` | Char(10) |  | valeurs : `SAFETY`, `SECURITY`, `POLLUTION`, `FIRE`, `OTHER` |  |
+| `name_fr` | Char(200) |  |  |  |
+| `name_en` | Char(200) |  |  |  |
+| `reference` | Char(300) | texte de référence / reference text | peut être vide |  |
+| `reference_en` | Char(300) | texte de référence (anglais) / reference text (English) | peut être vide | Vide : le texte ci-dessus est montré à tous les lecteurs. / Empty: the text above is shown to every reader. |
+| `interval_days` | PositiveInteger | prévu tous les (jours) / planned every (days) | nullable |  |
+| `max_gap_days` | PositiveInteger | écart maximal admis (jours) / longest gap allowed (days) | nullable |  |
+| `duration_hours` | PositiveInteger |  | défaut `2` |  |
+| `confidential` | Boolean | confidentiel / confidential | défaut `False` | Le scénario et l'évaluation sont lus par l'organisateur, l'agent de sûreté du port et la capitainerie seulement. / The scenario and the evaluation are read by the organiser, the port security officer and the harbour master only. |
+| `organiser_roles` | JSON |  | défaut `list()` |  |
+| `invite_roles` | JSON |  | défaut `list()` |  |
+| `agenda` | JSON |  | peut être vide ; défaut `list()` |  |
+| `criteria` | JSON |  | peut être vide ; défaut `list()` |  |
+| `is_active` | Boolean |  | défaut `True` |  |
+
+Contraintes et index : `uniq_activity_type_per_port` (port, code) — unicité ; tri par défaut : family, name_fr.
+
+Propriétés et méthodes documentées : `reference_text` — The reference text in the reader's language; a port that wrote only one is read as written.
+
+### `PortActivity` — table `safety_portactivity`
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `type` | FK → ActivityType |  | indexé ; on_delete `PROTECT` |  |
+| `reference` | Char(30) |  | unique |  |
+| `title` | Char(200) |  |  |  |
+| `status` | Char(10) |  | défaut `PortActivity.Status.DRAFT` ; énumération `PortActivity.Status` (ch. 2) |  |
+| `starts_at` | DateTime |  |  |  |
+| `ends_at` | DateTime |  | nullable |  |
+| `location` | Char(200) |  | peut être vide |  |
+| `call` | FK → PortCall |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `incident` | FK → Incident |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `organiser_org` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `organiser_label` | Char(200) |  |  |  |
+| `objectives` | Text |  | peut être vide |  |
+| `scenario` | Text |  | peut être vide |  |
+| `agenda` | JSON |  | peut être vide ; défaut `list()` |  |
+| `attendance` | JSON |  | peut être vide ; défaut `list()` |  |
+| `minutes` | Text |  | peut être vide |  |
+| `evaluation` | JSON |  | peut être vide ; défaut `dict()` |  |
+| `held_at` | DateTime |  | nullable |  |
+| `closed_at` | DateTime |  | nullable |  |
+| `reason` | Char(300) |  | peut être vide |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `reminded` | JSON |  | peut être vide ; défaut `list()` |  |
+| `invited_orgs` | M–N → Organization |  | peut être vide |  |
+
+Contraintes et index : index (port, starts_at) ; tri par défaut : -starts_at, -pk.
+
+## 1.7 Application `reporting — centre de rapports : rapports conservés, envois programmés (1.9)`
+
+### `ReportRun` — table `reporting_reportrun`
+A report as it was read at a given moment: kept, numbered, fingerprinted. Written once
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `reference` | Char(30) |  | unique |  |
+| `code` | Char(20) |  |  |  |
+| `title` | Char(200) |  |  |  |
+| `subtitle` | Char(300) |  | peut être vide |  |
+| `params` | JSON |  | peut être vide ; défaut `dict()` |  |
+| `payload` | JSON |  | défaut `dict()` |  |
+| `sha256` | Char(64) |  |  |  |
+| `language` | Char(2) |  | défaut `'fr'` |  |
+| `generated_at` | DateTime |  | défaut `now()` |  |
+| `generated_by` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `author_label` | Char(200) |  |  |  |
+| `reader_roles` | JSON |  | peut être vide ; défaut `list()` |  |
+| `organization` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `scheduled` | Boolean |  | défaut `False` |  |
+
+Contraintes et index : tri par défaut : -generated_at, -pk.
+
+### `ReportSubscription` — table `reporting_reportsubscription`
+A report sent on a schedule to one person: daily, weekly or monthly, at an hour of the port. The message carries a link, never the figures: the report is read on the platform, by the person, within their rights
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `user` | FK → User |  | indexé ; on_delete `PROTECT` |  |
+| `code` | Char(20) |  |  |  |
+| `params` | JSON |  | peut être vide ; défaut `dict()` |  |
+| `frequency` | Char(8) |  | défaut `ReportSubscription.Frequency.DAILY` ; énumération `ReportSubscription.Frequency` (ch. 2) |  |
+| `hour_local` | PositiveSmallInteger |  | défaut `6` |  |
+| `language` | Char(2) |  | défaut `'fr'` |  |
+| `is_active` | Boolean |  | défaut `True` |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `last_sent_on` | Date |  | nullable |  |
+
+Contraintes et index : `uniq_report_subscription` (user, code) — unicité ; tri par défaut : user, code.
+
+## 1.8 Application `finance — barème, compte d'escale, scénarios de staries (1.9)`
+
+### `TariffItem` — table `finance_tariffitem`
+A line of the port's public tariff: what is charged, on which basis, at which rate
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `code` | Char(20) |  |  |  |
+| `section` | Char(10) | rubrique / section | défaut `Section.PORT_DUES` ; énumération `Section` (ch. 2) |  |
+| `label_fr` | Char(200) | libellé (français) / label (French) |  |  |
+| `label_en` | Char(200) | libellé (anglais) / label (English) |  |  |
+| `basis` | Char(8) | assiette / basis | énumération `TariffItem.Basis` (ch. 2) |  |
+| `rate` | Decimal(14,4) | taux / rate |  |  |
+| `minimum` | Decimal(14,2) | minimum de perception / minimum charge | nullable |  |
+| `default_quantity` | Decimal(10,2) | nombre (mouvements, unités) / number (movements, units) | nullable | Pour les assiettes « par mouvement » et « par unité » : le nombre compté pour une escale ordinaire. / For the bases “per movement” and “per unit”: the number counted for an ordinary call. |
+| `cargo_kinds` | JSON | natures de cargaison concernées / kinds of cargo concerned | peut être vide ; défaut `list()` | Vide = toutes les cargaisons. / Empty = every cargo. |
+| `berth_kinds` | JSON | zones d'opération concernées / operating areas concerned | peut être vide ; défaut `list()` | Vide = toutes les zones. / Empty = every area. |
+| `reference` | Char(200) | texte de référence / reference text | peut être vide | Article du barème, arrêté… / Article of the tariff, decree… |
+| `order` | PositiveInteger | ordre / order | défaut `0` |  |
+| `is_active` | Boolean | en vigueur / in force | défaut `True` |  |
+
+Contraintes et index : `uniq_tariff_code_per_port` (port, code) — unicité ; tri par défaut : port, order, code.
+
+### `PortAccount` — table `finance_portaccount`
+The account of a call, kept by the agency for its principal (owner or charterer)
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | unique ; on_delete `PROTECT` |  |
+| `agency` | FK → Organization |  | indexé ; on_delete `PROTECT` |  |
+| `currency` | Char(3) |  | défaut `'USD'` |  |
+| `status` | Char(10) |  | défaut `PortAccount.Status.DRAFT` ; énumération `PortAccount.Status` (ch. 2) |  |
+| `advance_requested` | Decimal(14,2) |  | nullable |  |
+| `advance_received` | Decimal(14,2) |  | nullable |  |
+| `advance_received_on` | Date |  | nullable |  |
+| `pda_sent_at` | DateTime |  | nullable |  |
+| `fda_sent_at` | DateTime |  | nullable |  |
+| `approved_at` | DateTime |  | nullable |  |
+| `approved_by_label` | Char(200) |  | peut être vide |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `created_by` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+
+### `AccountLine` — table `finance_accountline`
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `account` | FK → PortAccount |  | indexé ; on_delete `PROTECT` |  |
+| `section` | Char(10) |  | défaut `Section.OTHER` ; énumération `Section` (ch. 2) |  |
+| `label` | Char(200) |  |  |  |
+| `tariff_code` | Char(20) |  | peut être vide |  |
+| `basis_note` | Char(200) |  | peut être vide |  |
+| `estimated` | Decimal(14,2) |  | nullable |  |
+| `final` | Decimal(14,2) |  | nullable |  |
+| `supplier` | Char(160) |  | peut être vide |  |
+| `invoice_number` | Char(60) |  | peut être vide |  |
+| `invoice_date` | Date |  | nullable |  |
+| `voucher` | File |  | peut être vide |  |
+| `voucher_name` | Char(255) |  | peut être vide |  |
+| `voucher_type` | Char(120) |  | peut être vide |  |
+| `voucher_sha256` | Char(64) |  | peut être vide |  |
+| `note` | Char(300) |  | peut être vide |  |
+| `cancelled_at` | DateTime |  | nullable |  |
+| `order` | PositiveInteger |  | défaut `0` |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+
+Contraintes et index : tri par défaut : order, pk.
+
+### `AccountEvent` — table `finance_accountevent`
+The trail of an account — sent, advance, queried, approved — with the totals at that moment. As private as the account
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `account` | FK → PortAccount |  | indexé ; on_delete `PROTECT` |  |
+| `kind` | Char(10) |  | énumération `AccountEvent.Kind` (ch. 2) |  |
+| `at` | DateTime |  | défaut `now()` |  |
+| `by_label` | Char(200) |  |  |  |
+| `by_role` | Char(3) |  | peut être vide |  |
+| `text` | Text |  | peut être vide |  |
+| `totals` | JSON |  | peut être vide ; défaut `dict()` |  |
+
+Contraintes et index : tri par défaut : at, pk.
+
+### `LaytimeScenario` — table `finance_laytimescenario`
+A laytime calculation one organisation keeps for itself on a call: its clauses, its result. Never a record of the registry; read by that organisation alone
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `organization` | FK → Organization |  | indexé ; on_delete `PROTECT` |  |
+| `name` | Char(120) |  |  |  |
+| `params` | JSON |  | défaut `dict()` |  |
+| `result` | JSON |  | défaut `dict()` |  |
+| `created_by` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `updated_at` | DateTime |  | défaut `now()` |  |
+| `is_active` | Boolean |  | défaut `True` |  |
+
+Contraintes et index : `uniq_laytime_scenario` (call, organization, name) — unicité ; tri par défaut : -updated_at.
+
+## 1.9 Application `planning — indisponibilités, arrivées demandées, mouillages, mouvements, main courante, météo (1.9)`
+
+### `BerthClosure` — table `planning_berthclosure`
+A berth or an area out of use for a period: maintenance, dredging, works, weather
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `berth` | FK → Berth |  | indexé ; on_delete `PROTECT` |  |
+| `starts_at` | DateTime |  |  |  |
+| `ends_at` | DateTime |  |  |  |
+| `kind` | Char(12) |  | défaut `BerthClosure.Kind.MAINTENANCE` ; énumération `BerthClosure.Kind` (ch. 2) |  |
+| `reason` | Char(300) |  |  |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `created_by` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `created_label` | Char(200) |  |  |  |
+| `cancelled_at` | DateTime |  | nullable |  |
+| `cancel_reason` | Char(300) |  | peut être vide |  |
+
+Contraintes et index : tri par défaut : starts_at.
+
+### `ArrivalRequest` — table `planning_arrivalrequest`
+The time at which the harbour master asks a vessel to arrive at the pilot station (just-in-time arrival): the berth is not free before, so the vessel may slow down rather than wait at anchor
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `rta` | DateTime | heure d'arrivée demandée / requested time of arrival |  |  |
+| `reason` | Char(300) |  |  |  |
+| `issued_at` | DateTime |  | défaut `now()` |  |
+| `issued_by` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `issued_label` | Char(200) |  |  |  |
+| `acknowledged_at` | DateTime |  | nullable |  |
+| `acknowledged_label` | Char(200) |  | peut être vide |  |
+| `cancelled_at` | DateTime |  | nullable |  |
+
+Contraintes et index : tri par défaut : -issued_at.
+
+### `AnchoragePosition` — table `planning_anchorageposition`
+The position given to a vessel at anchor, with the circle she may swing in. Her AIS position is watched against it
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `berth` | FK → Berth |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `latitude` | Decimal(9,6) |  |  |  |
+| `longitude` | Decimal(9,6) |  |  |  |
+| `radius_m` | PositiveInteger |  | défaut `300` |  |
+| `assigned_at` | DateTime |  | défaut `now()` |  |
+| `assigned_label` | Char(200) |  |  |  |
+| `released_at` | DateTime |  | nullable |  |
+| `last_alert_at` | DateTime |  | nullable |  |
+
+Contraintes et index : tri par défaut : -assigned_at.
+
+### `MarineResource` — table `planning_marineresource`
+A pilot, a tug, a mooring gang or a launch of the port's marine services
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `kind` | Char(8) |  | énumération `MarineResource.Kind` (ch. 2) |  |
+| `name` | Char(120) |  |  |  |
+| `organization` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `detail` | Char(200) |  | peut être vide | Traction d'un remorqueur, licence d'un pilote… / Bollard pull of a tug, licence of a pilot… |
+| `is_active` | Boolean |  | défaut `True` |  |
+| `unavailable_from` | DateTime |  | nullable |  |
+| `unavailable_until` | DateTime |  | nullable |  |
+| `unavailable_reason` | Char(200) |  | peut être vide |  |
+
+Contraintes et index : `uniq_marine_resource` (port, kind, name) — unicité ; tri par défaut : kind, name.
+
+### `Movement` — table `planning_movement`
+A movement of a vessel in the port waters, with the pilots, tugs and gangs that serve it
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `kind` | Char(10) |  | énumération `Movement.Kind` (ch. 2) |  |
+| `planned_at` | DateTime |  |  |  |
+| `place_from` | Char(80) |  | peut être vide |  |
+| `place_to` | Char(80) |  | peut être vide |  |
+| `status` | Char(10) |  | défaut `Movement.Status.PLANNED` ; énumération `Movement.Status` (ch. 2) |  |
+| `resource_ids` | JSON |  | peut être vide ; défaut `list()` |  |
+| `note` | Char(300) |  | peut être vide |  |
+| `ordered_label` | Char(200) |  |  |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `confirmed_at` | DateTime |  | nullable |  |
+| `confirmed_label` | Char(200) |  | peut être vide |  |
+| `done_at` | DateTime |  | nullable |  |
+| `cancel_reason` | Char(300) |  | peut être vide |  |
+| `emergency` | Boolean |  | défaut `False` |  |
+| `emergency_reason` | Char(400) |  | peut être vide |  |
+| `ordered_by` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `stands_until` | DateTime |  | nullable |  |
+| `regularised_at` | DateTime |  | nullable |  |
+| `regularised_label` | Char(200) |  | peut être vide |  |
+| `regularisation` | Text |  | peut être vide |  |
+
+Contraintes et index : index (port, planned_at) ; tri par défaut : planned_at, pk.
+
+### `WatchLogEntry` — table `planning_watchlogentry`
+The log of the harbour master's watch: what happened, what was instructed, what is handed over. Written once
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `at` | DateTime |  | défaut `now()` |  |
+| `category` | Char(12) |  | défaut `WatchLogEntry.Category.EVENT` ; énumération `WatchLogEntry.Category` (ch. 2) |  |
+| `text` | Text |  |  |  |
+| `call` | FK → PortCall |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `author_user` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `author_label` | Char(200) |  |  |  |
+| `author_role` | Char(3) |  | peut être vide |  |
+| `snapshot` | JSON |  | peut être vide ; défaut `dict()` |  |
+
+Contraintes et index : tri par défaut : -at, -pk.
+
+### `WeatherObservation` — table `planning_weatherobservation`
+The weather read at a berth or for the port: by a person, or sent by a station through the API
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `berth` | FK → Berth |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `observed_at` | DateTime |  | défaut `now()` |  |
+| `wind_kn` | Decimal(5,1) |  | nullable |  |
+| `gust_kn` | Decimal(5,1) |  | nullable |  |
+| `wind_dir_deg` | PositiveSmallInteger |  | nullable |  |
+| `swell_m` | Decimal(4,1) |  | nullable |  |
+| `current_kn` | Decimal(4,1) |  | nullable |  |
+| `visibility_nm` | Decimal(5,1) |  | nullable |  |
+| `source` | Char(40) |  | défaut `'manual'` |  |
+| `entered_label` | Char(200) |  | peut être vide |  |
+| `note` | Char(200) |  | peut être vide |  |
+
+Contraintes et index : index (port, observed_at) ; tri par défaut : -observed_at, -pk.
+
+## 1.10 Application `compliance — certificats, listes de contrôle, inspections et retenues (1.9)`
+
+### `VesselCertificate` — table `compliance_vesselcertificate`
+One certificate of a vessel as last presented: who issued it, until when it holds. A renewal supersedes it
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `vessel` | FK → Vessel |  | indexé ; on_delete `PROTECT` |  |
+| `kind` | Char(10) |  | valeurs : `REGISTRY`, `CLASS`, `LOADLINE`, `SAFCON`, `SAFEQ`, `SAFRADIO`, `SMC`, `DOC`, `ISSC`, `IOPP`, `IAPP`, `ISPP` … |  |
+| `name` | Char(160) |  | peut être vide | Tel qu'écrit sur le document, quand la liste n'a pas de ligne pour lui. / As written on the document, when the list has no line for it. |
+| `number` | Char(80) |  | peut être vide |  |
+| `issued_by` | Char(160) |  | peut être vide |  |
+| `issued_on` | Date |  | nullable |  |
+| `expires_on` | Date |  | nullable |  |
+| `document` | FK → Document |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `source` | Char(12) |  | défaut `'manual'` |  |
+| `recorded_at` | DateTime |  | défaut `now()` |  |
+| `recorded_by` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `recorded_label` | Char(200) |  |  |  |
+| `superseded_at` | DateTime |  | nullable |  |
+| `warned_calls` | JSON |  | peut être vide ; défaut `list()` |  |
+
+Contraintes et index : tri par défaut : vessel, kind, -recorded_at.
+
+### `WatchList` — table `compliance_watchlist`
+A list vessels are screened against: a sanctions list the port follows, or the list of vessels a port or a terminal does not receive
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `name` | Char(160) |  |  |  |
+| `kind` | Char(10) |  | énumération `WatchList.Kind` (ch. 2) |  |
+| `owner_org` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` | Vide pour une liste du port ; un terminal pour sa propre liste. / Empty for a list of the port; a terminal for its own list. |
+| `source` | Char(300) |  | peut être vide | D'où vient la liste : autorité, publication, date. / Where the list comes from: authority, publication, date. |
+| `is_active` | Boolean |  | défaut `True` |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `updated_at` | DateTime |  | défaut `now()` |  |
+| `updated_label` | Char(200) |  | peut être vide |  |
+
+Contraintes et index : `uniq_watch_list_name` (port, name) — unicité ; tri par défaut : kind, name.
+
+### `WatchListEntry` — table `compliance_watchlistentry`
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `watch_list` | FK → WatchList |  | indexé ; on_delete `PROTECT` |  |
+| `imo` | Char(7) |  | peut être vide |  |
+| `vessel_name` | Char(160) |  | peut être vide |  |
+| `company` | Char(200) |  | peut être vide |  |
+| `reason` | Char(300) |  | peut être vide |  |
+| `reference` | Char(120) |  | peut être vide |  |
+| `listed_on` | Date |  | nullable |  |
+| `added_at` | DateTime |  | défaut `now()` |  |
+| `added_label` | Char(200) |  | peut être vide |  |
+| `delisted_at` | DateTime |  | nullable |  |
+
+Contraintes et index : index (watch_list, imo) ; tri par défaut : vessel_name, imo, company.
+
+### `Screening` — table `compliance_screening`
+One screening of the vessel of a call against the lists in force: what was found, or that nothing was
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `at` | DateTime |  | défaut `now()` |  |
+| `trigger` | Char(12) |  |  |  |
+| `lists_checked` | PositiveInteger |  | défaut `0` |  |
+| `hits` | JSON |  | peut être vide ; défaut `list()` |  |
+
+Contraintes et index : tri par défaut : -at, -pk.
+
+### `ScreeningReview` — table `compliance_screeningreview`
+What a person concluded of the hits of a screening: a namesake set aside, or a match confirmed
+
+Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `screening` | FK → Screening |  | indexé ; on_delete `PROTECT` |  |
+| `outcome` | Char(10) |  | énumération `ScreeningReview.Outcome` (ch. 2) |  |
+| `note` | Char(400) |  |  |  |
+| `at` | DateTime |  | défaut `now()` |  |
+| `by_label` | Char(200) |  |  |  |
+| `by_role` | Char(3) |  | peut être vide |  |
+
+Contraintes et index : tri par défaut : at, pk.
+
+### `Inspection` — table `compliance_inspection`
+An inspection on board during a call — port state control, flag, class, terminal, administration — with its outcome. A detention stands until the authority lifts it
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `kind` | Char(10) |  | énumération `Inspection.Kind` (ch. 2) |  |
+| `authority` | Char(160) |  |  |  |
+| `inspector` | Char(160) |  | peut être vide |  |
+| `started_at` | DateTime |  | défaut `now()` |  |
+| `ended_at` | DateTime |  | nullable |  |
+| `outcome` | Char(10) |  | défaut `Inspection.Outcome.PENDING` ; énumération `Inspection.Outcome` (ch. 2) |  |
+| `deficiencies` | PositiveSmallInteger |  | défaut `0` |  |
+| `findings` | Text |  | peut être vide |  |
+| `actions` | Text |  | peut être vide |  |
+| `detained` | Boolean |  | défaut `False` |  |
+| `detention_lifted_at` | DateTime |  | nullable |  |
+| `lifted_label` | Char(200) |  | peut être vide |  |
+| `lifted_note` | Char(400) |  | peut être vide |  |
+| `recorded_by` | FK → User |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `recorded_label` | Char(200) |  |  |  |
+| `recorded_role` | Char(3) |  | peut être vide |  |
+| `organization` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+
+Contraintes et index : tri par défaut : -started_at.
+
+## 1.11 Application `terminal — contrôles propres du terminal, parcelles de cargaison (1.9)`
+
+### `TerminalCheck` — table `terminal_terminalcheck`
+A check a terminal requires at its berths beyond the standard list: it is added to the ship/shore checklist of every call it receives, answered and signed with the rest
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `organization` | FK → Organization |  | indexé ; on_delete `PROTECT` |  |
+| `text_fr` | Char(300) |  |  |  |
+| `text_en` | Char(300) |  |  |  |
+| `side` | Char(5) |  | défaut `TerminalCheck.Side.BOTH` ; énumération `TerminalCheck.Side` (ch. 2) |  |
+| `is_value` | Boolean |  | défaut `False` | Une valeur ou un texte convenu à saisir, au lieu de oui / non. / An agreed figure or text written in, instead of yes / no. |
+| `repetitive` | Boolean |  | défaut `False` |  |
+| `order` | PositiveInteger |  | défaut `0` |  |
+| `is_active` | Boolean |  | défaut `True` |  |
+| `updated_at` | DateTime |  | défaut `now()` |  |
+| `updated_label` | Char(200) |  | peut être vide |  |
+
+Contraintes et index : tri par défaut : organization, order, pk.
+
+### `CargoParcel` — table `terminal_cargoparcel`
+One parcel of the cargo of a call: a grade, a consignee, a bill of lading. A call carries one or several
+
+Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `call` | FK → PortCall |  | indexé ; on_delete `PROTECT` |  |
+| `number` | PositiveSmallInteger |  |  |  |
+| `product` | Char(120) |  |  |  |
+| `quantity` | Decimal(14,3) |  | nullable |  |
+| `unit` | Char(8) |  | défaut `'MT'` ; valeurs : `MT`, `M3`, `BBL`, `TEU`, `BOX`, `MOVES`, `UNIT`, `M3B`, `PAX` |  |
+| `shipper` | Char(160) |  | peut être vide |  |
+| `consignee` | Char(160) |  | peut être vide |  |
+| `bl_number` | Char(60) |  | peut être vide |  |
+| `bl_quantity` | Decimal(14,3) |  | nullable |  |
+| `outturn_quantity` | Decimal(14,3) |  | nullable |  |
+| `stowage` | Char(120) |  | peut être vide | Citernes, cales ou baies ; bac à terre ou parc. / Tanks, holds or bays; shore tank or yard. |
+| `note` | Char(300) |  | peut être vide |  |
+| `created_at` | DateTime |  | défaut `now()` |  |
+| `created_label` | Char(200) |  |  |  |
+| `updated_label` | Char(200) |  | peut être vide |  |
+| `withdrawn_at` | DateTime |  | nullable |  |
+
+Contraintes et index : `uniq_parcel_number_per_call` (call, number) — unicité ; tri par défaut : call, number.
+
+Propriétés et méthodes documentées : `difference` — Outturn against the bill of lading, in the parcel's unit and in per cent.

@@ -11,6 +11,13 @@ Toutes les URL servies par la plateforme, la vue qui les traite et le chapitre d
 | `/admin/login/` | — | `core.views.admin_login` | oui |
 | `/api/v1/me/` | `me` | `api.views.MeView` | ch. 7 (API) |
 | `/api/v1/vessels/` | `vessels` | `api.views.VesselView` | ch. 7 (API) |
+| `/api/v1/vessels/<int:pk>/` | `vessel` | `api.views.VesselDetailView` | ch. 7 (API) |
+| `/api/v1/safety/incidents/` | `incidents` | `api.views.IncidentView` | ch. 7 (API) |
+| `/api/v1/safety/incidents/<int:pk>/` | `incident` | `api.views.IncidentDetailView` | ch. 7 (API) |
+| `/api/v1/safety/incident-categories/` | `incident_categories` | `api.views.IncidentCategoriesView` | ch. 7 (API) |
+| `/api/v1/safety/activities/` | `activities` | `api.views.ActivityView` | ch. 7 (API) |
+| `/api/v1/safety/activities/<int:pk>/` | `activity` | `api.views.ActivityDetailView` | ch. 7 (API) |
+| `/api/v1/safety/compliance/` | `safety_compliance` | `api.views.SafetyComplianceView` | ch. 7 (API) |
 | `/api/v1/calls/` | `calls` | `api.views.CallListView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/` | `call` | `api.views.CallDetailView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/actions/<str:action>/` | `call-action` | `api.views.CallActionView` | ch. 7 (API) |
@@ -20,6 +27,7 @@ Toutes les URL servies par la plateforme, la vue qui les traite et le chapitre d
 | `/api/v1/calls/<str:reference>/milestones/<int:milestone_id>/countersign/` | `countersign` | `api.views.MilestoneCountersignView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/requests/` | `requests` | `api.views.RequestListView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/requests/<int:request_id>/<str:action>/` | `request-action` | `api.views.RequestActionView` | ch. 7 (API) |
+| `/api/v1/calls/<str:reference>/draughts/` | `draughts` | `api.views.DraughtView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/stages/` | `stages` | `api.views.StageListView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/stages/<int:stage_id>/cancel/` | `stage-cancel` | `api.views.StageCancelView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/forms/` | `forms` | `api.views.FormListView` | ch. 7 (API) |
@@ -46,11 +54,17 @@ Toutes les URL servies par la plateforme, la vue qui les traite et le chapitre d
 | `/api/v1/calls/<str:reference>/sync/` | `sync` | `api.views.SyncView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/field-bundle/` | `field-bundle` | `api.views.FieldBundleView` | ch. 7 (API) |
 | `/api/v1/calls/<str:reference>/secure-deposit/` | `secure-deposit` | `api.views.SecureDepositView` | ch. 7 (API) |
+| `/api/v1/calls/<str:reference>/security/dos/` | `dos` | `api.views.DosShipView` | ch. 7 (API) |
+| `/api/v1/security-level/` | `security-level` | `api.views.SecurityLevelView` | ch. 7 (API) |
+| `/api/v1/secure/items/<str:reference>/dos/` | `dos-authority` | `api.views.DosAuthorityView` | ch. 7 (API) |
 | `/api/v1/dashboard/` | `dashboard` | `api.views.DashboardView` | ch. 7 (API) |
 | `/api/v1/board/` | `board` | `api.views.BoardView` | ch. 7 (API) |
 | `/api/v1/board/occupation/` | `board_occupation` | `api.views.BoardOccupationView` | ch. 7 (API) |
 | `/api/v1/ais/` | `ais` | `api.views.AisView` | ch. 7 (API) |
 | `/api/v1/ais/positions/` | `ais_positions` | `api.views.AisPositionsView` | ch. 7 (API) |
+| `/api/v1/weather/` | `weather` | `api.views.WeatherView` | ch. 7 (API) |
+| `/api/v1/atg/` | `atg` | `api.views.AtgView` | ch. 7 (API) |
+| `/api/v1/billing-facts/` | `billing_facts` | `api.views.BillingFactsView` | ch. 7 (API) |
 | `/api/v1/verify/<str:code>/` | `verify` | `api.views.VerifyView` | ch. 7 (API) |
 | `/api/v1/secure/items/` | `secure-items` | `api.views.SecureItemListView` | ch. 7 (API) |
 | `/api/v1/secure/items/<str:reference>/` | `secure-item` | `api.views.SecureItemView` | ch. 7 (API) |
@@ -58,8 +72,19 @@ Toutes les URL servies par la plateforme, la vue qui les traite et le chapitre d
 | `/api/docs/` | `api-docs` | `drf_spectacular.views.SpectacularRedocView` | ch. 7 (API) |
 | `/surete/` | `index` | `secure.views.index` | oui |
 | `/surete/journal/` | `log` | `secure.views.access_log` | oui |
+| `/surete/niveau/` | `level` | `secure.views.security_level` | oui |
 | `/surete/piece/<int:attachment_id>/` | `attachment` | `secure.views.attachment` | oui |
 | `/surete/<str:reference>/` | `item` | `secure.views.item` | oui (vue) |
+| `/securite/` | `hub` | `safety.views.hub` | oui |
+| `/securite/incidents/` | `incident_list` | `safety.views.incident_list` | oui |
+| `/securite/incidents/nouveau/` | `incident_new` | `safety.views.incident_new` | oui |
+| `/securite/incidents/<int:pk>/` | `incident_detail` | `safety.views.incident_detail` | oui |
+| `/securite/activites/` | `activity_list` | `safety.views.activity_list` | oui |
+| `/securite/activites/nouvelle/` | `activity_new` | `safety.views.activity_new` | oui |
+| `/securite/activites/types/` | `activity_types` | `safety.views.activity_types` | oui |
+| `/securite/activites/<int:pk>/` | `activity_detail` | `safety.views.activity_detail` | oui |
+| `/securite/activites/<int:pk>/invitation.ics` | `activity_ics` | `safety.views.activity_ics` | oui |
+| `/securite/actions/` | `action_list` | `safety.views.action_list` | oui |
 | `/compte/connexion/` | `login` | `core.views.LoginView` | oui |
 | `/compte/deconnexion/` | `logout` | `core.views.logout_view` | oui |
 | `/compte/langue/` | `language` | `core.views.language` | oui |
@@ -75,19 +100,45 @@ Toutes les URL servies par la plateforme, la vue qui les traite et le chapitre d
 | `/escales/<int:pk>/assistant/remarques/` | `remarks` | `ai.views.remarks` | oui (vue) |
 | `/carte/` | `board` | `ais.views.board` | oui |
 | `/carte/fond/` | `background` | `ais.views.background` | oui |
+| `/rapports/` | `centre` | `reporting.views.centre` | oui |
+| `/rapports/conserves/` | `runs` | `reporting.views.runs` | oui |
+| `/rapports/conserves/<str:reference>/` | `run` | `reporting.views.run` | oui |
+| `/rapports/<slug:slug>/` | `report` | `reporting.views.report` | oui |
+| `/finances/` | `hub` | `finance.views.hub` | oui |
+| `/finances/bareme/` | `tariff` | `finance.views.tariff` | oui |
+| `/escales/<int:pk>/proforma/` | `proforma` | `finance.views.proforma` | oui |
+| `/escales/<int:pk>/compte/` | `account` | `finance.views.account` | oui |
+| `/escales/<int:pk>/compte/piece/<int:line_id>/` | `voucher` | `finance.views.voucher` | oui |
+| `/escales/<int:pk>/staries/` | `laytime` | `finance.views.laytime_view` | oui |
+| `/port/planification/` | `plan` | `planning.views.plan` | oui |
+| `/port/mouvements/` | `movements` | `planning.views.movements` | oui |
+| `/port/main-courante/` | `watch` | `planning.views.watch` | oui |
+| `/port/meteo/` | `weather` | `planning.views.weather` | oui |
+| `/escales/<int:pk>/planification/` | `call_action` | `planning.views.call_action` | oui |
+| `/conformite/` | `hub` | `compliance.views.hub` | oui |
+| `/conformite/listes/` | `lists` | `compliance.views.lists` | oui |
+| `/conformite/listes/<int:pk>/` | `list_detail` | `compliance.views.list_detail` | oui |
+| `/navires/<int:pk>/certificats/` | `certificate` | `compliance.views.certificate` | oui |
+| `/escales/<int:pk>/conformite/` | `call_action` | `compliance.views.call_action` | oui |
+| `/terminal/controles/` | `checks` | `terminal.views.checks` | oui |
+| `/escales/<int:pk>/parcelles/` | `parcels` | `terminal.views.parcels` | oui |
 | `/` | `dashboard` | `registry.views.dashboard` | oui |
+| `/navires/` | `vessel_list` | `registry.views.vessel_list` | oui |
+| `/navires/<int:pk>/` | `vessel_detail` | `registry.views.vessel_detail` | oui |
 | `/escales/` | `call_list` | `registry.views.call_list` | oui |
 | `/escales/nouvelle/` | `call_create` | `registry.views.call_create` | oui |
 | `/escales/port/` | `board` | `registry.views.board` | oui |
 | `/escales/port/occupation/` | `board_occupation` | `registry.views.board_occupation` | oui |
 | `/escales/nouvelle/occupation/` | `berth_occupation` | `registry.views.berth_occupation` | oui |
 | `/escales/<int:pk>/` | `call_detail` | `registry.views.call_detail` | oui |
+| `/escales/<int:pk>/surete/` | `call_security` | `registry.views.call_security` | oui |
 | `/escales/<int:pk>/action/<str:action>/` | `call_action` | `registry.views.call_action` | oui |
 | `/escales/<int:pk>/documents/<int:doc_id>/` | `document_download` | `registry.views.document_download` | oui |
 | `/escales/<int:pk>/export/` | `export_call` | `registry.views.export_call` | oui |
 | `/escales/<int:pk>/rapport-des-faits/` | `statement_preview` | `registry.views.statement_preview` | oui |
 | `/escales/<int:pk>/formulaires/` | `form_list` | `registry.views.form_list` | oui |
 | `/escales/<int:pk>/formulaires/<str:code>/` | `form_preview` | `registry.views.form_preview` | oui |
+| `/escales/<int:pk>/formulaires/<str:code>/remplir/` | `form_fill` | `registry.views.form_fill` | oui |
 | `/escales/<int:pk>/terrain/` | `field_app` | `registry.views.field_app` | oui |
 | `/escales/<int:pk>/liste-de-controle/` | `checklist` | `registry.views.checklist_page` | oui |
 | `/notifications/` | `notifications` | `registry.views.notifications` | oui |
@@ -161,6 +212,7 @@ Chaque action lit `request.POST` (`back` facultatif : page de retour), passe par
 | `dispute_close` | `text`, `agreed`, `dispute_id` | `disputes.close` |
 | `thread_create` | `subject`, `participants[]`, `body`, `confidentiality` | `correspondence.create_thread` |
 | `thread_post` | `body`, `thread_id` | `correspondence.post_message` |
+| `draught_declare` | `condition`, `fwd`, `aft`, `mid`, `displacement`, `density`, `source`, `note` | `draught_svc.declare` |
 | `secure_deposit` | `kind`, `guards`, `company`, `embark`, `disembark`, `escort`, `details` | `n4.deposit` |
 
 L'action `estimates` lit aussi les heures estimées `eta`, `etb`, `ets`, `etc`, `etd` (`calls.ESTIMATE_FIELDS`) ; `request_create` lit chaque clé du `form_schema` du type de demande (cases à cocher → booléen, dates → ISO 8601).

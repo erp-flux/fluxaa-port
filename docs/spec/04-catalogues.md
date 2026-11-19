@@ -682,6 +682,102 @@ demandeurs : AGE, TER · décideurs : CAP · exécutant : — · confidentialit�
 | `duration_h` | number | oui | Durée (h) / Duration (h) |  |
 | `inner_vessel` | text | oui | Navire intérieur / Inner vessel |  |
 
+### `ANCHORAGE_EXTENSION` — Prolongation de séjour en rade ou changement de position de mouillage / Extension of stay in the roads or change of anchorage position
+
+demandeurs : AGE · décideurs : CAP · exécutant : — · confidentialité : N1 · validity_hours : 360 · processing_minutes : 120
+
+Le navire qui reste en rade au-delà de la durée accordée, ou qui doit changer de position, le demande à la capitainerie avant l'échéance. / A vessel that stays in the roads beyond the time granted, or must change position, asks the harbour master before the expiry.
+
+| Clé | Type | Obligatoire | Libellé FR / EN | Options |
+|---|---|---|---|---|
+| `reason` | textarea | oui | Motif / Reason |  |
+| `duration_days` | number | oui | Durée demandée (jours) / Duration requested (days) |  |
+| `new_position` | text | non | Nouvelle position souhaitée (le cas échéant) / New position wished (if any) |  |
+
+### `ANCHORAGE_OPERATION` — Opération au mouillage (avitaillement, relève, déchets, visite par vedette) / Operation at anchorage (stores, crew change, waste, visit by launch)
+
+demandeurs : AGE · décideurs : CAP · exécutant : — · confidentialité : N2 · validity_hours : 24 · processing_minutes : 360
+
+Aucune opération n'est conduite au mouillage sans autorisation. Le soutage et le transbordement gardent leurs propres demandes. / No operation is carried out at anchorage without an authorization. Bunkering and ship-to-ship transfer keep their own requests.
+
+| Clé | Type | Obligatoire | Libellé FR / EN | Options |
+|---|---|---|---|---|
+| `operation` | select | oui | Opération / Operation | `STORES` Avitaillement par vedette / Stores by launch; `CREW` Relève d'équipage par vedette / Crew change by launch; `WASTE` Remise de déchets / Waste delivery; `VISIT` Visite à bord (inspecteur, technicien, autorité) / Visit on board (surveyor, technician, authority); `REPAIR` Petite réparation sans immobilisation / Minor repair without immobilisation; `OTHER` Autre / Other |
+| `provider` | text | oui | Prestataire / Provider |  |
+| `launch` | text | non | Vedette ou barge / Launch or barge |  |
+| `requested_time` | datetime | oui | Heure prévue / Planned time |  |
+| `duration_h` | number | non | Durée (h) / Duration (h) |  |
+| `notes` | textarea | non | Observations / Remarks |  |
+
+### `UNDERWATER_WORKS` — Travaux sous-marins (plongée, inspection ou nettoyage de coque, hélice) / Underwater works (diving, hull inspection or cleaning, propeller)
+
+demandeurs : AGE · décideurs : CAP · exécutant : — · confidentialité : N2 · validity_hours : 24 · processing_minutes : 1440
+
+Les plongeurs ne descendent qu'une fois les prises d'eau, l'hélice et les propulseurs isolés et consignés, et le terminal d'accord si le navire est à poste. / Divers go down only once the sea chests, the propeller and the thrusters are isolated and locked out, and the terminal has agreed if the vessel is alongside.
+
+| Clé | Type | Obligatoire | Libellé FR / EN | Options |
+|---|---|---|---|---|
+| `works` | textarea | oui | Nature des travaux / Nature of the works |  |
+| `contractor` | text | oui | Entreprise de plongée agréée / Approved diving contractor |  |
+| `divers` | integer | non | Nombre de plongeurs / Number of divers |  |
+| `dive_plan` | textarea | oui | Plan de plongée et moyens de secours / Dive plan and rescue means |  |
+| `window_from` | datetime | oui | Début prévu / Planned start |  |
+| `duration_h` | number | oui | Durée (h) / Duration (h) |  |
+| `isolation` | boolean | oui | Prises d'eau, hélice et propulseurs isolés et consignés / Sea chests, propeller and thrusters isolated and locked out |  |
+| `terminal_agreement` | boolean | non | Accord du terminal (navire à poste) / Terminal agreement (vessel alongside) |  |
+
+### `ENGINE_TRIALS` — Essais machine ou de propulsion au poste ou au mouillage / Engine or propulsion trials at the berth or at anchor
+
+demandeurs : AGE · décideurs : CAP · exécutant : — · confidentialité : N2 · validity_hours : 24 · processing_minutes : 720
+
+| Clé | Type | Obligatoire | Libellé FR / EN | Options |
+|---|---|---|---|---|
+| `nature` | textarea | oui | Nature des essais / Nature of the trials |  |
+| `requested_time` | datetime | oui | Heure prévue / Planned time |  |
+| `duration_h` | number | oui | Durée (h) / Duration (h) |  |
+| `reinforced_mooring` | boolean | non | Amarrage renforcé / Reinforced mooring |  |
+| `standby_tug` | boolean | non | Remorqueur en attente / Tug standing by |  |
+| `terminal_agreement` | boolean | non | Accord du terminal (navire à poste) / Terminal agreement (vessel alongside) |  |
+
+### `ACCESS` — Accès des personnes et des véhicules en zone portuaire / Access of persons and vehicles to the port area
+
+demandeurs : AGE · décideurs : SUR · exécutant : — · confidentialité : N3 · validity_hours : 72 · processing_minutes : 1440
+
+| Clé | Type | Obligatoire | Libellé FR / EN | Options |
+|---|---|---|---|---|
+| `persons` | textarea | oui | Liste nominative : nom, fonction, employeur, pièce d'identité et numéro / List of names: name, position, employer, identity paper and number |  |
+| `purpose` | text | oui | Motif de l'accès / Purpose of the access |  |
+| `date_from` | datetime | oui | Du / From |  |
+| `date_to` | datetime | oui | Au / To |  |
+| `vehicles` | textarea | non | Véhicules : type et immatriculation / Vehicles: kind and registration |  |
+
+### `PROVISIONS` — Avitaillement : provisions, eau douce, pièces de rechange / Ship supply: provisions, fresh water, spare parts
+
+demandeurs : AGE · décideurs : ADM · exécutant : — · confidentialité : N2 · validity_hours : 72 · processing_minutes : 1440
+
+| Clé | Type | Obligatoire | Libellé FR / EN | Options |
+|---|---|---|---|---|
+| `supplier` | text | oui | Fournisseur / Supplier |  |
+| `goods` | textarea | oui | Nature et quantités / Goods and quantities |  |
+| `delivery_time` | datetime | oui | Heure de livraison prévue / Planned delivery time |  |
+| `means` | select | oui | Livraison / Delivery | `VEHICLE` Par véhicule, à quai / By vehicle, alongside; `LAUNCH` Par vedette, au mouillage / By launch, at anchorage |
+| `bonded` | boolean | non | Marchandises sous douane (scellés à respecter) / Bonded goods (seals to be kept) |  |
+
+### `MEDICAL_ASSISTANCE` — Assistance médicale ou évacuation sanitaire / Medical assistance or medical evacuation
+
+demandeurs : AGE · décideurs : ADM · exécutant : — · confidentialité : N3 · validity_hours : 24 · processing_minutes : 30
+
+Un blessé ou un malade à bord : la demande saisit l'autorité sanitaire, qui organise la visite ou l'évacuation. En cas de détresse, alertez d'abord par VHF ou par téléphone ; la demande en garde la trace. / An injured or sick person on board: the request reaches the health authority, which arranges the visit or the evacuation. In distress, raise the alarm by VHF or telephone first; the request keeps its trace.
+
+| Clé | Type | Obligatoire | Libellé FR / EN | Options |
+|---|---|---|---|---|
+| `nature` | textarea | oui | Nature du problème (blessure, maladie, symptômes) / Nature of the problem (injury, illness, symptoms) |  |
+| `person` | text | oui | Personne concernée : fonction à bord, âge / Person concerned: rank on board, age |  |
+| `urgency` | select | oui | Urgence / Urgency | `IMMEDIATE` Immédiate — vie ou membre en danger / Immediate — life or limb at risk; `HOURS` Dans les heures qui viennent / Within the next hours; `PLANNED` Consultation à organiser / Consultation to arrange |
+| `help` | select | oui | Aide demandée / Help requested | `VISIT` Visite d'un médecin à bord / Doctor's visit on board; `ASHORE` Consultation à terre / Consultation ashore; `EVACUATION` Évacuation sanitaire (ambulance au poste ou vedette au mouillage) / Medical evacuation (ambulance at the berth or launch at anchorage) |
+| `contagious` | boolean | non | Maladie contagieuse suspectée (déclaration maritime de santé à mettre à jour) / Communicable disease suspected (maritime declaration of health to update) |  |
+| `contact` | text | oui | Personne à joindre à bord ou à l'agence (nom, téléphone, VHF) / Person to reach on board or at the agency (name, telephone, VHF) |  |
+
 ## 4.6 Types de document (`DOCUMENT_TYPES`)
 
 | Code | Libellé FR / EN | Émetteurs | Conf. | Signataires | Lecteurs (N2) | Généré | B/L | Conservation (ans) |
@@ -703,6 +799,7 @@ demandeurs : AGE, TER · décideurs : CAP · exécutant : — · confidentialit�
 | `TIME_SHEET` | Time sheet / Time sheet | AGE, TER, NAV | N1 | — | — | oui |  | 10 |
 | `PUMPING_LOG` | Journal de pompage (relevés bord et terre, écart) / Pumping log (ship and shore readings, deviation) | TER, NAV | N2 | — | NAV, TER, CAP, INS, COM, DIR | oui |  | 10 |
 | `PORT_ACCOUNT` | Compte d'escale final / Final port-call account | AGE | N3 | — | COM |  |  | 10 |
+| `LAYTIME_STATEMENT` | Décompte de staries proposé à l'autre partie / Laytime statement proposed to the other party | AGE, COM | N3 | — | — | oui |  | 10 |
 | `IMPORT_AUTH` | Autorisation d'importation / Import authorization | AGE | N2 | — | ADM, TER |  |  | 10 |
 | `EXPORT_AUTH` | Autorisation d'exportation / Export authorization | AGE | N2 | — | ADM, TER |  |  | 10 |
 | `DISCHARGE_PLAN` | Plan de déchargement et de ballastage / Discharge and ballast plan | NAV | N2 | — | TER, INS |  |  | 10 |
@@ -720,7 +817,7 @@ demandeurs : AGE, TER · décideurs : CAP · exécutant : — · confidentialit�
 | `EXPORT_MANIFEST` | Manifeste et déclaration d'exportation / Manifest and export declaration | AGE | N2 | — | ADM |  |  | 10 |
 | `STS_NOTIFICATION` | Notification STS à l'État côtier / STS notification to the coastal State | AGE | N2 | — | SUR |  |  | 10 |
 | `STS_PLAN` | Plan d'opérations STS / STS operations plan | NAV | N2 | — | PRE |  |  | 10 |
-| `STS_DOC` | Dossier STS (POAC, compatibilité, défenses, flexibles) / STS file (POAC, compatibility, fenders, hoses) | AGE, PRE, NAV | N2 | — | NAV, PRE |  |  | 10 |
+| `STS_DOC` | Dossier STS (POAC, compatibilité, défenses, flexibles) / STS file (POAC, compatibility, fenders, hoses) | AGE, PRE, NAV, COM | N2 | — | NAV, PRE |  |  | 10 |
 | `INSURANCE` | Attestation d'assurance / Insurance certificate | COM, AGE | N2 | — | NAV, PRE |  |  | 10 |
 | `BUNKER_DOC` | Dossier de soutage / Bunkering file | NAV, PRE | N2 | — | NAV, PRE |  |  | 10 |
 | `BUNKER_DELIVERY_NOTE` | Note de livraison de soutes / Bunker delivery note | PRE | N3 | — | NAV |  |  | 10 |
@@ -730,7 +827,7 @@ demandeurs : AGE, TER · décideurs : CAP · exécutant : — · confidentialit�
 | `GAS_FREE_CERT` | Certificat de dégazage / Gas-free certificate | INS | N2 | — | NAV, TER |  |  | 10 |
 | `WORKS_DOC` | Dossier de travaux / Works file | NAV, AGE, PRE, COM | N2 | — | TER |  |  | 10 |
 | `CREW_DOC` | Documents d'équipage / Crew documents | AGE | N2 | — | ADM |  |  | 10 |
-| `DOUBLE_BANKING_DOC` | Dossier d'accostage à couple / Double-banking file | TER, PRE, COM | N2 | — | NAV |  |  | 10 |
+| `DOUBLE_BANKING_DOC` | Dossier d'accostage à couple / Double-banking file | TER, PRE, COM, CAP | N2 | — | NAV |  |  | 10 |
 | `SPM_DOC` | Rapport d'inspection SPM / SPM inspection report | TER | N2 | — | SVC |  |  | 10 |
 | `PHOTO` | Photo terrain / Field photo | AGE, NAV, TER, INS, SVC, PRE, CAP, APO, ADM, SUR, COM | N2 | — | — |  |  | 10 |
 | `ULLAGE_REPORT` | Rapport de jaugeage (ullage / sondage, API MPMS ch. 17) / Ullage / sounding report (API MPMS ch. 17) | INS, NAV, TER | N2 | — | NAV, TER, INS, COM |  |  | 10 |
@@ -738,7 +835,7 @@ demandeurs : AGE, TER · décideurs : CAP · exécutant : — · confidentialit�
 | `PILOT_CARD` | Fiche pilote et échange d'informations capitaine-pilote (IMO A.960) / Pilot card and master-pilot exchange (IMO A.960) | NAV, SVC | N2 | — | CAP |  |  | 10 |
 | `FAL_FORMS` | Formulaires FAL de l'OMI (déclaration générale, équipage, provisions, effets, marchandises dangereuses) / IMO FAL forms (general declaration, crew, stores, effects, dangerous goods) | AGE, NAV | N2 | — | ADM, CAP, SUR |  |  | 10 |
 | `STS_CHECKLISTS` | Listes de contrôle STS (OCIMF Ship to Ship Transfer Guide) / STS checklists (OCIMF Ship to Ship Transfer Guide) | PRE, NAV | N2 | — | CAP, AGE |  |  | 10 |
-| `AUTHORIZATION` | Acte d'autorisation (décision sur une demande, code de vérification) / Authorization act (decision on a request, verification code) | CAP, APO, ADM | N1 | — | — | oui |  | 10 |
+| `AUTHORIZATION` | Acte d'autorisation (décision sur une demande, code de vérification) / Authorization act (decision on a request, verification code) | CAP, APO, ADM, SUR | N1 | — | — | oui |  | 10 |
 | `ARRIVAL_NOTICE` | Avis d'arrivée (préavis 72 / 48 / 24 h) / Arrival notice (72 / 48 / 24 h pre-arrival notification) | AGE | N1 | — | — |  |  | 10 |
 | `SANCTIONS_CHECK` | Attestation de contrôle des listes de sanctions / Sanctions screening attestation | AGE | N2 | — | CAP, APO, COM |  |  | 10 |
 | `ACCESS_LIST` | Liste d'accès en zone portuaire (personnes, véhicules) / Port area access list (persons, vehicles) | AGE, SUR | N2 | — | SUR, TER, CAP |  |  | 10 |
@@ -818,3 +915,448 @@ Cadre de la carte AIS : lat 5.950000 → 6.160000, lon 1.180000 → 1.420000 (in
 | `LFW-APP` | JETTY | Appontement pétrolier de Lomé / Lomé oil jetty | 6.128000 | 1.287000 | — |
 | `LFW-RADE` | ANCHORAGE | Rade de Lomé — mouillage / Lomé roads — anchorage | 6.080000 | 1.300000 | 1500 |
 | `LFW-STS` | STS_AREA | Zone STS au large de Lomé / Lomé offshore STS area | 6.000000 | 1.350000 | 2500 |
+
+## 4.10 Sécurité du port (`apps/safety/catalog.py`, 1.7)
+
+Catégories, gravités et rubriques de la déclaration d'incident ; types d'activité (exercices, formations, audits, inspections, réunions) installés dans chaque port au premier usage — leurs fréquences sont des valeurs de départ que le port ajuste. Une catégorie de sûreté (`SEC`) est déposée dans l'espace sûreté chiffré (N4).
+
+### 4.10.1 Gravités (`SEVERITIES`)
+
+| Code | Libellé FR / EN | Référence |
+|---|---|---|
+| `NEAR_MISS` | Presque-accident / situation dangereuse / Near miss / hazardous occurrence | ISM 9 |
+| `MARINE_INCIDENT` | Incident maritime (aurait pu mettre en danger) / Marine incident (endangered, or could have) | MSC.255(84) §2 |
+| `LESS_SERIOUS` | Événement de mer peu grave / Less serious marine casualty | MSC.255(84) §2 |
+| `SERIOUS` | Événement de mer grave (échouement, abordage, incendie, pollution, avarie nécessitant un remorquage…) / Serious marine casualty (grounding, collision, fire, pollution, breakdown needing towage…) | MSC.255(84) §2 |
+| `VERY_SERIOUS` | Événement de mer très grave (perte du navire, perte de vie, pollution grave) / Very serious marine casualty (loss of the ship, loss of life, severe pollution) | MSC.255(84) §2 |
+
+### 4.10.2 Catégories d'incident (`CATEGORIES`, 30)
+
+| Code | Libellé FR / EN | Domaine | Groupe | Textes | Avis à la capitainerie (h) |
+|---|---|---|---|---|---|
+| `COLLISION` | Abordage / Collision | exploitation | Événements de mer | SOLAS I/21 · COLREG · MSC.255(84) | 1 |
+| `CONTACT` | Contact / heurt (quai, défenses, bouée, structure) / Contact / allision (quay, fenders, buoy, structure) | exploitation | Événements de mer | SOLAS I/21 · MSC.255(84) | 1 |
+| `GROUNDING` | Échouement / touchage / Grounding / touching the bottom | exploitation | Événements de mer | SOLAS I/21 · MSC.255(84) | 1 |
+| `FIRE` | Incendie / explosion / Fire / explosion | exploitation | Événements de mer | SOLAS II-2 · FSS Code · MSC.255(84) | 0 |
+| `FLOODING` | Envahissement, gîte, chavirement, voie d'eau / Flooding, list, capsize, hull breach | exploitation | Événements de mer | SOLAS II-1 · MSC.255(84) | 1 |
+| `MACHINERY` | Avarie de propulsion / de barre / black-out / Propulsion / steering failure / blackout | exploitation | Événements de mer | SOLAS II-1 · MSC.255(84) | 1 |
+| `MOORING` | Rupture d'amarres / dérive le long du quai / Mooring failure / breakout alongside | exploitation | Événements de mer | OCIMF MEG4 · ISM 9 | 1 |
+| `POLLUTION` | Pollution / rejet / déversement / Pollution / discharge / spill | exploitation | Pollution et matières dangereuses | MARPOL Annexes I–VI · Protocol I · OPRC 1990 | 0 |
+| `DG_RELEASE` | Fuite ou libération de marchandises dangereuses / gaz / vapeurs / Release of dangerous goods / gas / vapour | exploitation | Pollution et matières dangereuses | SOLAS VII · IMDG Code · IBC / IGC Codes | 0 |
+| `CARGO` | Avarie, perte ou contamination de la cargaison (conteneurs à la mer inclus) / Cargo damage, loss or contamination (containers lost included) | exploitation | Cargaison | SOLAS VI · CSS Code · MSC.1/Circ.1679 | 6 |
+| `INJURY` | Accident du travail / blessure / Accident at work / injury | exploitation | Personnes et santé | MLC 2006 reg. 4.3 · ISM 9 | 1 |
+| `FATALITY` | Décès / disparu / Fatality / missing person | exploitation | Personnes et santé | SOLAS I/21 · MLC 2006 reg. 4.3 · MSC.255(84) | 0 |
+| `MOB` | Homme à la mer / chute à l'eau / Man overboard / fall into the water | exploitation | Personnes et santé | SOLAS III · SAR Convention | 0 |
+| `PILOT_TRANSFER` | Incident de transfert du pilote (échelle, plateforme) / Pilot transfer incident (ladder, platform) | exploitation | Personnes et santé | SOLAS V/23 · IMPA | 6 |
+| `HEALTH` | Événement de santé publique à bord (maladie, décès suspect) / Public-health event on board (illness, suspect death) | exploitation | Personnes et santé | IHR 2005 · Maritime Declaration of Health | 1 |
+| `EQUIPMENT` | Défaillance d'équipement (portique, bras, flexible, arrêt d'urgence, passerelle) / Equipment failure (crane, loading arm, hose, ESD, gangway) | exploitation | Équipements et navigation | ISM 10 · OCIMF MEG4 · ISGOTT | 6 |
+| `NAV_HAZARD` | Danger pour la navigation (épave, objet flottant, feu éteint) / Hazard to navigation (wreck, floating object, light out) | exploitation | Équipements et navigation | SOLAS V/31 · SOLAS V/4 | 1 |
+| `NEAR_MISS` | Presque-accident / situation dangereuse / Near miss / hazardous occurrence | exploitation | Autres | ISM 9 | 24 |
+| `OTHER_OPS` | Autre événement de sécurité ou d'environnement / Other safety or environmental event | exploitation | Autres | ISM 9 | 24 |
+| `SEC_ACCESS` | Accès non autorisé / intrusion en zone d'accès restreint / Unauthorised access / breach of a restricted area | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | ISPS Code A/7, A/14 · SOLAS XI-2/8 | 1 |
+| `SEC_WEAPON` | Arme, explosif ou substance dangereuse découverts / Weapon, explosive or dangerous substance found | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | ISPS Code A/7, A/14 · SOLAS XI-2 | 0 |
+| `SEC_STOWAWAY` | Passager clandestin / Stowaway | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | FAL Convention · IMO Guidelines on stowaways (A.871(20)) | 1 |
+| `SEC_THREAT` | Menace (alerte à la bombe, menace reçue, comportement suspect) / Threat (bomb warning, threat received, suspicious behaviour) | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | ISPS Code A/7, A/14 · SOLAS XI-2 | 0 |
+| `SEC_PIRACY` | Piraterie / vol à main armée / abordage hostile / Piracy / armed robbery / hostile boarding | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | MSC.1/Circ.1333 · MSC.1/Circ.1334 · UNCLOS 101 | 0 |
+| `SEC_SSAS` | Alerte de sûreté du navire (SSAS) déclenchée / Ship security alert (SSAS) activated | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | SOLAS XI-2/6 | 0 |
+| `SEC_PLAN_BREACH` | Manquement au plan de sûreté (navire ou installation) / Breach of the security plan (ship or facility) | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | ISPS Code A/9, A/16 · SOLAS XI-2 | 6 |
+| `SEC_CYBER` | Incident cyber touchant un système du navire ou du port / Cyber incident affecting a ship or port system | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | MSC.428(98) · MSC-FAL.1/Circ.3 | 6 |
+| `SEC_CONTRABAND` | Contrebande, stupéfiants, trafic / Contraband, drugs, smuggling | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | ISPS Code · droit national / national law | 6 |
+| `SEC_SURVEILLANCE` | Surveillance suspecte, drone, embarcation suspecte / Suspicious surveillance, drone, suspicious craft | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | ISPS Code · SOLAS XI-2 | 1 |
+| `SEC_SABOTAGE` | Sabotage, détournement, attaque / Sabotage, hijack, attack | sûreté (N4) | Sûreté (ISPS) — déposé dans l'espace sûreté chiffré | ISPS Code · SOLAS XI-2 · SUA 1988 | 0 |
+
+### 4.10.3 Rubriques (`SECTIONS`)
+
+Une rubrique s'applique aux catégories qu'elle nomme (`*` : toutes les catégories d'exploitation ; pour une catégorie de sûreté, seules les rubriques d'intervention, de preuves et d'avis parmi celles-là, plus celles qui la nomment). Types : text, textarea, number, integer, datetime, boolean, select, multiselect ; un champ s'envoie `f_<clé>` depuis l'écran, `<clé>` dans `details` par l'API.
+
+#### `conditions` — Conditions au moment de l'événement / Conditions at the time
+
+S'applique à : toutes les catégories d'exploitation
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `light` | Lumière / Light | select | `DAY` Jour; `TWILIGHT` Crépuscule; `NIGHT` Nuit |
+| `wind_kn` | Vent (nœuds) / Wind (knots) | number | — |
+| `wind_dir` | Direction du vent / Wind direction | text | — |
+| `sea_state` | État de la mer / Sea state | select | `CALM` Calme (0–1); `SLIGHT` Belle (2–3); `MODERATE` Peu agitée à agitée (4–5); `ROUGH` Forte ou plus (6+) |
+| `visibility_nm` | Visibilité (milles) / Visibility (nm) | number | — |
+| `tide` | Marée / Tide | select | `LOW` Basse mer; `RISING` Montante; `HIGH` Pleine mer; `FALLING` Descendante |
+| `current_kn` | Courant (nœuds) / Current (knots) | number | — |
+
+#### `ship` — Navire — situation d'exploitation / Ship — operating situation
+
+S'applique à : `COLLISION`, `CONTACT`, `GROUNDING`, `FIRE`, `FLOODING`, `MACHINERY`, `MOORING`, `POLLUTION`, `DG_RELEASE`, `CARGO`, `MOB`, `PILOT_TRANSFER`, `INJURY`, `FATALITY`, `HEALTH`, `NAV_HAZARD`, `NEAR_MISS`, `OTHER_OPS`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `ship_status` | Situation du navire / Ship's status | select | `ANCHOR` Au mouillage; `PILOTAGE` En manœuvre / pilotage; `UNDERWAY` Route libre; `ALONGSIDE_IDLE` À quai, sans opération; `CARGO` Opération commerciale; `BUNKER` Soutage; `STS` Transfert de navire à navire; `DOUBLE_BANK` Accosté à couple; `YARD` Réparation / cale sèche |
+| `pilot_on_board` | Pilote à bord / Pilot on board | boolean | — |
+| `tugs` | Remorqueurs en assistance / Tugs in attendance | integer | — |
+| `master_conning` | Capitaine à la manœuvre / Master conning | boolean | — |
+| `persons_on_board` | Personnes à bord / Persons on board | integer | — |
+| `last_port` | Dernier port / Last port | text | — |
+| `next_port` | Prochain port / Next port | text | — |
+| `cargo_on_board` | Cargaison à bord (nature, quantité) / Cargo on board (nature, quantity) | text | — |
+| `draught_fwd` | Tirant d'eau avant (m) / Draught forward (m) | number | — |
+| `draught_aft` | Tirant d'eau arrière (m) / Draught aft (m) | number | — |
+| `class_society` | Société de classification / Classification society | text | — |
+| `pi_club` | Club P&I / P&I club | text | — |
+| `company_doc` | Compagnie (ISM, document de conformité) / Company (ISM, document of compliance) | text | — |
+
+#### `manoeuvre` — Contact, abordage, échouement, amarrage / Contact, collision, grounding, mooring
+
+S'applique à : `COLLISION`, `CONTACT`, `GROUNDING`, `MOORING`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `other_vessel` | Autre navire (nom, OMI) / Other vessel (name, IMO) | text | — |
+| `object_struck` | Objet heurté / Object struck | select | `FENDER` Défense; `DOLPHIN` Duc d'Albe; `JETTY` Quai / appontement; `BUOY` Bouée; `SHIP` Navire; `LOADING_ARM` Bras de chargement; `OTHER` Autre |
+| `speed_kn` | Vitesse (nœuds) / Speed (knots) | number | — |
+| `heading` | Cap / Heading | text | — |
+| `ukc_m` | Pied de pilote estimé (m) / Under-keel clearance estimated (m) | number | — |
+| `lines_parted` | Amarres rompues (nombre) / Mooring lines parted (number) | integer | — |
+| `manifold_connected` | Flexibles / bras connectés au moment des faits / Hoses / arms connected at the time | boolean | — |
+| `esd_activated` | Arrêt d'urgence (ESD) déclenché / Emergency shutdown (ESD) activated | boolean | — |
+| `emergency_release` | Déconnexion d'urgence (ERS / PERC) utilisée / Emergency release (ERS / PERC) used | boolean | — |
+
+#### `fire` — Incendie / explosion / Fire / explosion
+
+S'applique à : `FIRE`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `fire_location` | Lieu / Location | select | `ENGINE` Machine; `CARGO` Zone de cargaison / pont; `ACCOM` Emménagements; `SHORE` Terre / terminal; `VEHICLE` Véhicule / engin; `OTHER` Autre |
+| `ignition_source` | Source d'inflammation présumée / Suspected ignition source | text | — |
+| `hot_work` | Travaux par points chauds en cours (permis) / Hot work in progress (permit) | boolean | — |
+| `fixed_system_used` | Installation fixe utilisée / Fixed system used | boolean | — |
+| `brigade_called` | Sapeurs-pompiers appelés / Fire brigade called | boolean | — |
+| `extinguished_at` | Éteint à / Extinguished at | datetime | — |
+| `reignition_risk` | Risque de reprise / Risk of re-ignition | boolean | — |
+
+#### `pollution` — Pollution et matières dangereuses / Pollution and dangerous goods
+
+S'applique à : `POLLUTION`, `DG_RELEASE`, `FIRE`, `COLLISION`, `CONTACT`, `GROUNDING`, `FLOODING`, `CARGO`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `marpol_annex` | Annexe MARPOL concernée / MARPOL annex concerned | select | `I` I — hydrocarbures; `II` II — substances liquides nocives; `III` III — colis dangereux; `IV` IV — eaux usées; `V` V — ordures; `VI` VI — émissions atmosphériques; `NONE` Aucune (hors MARPOL) |
+| `substance` | Substance (nom, numéro ONU, classe IMDG) / Substance (name, UN number, IMDG class) | text | — |
+| `quantity_estimated` | Quantité estimée / Estimated quantity | number | — |
+| `quantity_unit` | Unité / Unit | select | `L` litres; `M3` m³; `T` tonnes; `KG` kg |
+| `pollution_source` | Origine / Source | select | `CARGO_TANK` Citerne de cargaison; `BUNKER` Soute; `HOSE` Flexible / bras; `MANIFOLD` Manifold; `OVERFLOW` Débordement; `BILGE` Cale / slops; `SHORE` Installation à terre; `UNKNOWN` Inconnue |
+| `pollution_status` | Situation / Status | select | `ONGOING` En cours; `STOPPED` Arrêté; `CONTAINED` Contenu; `DISPERSING` Dispersion en cours |
+| `area_m2` | Surface touchée (m²) / Area affected (m²) | number | — |
+| `drift` | Dérive prévue (direction, vitesse) / Expected drift (direction, speed) | text | — |
+| `shoreline` | Littoral ou berges touchés / Shoreline affected | boolean | — |
+| `wildlife` | Faune, zone sensible touchée / Wildlife, sensitive area affected | boolean | — |
+| `containment` | Mesures de confinement et de récupération / Containment and recovery measures | textarea | — |
+| `tier` | Niveau de réponse (OPRC) / Response tier (OPRC) | select | `TIER1` Niveau 1 — local, sur site; `TIER2` Niveau 2 — régional; `TIER3` Niveau 3 — national / international |
+| `samples` | Échantillons prélevés / Samples taken | boolean | — |
+| `marpol_report` | Rapport de l'article 8 / Protocole I adressé à l'État côtier / Protocol I report sent to the coastal State | boolean | — |
+
+#### `cargo` — Cargaison et conteneurs / Cargo and containers
+
+S'applique à : `CARGO`, `DG_RELEASE`, `FIRE`, `COLLISION`, `CONTACT`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `cargo_nature` | Nature de la cargaison / Nature of the cargo | text | — |
+| `cargo_lost` | Quantité endommagée ou perdue / Quantity damaged or lost | text | — |
+| `containers_lost` | Conteneurs perdus (nombre) / Containers lost (number) | integer | — |
+| `containers_dg` | dont marchandises dangereuses (nombre) / of which dangerous goods (number) | integer | — |
+| `lost_position` | Position de la perte / Position of the loss | text | — |
+| `stowage_plan_sent` | Plan d'arrimage / BAPLIE communiqué / Stowage plan / BAPLIE sent | boolean | — |
+
+#### `persons` — Personnes / Persons
+
+S'applique à : `COLLISION`, `CONTACT`, `GROUNDING`, `FIRE`, `FLOODING`, `MOORING`, `POLLUTION`, `DG_RELEASE`, `CARGO`, `INJURY`, `FATALITY`, `MOB`, `PILOT_TRANSFER`, `HEALTH`, `EQUIPMENT`, `OTHER_OPS`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `fatalities` | Morts / Fatalities | integer | — |
+| `missing` | Disparus / Missing | integer | — |
+| `injured_serious` | Blessés graves / Seriously injured | integer | — |
+| `injured_minor` | Blessés légers / Slightly injured | integer | — |
+| `evacuated` | Personnes évacuées / Persons evacuated | integer | — |
+| `medevac` | Évacuation sanitaire / Medical evacuation | boolean | — |
+| `persons_category` | Qui / Who | multiselect | `CREW` Équipage; `PILOT` Pilote; `PORT_STAFF` Personnel du port; `TERMINAL` Personnel du terminal; `CONTRACTOR` Prestataire; `VISITOR` Visiteur; `PASSENGER` Passager |
+| `lost_time_days` | Jours d'arrêt de travail (estimés) / Lost working days (estimated) | integer | — |
+| `persons_note` | Nature des atteintes (sans nom : l'identité va aux autorités, hors plateforme) / Nature of the harm (no names: identities go to the authorities, outside the platform) | textarea | — |
+
+#### `health` — Santé publique / Public health
+
+S'applique à : `HEALTH`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `persons_ill` | Personnes malades / Persons ill | integer | — |
+| `symptoms` | Signes / Signs and symptoms | textarea | — |
+| `ports_visited` | Ports visités dans les 30 jours / Ports visited in the last 30 days | text | — |
+| `quarantine` | Mise en quarantaine / isolement / Quarantine / isolation | boolean | — |
+| `mdh_filed` | Déclaration maritime de santé déposée / Maritime Declaration of Health filed | boolean | — |
+
+#### `equipment` — Équipement / Equipment
+
+S'applique à : `EQUIPMENT`, `PILOT_TRANSFER`, `NAV_HAZARD`, `MACHINERY`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `equipment_kind` | Équipement / Equipment | select | `CRANE` Grue / portique; `ARM` Bras de chargement; `HOSE` Flexible; `ESD` Arrêt d'urgence / liaison navire-terre; `FENDER` Défense; `WINCH` Treuil / croc d'amarrage; `GANGWAY` Passerelle; `LADDER` Échelle de pilote; `LIGHT` Feu / balise; `POWER` Énergie / alimentation; `OTHER` Autre |
+| `failure_mode` | Mode de défaillance / Failure mode | textarea | — |
+| `certificate_valid` | Certificat / contrôle périodique valide / Certificate / periodic test valid | select | `YES` Oui; `NO` Non; `UNKNOWN` Inconnu |
+| `equipment_out_of_service` | Mis hors service / Taken out of service | boolean | — |
+
+#### `damage` — Dommages / Damage
+
+S'applique à : toutes les catégories d'exploitation
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `ship_damage` | Dommages au navire / Damage to the ship | select | `NONE` Aucun; `MINOR` Léger; `SIGNIFICANT` Important; `MAJOR` Majeur; `TOTAL_LOSS` Perte totale |
+| `ship_damage_desc` | Description (navire) / Description (ship) | textarea | — |
+| `seaworthy` | Navire en état de naviguer / Ship seaworthy | select | `YES` Oui; `NO` Non; `UNKNOWN` Inconnu |
+| `towage_needed` | Remorquage / assistance nécessaire / Towage / assistance needed | boolean | — |
+| `port_damage_desc` | Dommages à l'installation portuaire (quai, défenses, équipements) / Damage to the port facility (quay, fenders, equipment) | textarea | — |
+| `third_party_damage` | Dommages aux tiers / Third-party damage | textarea | — |
+| `cost_estimate` | Coût estimé / Estimated cost | number | — |
+| `cost_currency` | Devise / Currency | text | — |
+| `class_notified` | Société de classification informée / Classification society informed | boolean | — |
+| `survey_required` | Visite exigée avant reprise / Survey required before resuming | boolean | — |
+| `operations_stopped_h` | Arrêt des opérations (heures) / Operations stopped (hours) | number | — |
+
+#### `response` — Intervention / Response
+
+S'applique à : toutes les catégories d'exploitation
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `services_called` | Services appelés / Services called | multiselect | `FIRE` Sapeurs-pompiers; `AMBULANCE` SAMU / ambulance; `POLICE` Police; `MRCC` MRCC / garde-côtes / SAR; `TUGS` Remorqueurs; `OSRO` Société de lutte antipollution; `CLASS` Société de classification; `ENV` Autorité de l'environnement; `CUSTOMS` Douane; `OTHER` Autre |
+| `plans_activated` | Plans activés / Plans activated | multiselect | `SHIP_PLAN` Plan d'urgence du navire; `SOPEP` SOPEP / SMPEP; `PORT_PLAN` Plan d'urgence du port; `OPRC` Plan de lutte antipollution (OPRC); `MASS_CASUALTY` Plan de secours à nombreuses victimes; `TERMINAL` Plan d'urgence du terminal |
+| `immediate_actions` | Mesures immédiates prises / Immediate action taken | textarea | — |
+| `situation_now` | Situation actuelle / Present situation | select | `UNDER_CONTROL` Maîtrisée; `ONGOING` En cours; `ESCALATING` S'aggrave |
+| `assistance_needed` | Assistance demandée à la capitainerie / Assistance asked of the harbour master | textarea | — |
+
+#### `notified` — Qui a été prévenu / Who has been told
+
+S'applique à : toutes les catégories d'exploitation
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `notified` | Parties informées / Parties informed | multiselect | `OWNER` Armateur / compagnie (DPA); `FLAG` État du pavillon; `COASTAL` État côtier / autorité maritime; `CLASS` Classification; `PI` Club P&I; `CHARTERER` Affréteur; `TERMINAL` Terminal; `PSC` Contrôle par l'État du port; `INVESTIGATOR` Organisme d'enquête sur les accidents; `ENV` Autorité de l'environnement |
+| `first_notified_at` | Premier avis à la capitainerie (date et heure) / First notice to the harbour master (date and time) | datetime | — |
+| `dpa_name` | Personne désignée à terre (DPA) / contact compagnie / Designated person ashore (DPA) / company contact | text | — |
+
+#### `evidence` — Preuves à conserver / Evidence to keep
+
+S'applique à : toutes les catégories d'exploitation
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `vdr_saved` | Enregistreur de données (VDR / S-VDR) sauvegardé — SOLAS V/20 / Voyage data recorder (VDR / S-VDR) saved — SOLAS V/20 | select | `YES` Oui; `NO` Non; `UNKNOWN` Inconnu |
+| `ais_saved` | Données AIS conservées / AIS data kept | boolean | — |
+| `cctv_saved` | Vidéosurveillance conservée / CCTV kept | boolean | — |
+| `logs_secured` | Journaux (bord, machine, cargaison, radio) conservés / Logs (deck, engine, cargo, radio) secured | boolean | — |
+| `statements` | Déclarations de témoins recueillies (nombre) / Witness statements taken (number) | integer | — |
+| `photos` | Photographies prises / Photographs taken | boolean | — |
+| `evidence_note` | Autres éléments conservés / Other items kept | textarea | — |
+
+#### `investigation` — Enquête et analyse (complétée par la capitainerie) / Investigation and analysis (completed by the harbour master)
+
+S'applique à : toutes les catégories d'exploitation
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `investigation_kind` | Enquête / Investigation | select | `NONE` Aucune; `INTERNAL` Interne au port; `COMPANY` Compagnie (ISM); `PORT_STATE` État du port; `FLAG_STATE` État du pavillon; `CASUALTY_BODY` Organisme d'enquête (Code MSC.255(84)); `JOINT` Conjointe |
+| `investigation_lead` | Responsable de l'enquête / Investigation lead | text | — |
+| `investigation_ref` | Référence du rapport / Report reference | text | — |
+| `immediate_cause` | Cause immédiate / Immediate cause | textarea | — |
+| `root_cause` | Cause racine / Root cause | textarea | — |
+| `contributing` | Facteurs contributifs / Contributing factors | multiselect | `FATIGUE` Fatigue; `COMMS` Communication / langue; `PROCEDURE` Procédure absente ou non suivie; `MAINTENANCE` Maintenance; `TRAINING` Formation / compétence; `DESIGN` Conception / ergonomie; `SUPERVISION` Supervision / organisation; `WEATHER` Conditions météo / mer; `EXTERNAL` Facteur externe |
+| `ism_nonconformity` | Non-conformité au code ISM (§9) relevée / ISM Code non-conformity (§9) found | boolean | — |
+| `plan_review_needed` | Plan d'urgence ou procédure à réviser / Emergency plan or procedure to be revised | boolean | — |
+
+#### `security` — Sûreté — faits (ISPS) / Security — the facts (ISPS)
+
+S'applique à : `SEC_*`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `security_level` | Niveau de sûreté en vigueur / Security level in force | select | `1` 1; `2` 2; `3` 3 |
+| `side` | Côté concerné / Side concerned | select | `SHIP` Navire; `FACILITY` Installation portuaire; `INTERFACE` Interface navire / installation; `TWO_SHIPS` Deux navires (STS) |
+| `where_restricted` | Zone d'accès restreint concernée / Restricted area concerned | text | — |
+| `persons_count` | Personnes en cause (nombre) / Persons involved (number) | integer | — |
+| `persons_description` | Description des personnes (sans identité nominative superflue) / Description of the persons | textarea | — |
+| `weapons` | Armes, engins ou substances (nature, nombre) / Weapons, devices or substances (kind, number) | textarea | — |
+| `how_detected` | Comment découvert / How it was detected | text | — |
+| `threat_channel` | Canal de la menace / Channel of the threat | select | `PHONE` Téléphone; `RADIO` Radio / VHF; `EMAIL` Courriel / message; `PERSON` En personne; `OTHER` Autre |
+| `ssas` | SSAS déclenché / SSAS activated | boolean | — |
+| `pfso_informed` | Agent de sûreté de l'installation (PFSO) informé / PFSO informed | boolean | — |
+| `sso_informed` | Agent de sûreté du navire (SSO) informé / SSO informed | boolean | — |
+| `cso_informed` | Agent de sûreté de la compagnie (CSO) informé / CSO informed | boolean | — |
+| `dos_in_force` | Déclaration de sûreté en vigueur / Declaration of security in force | boolean | — |
+| `authorities` | Autorités prévenues / Authorities told | multiselect | `POLICE` Police; `NAVY` Marine / garde-côtes; `ADMIN` Administration du pavillon; `CONTRACTING_GOV` Gouvernement contractant (autorité désignée); `CUSTOMS` Douane; `INTEL` Renseignement |
+| `measures` | Mesures prises (relèvement du niveau, fouille, isolement, évacuation…) / Measures taken (raised level, search, isolation, evacuation…) | textarea | — |
+| `evidence_kept` | Éléments conservés (vidéo, registres, objets saisis) / Evidence kept (video, logs, items seized) | textarea | — |
+| `level_changed` | Niveau de sûreté relevé à la suite / Security level raised afterwards | boolean | — |
+
+#### `piracy` — Piraterie / vol à main armée / Piracy / armed robbery
+
+S'applique à : `SEC_PIRACY`, `SEC_SABOTAGE`
+
+| Clé | Libellé FR / EN | Type | Choix |
+|---|---|---|---|
+| `position` | Position (latitude, longitude) / Position (latitude, longitude) | text | — |
+| `in_territorial_sea` | Dans les eaux territoriales / au port / In territorial waters / in port | select | `PORT` Au port; `TERRITORIAL` Eaux territoriales; `HIGH_SEAS` Haute mer |
+| `attackers` | Assaillants (nombre, armes, embarcations) / Attackers (number, weapons, craft) | text | — |
+| `boarded` | Navire abordé / Vessel boarded | boolean | — |
+| `property_stolen` | Biens volés / Property stolen | textarea | — |
+| `crew_harmed` | Équipage blessé, pris en otage ou enlevé / Crew injured, held hostage or kidnapped | boolean | — |
+| `action_by_ship` | Mesures du navire (citadelle, manœuvre, appel) / Ship's response (citadel, manoeuvre, call) | textarea | — |
+
+### 4.10.4 Types d'activité (`ACTIVITY_TYPES`, 25)
+
+Intervalle et écart maximal en jours (vide : pas de cycle) ; durée en heures ; un type confidentiel réserve le scénario et l'évaluation à l'organisateur, à la sûreté, à la capitainerie et à l'autorité portuaire.
+
+| Code | Famille | Domaine | Libellé FR / EN | Référence FR / EN | Intervalle | Écart max. | Durée | Confid. | Organisateurs | Invités | Ordre du jour | Critères |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `EX_PFSP_DRILL` | Exercice | Sûreté (ISPS) | Exercice de sûreté de l'installation portuaire / Port facility security drill | ISPS Code B/18.5 — au moins tous les trois mois / ISPS Code B/18.5 — at least every three months | 90 | 120 | 2 | oui | SUR, CAP, APO | SUR, CAP, TER | 0 | 6 |
+| `EX_PFSP_FULL` | Exercice | Sûreté (ISPS) | Exercice de sûreté en vraie grandeur (installation et autorités) / Full-scale security exercise (facility and authorities) | ISPS Code B/18.6 — au moins une fois par année civile, 18 mois au plus entre deux / ISPS Code B/18.6 — at least once each calendar year, no more than 18 months between two | 365 | 548 | 6 | oui | SUR, CAP, APO | SUR, CAP, APO, TER, SVC, ADM | 0 | 6 |
+| `EX_TABLETOP_SEC` | Exercice | Sûreté (ISPS) | Exercice sur table (sûreté) / Tabletop exercise (security) | ISPS Code B/18.6 — exercice sur table ou séminaire / ISPS Code B/18.6 — tabletop exercise or seminar | 180 | 270 | 3 | oui | SUR, CAP, APO | SUR, CAP, APO, TER | 0 | 6 |
+| `EX_OPRC` | Exercice | Pollution | Exercice de lutte contre la pollution (déploiement de barrages, récupération) / Pollution response exercise (boom deployment, recovery) | OPRC 1990 art. 6 — programme d'exercices ; plan d'urgence du port / OPRC 1990 art. 6 — exercise programme; port emergency plan | 180 | 365 | 4 |  | CAP, APO, TER | CAP, APO, TER, SVC, PRE | 0 | 6 |
+| `EX_FIRE` | Exercice | Incendie | Exercice incendie (quai, terminal, navire à quai) / Fire exercise (quay, terminal, ship alongside) | SOLAS II-2 (navire) · plan d'urgence du port / du terminal / SOLAS II-2 (ship) · emergency plan of the port / of the terminal | 90 | 180 | 3 |  | CAP, TER, APO | CAP, TER, SVC | 0 | 6 |
+| `EX_EVAC` | Exercice | Sécurité | Exercice d'évacuation et de rassemblement / Evacuation and muster exercise | Plan d'urgence du port / du terminal / Emergency plan of the port / of the terminal | 180 | 365 | 2 |  | CAP, TER, APO | CAP, TER | 0 | 6 |
+| `EX_MOB_SAR` | Exercice | Sécurité | Exercice homme à la mer / sauvetage / Man-overboard / rescue exercise | SOLAS III · Convention SAR / SOLAS III · SAR Convention | 180 | 365 | 3 |  | CAP, SVC, APO | CAP, SVC | 0 | 6 |
+| `EX_MEDICAL` | Exercice | Sécurité | Exercice médical et d'évacuation sanitaire / Medical emergency and medevac exercise | Plan d'urgence du port · RSI 2005 / Port emergency plan · IHR 2005 | 365 | 548 | 3 |  | CAP, APO, ADM | CAP, ADM, TER | 0 | 6 |
+| `EX_HAZMAT` | Exercice | Pollution | Exercice fuite de produit / matières dangereuses / Product release / hazardous materials exercise | Plan d'urgence du terminal · ISGOTT · IMDG / Terminal emergency plan · ISGOTT · IMDG | 180 | 365 | 3 |  | TER, CAP, APO | TER, CAP, SVC | 0 | 6 |
+| `EX_STS_EMERG` | Exercice | Sécurité | Exercice d'urgence STS / accostage à couple (rupture d'amarres, déhalage d'urgence) / STS / double-banking emergency exercise (mooring failure, emergency unberthing) | OCIMF STS Guide · plan d'urgence du port / OCIMF STS Guide · port emergency plan | 365 | 548 | 4 |  | CAP, APO, SVC | CAP, SVC, TER, PRE | 0 | 6 |
+| `EX_COMMS` | Exercice | Sécurité | Test des communications d'urgence (VHF, alerte, SSAS d'essai) / Emergency communications test (VHF, alarm, test SSAS) | Plan d'urgence · SOLAS XI-2/6 (SSAS) / Emergency plan · SOLAS XI-2/6 (SSAS) | 30 | 45 | 1 |  | CAP, SUR | CAP, SUR, SVC | 0 | 6 |
+| `TR_SECURITY` | Formation | Sûreté (ISPS) | Formation sûreté du personnel de l'installation / Security training of facility personnel | ISPS Code A/18 · B/18.1–18.4 | 365 | 548 | 4 | oui | SUR, CAP | SUR, TER | 0 | 0 |
+| `TR_FIREFIGHT` | Formation | Incendie | Formation lutte contre l'incendie / Fire-fighting training | Plan d'urgence · SOLAS II-2 / Emergency plan · SOLAS II-2 | 365 | — | 4 |  | CAP, TER, APO | CAP, TER, SVC | 0 | 0 |
+| `TR_SPILL` | Formation | Pollution | Formation à la lutte antipollution / Pollution response training | OPRC 1990 art. 6 | 365 | — | 4 |  | CAP, APO, TER | CAP, TER, SVC, PRE | 0 | 0 |
+| `TR_INDUCTION` | Formation | Sécurité | Accueil sécurité (nouveaux arrivants, prestataires) / Safety induction (new staff, contractors) | Règlement du port · ISM / Port regulations · ISM | — | — | 1 |  | CAP, TER, APO | TER, PRE | 0 | 0 |
+| `AU_PFSP` | Audit | Sûreté (ISPS) | Audit interne du plan de sûreté de l'installation (PFSP) / Internal audit of the port facility security plan (PFSP) | ISPS Code A/16 · B/16. | 365 | 548 | 6 | oui | SUR, CAP | SUR, CAP | 0 | 0 |
+| `AU_HSE` | Audit | Sécurité | Audit sécurité-environnement du port / Port safety and environment audit | ISM (principe) · plan de gestion du port / ISM (principle) · port management plan | 365 | 730 | 8 |  | CAP, APO, DIR | CAP, APO, TER | 0 | 0 |
+| `IN_MOORING` | Inspection | Sécurité | Inspection des postes d'amarrage, défenses et équipements de quai / Inspection of berths, fenders and quay equipment | OCIMF MEG4 · programme de maintenance / OCIMF MEG4 · maintenance programme | 90 | 120 | 3 |  | CAP, APO, TER | CAP, TER | 0 | 0 |
+| `IN_EMERGENCY_EQ` | Inspection | Sécurité | Inspection des équipements d'urgence (extincteurs, barrages, balises) / Inspection of emergency equipment (extinguishers, booms, beacons) | Plan d'urgence · OPRC / Emergency plan · OPRC | 30 | 45 | 2 |  | CAP, TER | CAP, TER | 0 | 0 |
+| `MT_SECURITY_COMMITTEE` | Réunion | Sûreté (ISPS) | Comité de sûreté de l'installation portuaire / Port facility security committee | ISPS Code A/17 · B/16. | 90 | 180 | 2 | oui | SUR, CAP, APO | SUR, CAP, APO, TER, ADM | 6 | 0 |
+| `MT_HSE_COMMITTEE` | Réunion | Sécurité | Comité sécurité, santé et environnement du port / Port safety, health and environment committee | Règlement du port · ISM (principe) / Port regulations · ISM (principle) | 90 | 180 | 2 |  | CAP, APO, DIR | CAP, APO, TER, SVC, ADM, AGE | 6 | 0 |
+| `MT_PORT_COMMUNITY` | Réunion | Autre | Réunion de la communauté portuaire / Port community meeting | Convention FAL (facilitation) / FAL Convention (facilitation) | 90 | — | 2 |  | CAP, APO, DIR | CAP, APO, AGE, TER, SVC, ADM | 6 | 0 |
+| `MT_PREOP` | Réunion | Sécurité | Réunion de pré-opération / SIMOPS de l'escale / Pre-operation / SIMOPS meeting of a call | ISGOTT · OCIMF MEG4 · liste de contrôle navire-terre / ISGOTT · OCIMF MEG4 · ship/shore safety checklist | — | — | 1 |  | CAP, TER, SVC, AGE | CAP, TER, SVC, AGE, INS | 5 | 0 |
+| `MT_DEBRIEF` | Réunion | Sécurité | Retour d'expérience (après exercice ou incident) / Debrief / lessons learned (after an exercise or incident) | ISM 9 · Code d'enquête MSC.255(84) / ISM 9 · Casualty Investigation Code MSC.255(84) | — | — | 2 |  | CAP, APO, SUR, TER | CAP, APO, TER, SVC | 4 | 0 |
+| `MT_CRISIS` | Réunion | Autre | Cellule de crise / Crisis cell | Plan d'urgence du port / Port emergency plan | — | — | 1 |  | CAP, APO, SUR | CAP, APO, SUR, TER, SVC | 5 | 0 |
+
+## 4.11 Rapports, conformité et planification (1.9)
+
+Ce que la version 1.9 tient dans le code plutôt qu'en base : les rapports du centre, les natures de certificat, les grandeurs météo, les délais des règles. Les sections du barème, les natures d'inspection, de mouvement, de liste et les états d'un compte d'escale sont des énumérations (chapitre 2).
+
+### 4.11.1 Rapports du centre (`reporting.core.CATALOGUE`, 9)
+
+Chaque rapport se déclare par un `Spec` (code, adresse, titre, objet, choix offerts, fonction de calcul, fréquence proposée à l'abonnement). Le code est aussi la clé de `ReportAccess` : les lecteurs par défaut sont ceux que `bootstrap_ports` installe, le port les change ensuite sans code.
+
+| Code | Adresse | Titre FR / EN | Objet | Choix offerts | Envoi proposé | Lecteurs par défaut |
+|---|---|---|---|---|---|---|
+| `RPT_DAILY` | `/rapports/situation/` | Situation journalière du port / Daily situation of the port | Les navires à quai, en rade, attendus et partis ; les demandes en attente de décision, les tâches bloquantes en retard, les incidents ouverts. | poste, agence, cargaison | Chaque jour | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `RPT_CALL` | `/rapports/escale/` | Dossier d'escale / Call file | Une escale de l'annonce au départ : temps, parties, tâches, jalons, demandes, documents, arrêts, quantités. | escale | — (à la demande) | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `RPT_ACTIVITY` | `/rapports/activite/` | Activité du port / Port activity | Escales, tonnages, attente en rade, durées, interruptions, décisions et tâches sur une période. | période, poste, terminal, agence, cargaison | Chaque mois (le 1er) | CAP, APO, DIR, TER, AGE |
+| `RPT_TERMINAL` | `/rapports/terminal/` | Rapport du terminal / Terminal report | Les escales aux postes : chiffres bord, terre et inspecteur, écart, durées de transfert, cadences, arrêts par cause. | période, poste, terminal, agence, cargaison | Chaque mois (le 1er) | TER, CAP, APO, DIR |
+| `RPT_SAFETY` | `/rapports/securite/` | Sécurité du port / Port safety | Incidents par catégorie et gravité, actions de suivi, exercices et réunions, respect des cycles. | période | Chaque mois (le 1er) | CAP, APO, DIR, SUR, TER, AGE |
+| `RPT_BENCH` | `/rapports/durees/` | Comparaison des durées d'escale / Comparison of call durations | Attente, temps à quai, transfert net et cadence, poste par poste et terminal par terminal. | période, poste, terminal, cargaison | Chaque mois (le 1er) | CAP, APO, DIR, TER, AGE |
+| `RPT_BILLING` | `/rapports/facturation/` | Faits de facturation des escales / Billing facts of the calls | Par escale partie sur la période : navire, temps, cargaison, mouvements faits et moyens nautiques, services exécutés, droits de port calculés au barème. Le même contenu est servi aux logiciels de facturation par l'API. | période, poste, terminal, agence, cargaison | Chaque mois (le 1er) | CAP, APO, DIR, AGE, COM |
+| `RPT_MOVES` | `/rapports/mouvements/` | Mouvements du jour / Movements of the day | Arrivées, accostages, déhalages et départs d'une journée, avec les pilotes, remorqueurs et équipes affectés. | jour | Chaque jour | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `RPT_COMPLY` | `/rapports/conformite/` | Conformité des navires / Compliance of the vessels | Certificats à renouveler, inspections à bord et retenues, résultats des contrôles de listes. | période, agence | Chaque mois (le 1er) | CAP, APO, SUR, DIR, ADM |
+
+### 4.11.2 Autres lectures réglées par port (`DEFAULT_REPORT_READERS`)
+
+| Code | Ce qu'il ouvre FR / EN | Lecteurs par défaut |
+|---|---|---|
+| `PUMPING_LOG` | Journal de pompage (relevés bord et terre, écart) / Pumping log (ship and shore readings, deviation) | NAV, TER, CAP, INS, COM, DIR, AGE |
+| `MEASUREMENTS` | Mesures et relevés de citernes validés / Measurements and validated tank readings | NAV, TER, CAP, INS, COM, DIR, AGE |
+| `SAFETY_CHECKLIST` | Liste de contrôle navire/terre (lecture) / Ship/shore safety checklist (reading) | NAV, TER, CAP, APO, INS, AGE, SUR, DIR |
+| `CALL_BOARD` | Tableau des escales du port (attendues, à quai, parties) / Port call board (expected, alongside, departed) | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `PORT_PLAN` | Planification — plan des postes, mouvements du jour, météo / Planning — berth plan, movements of the day, weather | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `WATCH_LOG` | Planification — main courante de la capitainerie / Planning — log of the harbour master's watch | CAP, APO, DIR |
+
+### 4.11.3 Natures de certificat (`compliance.models.CERTIFICATE_KINDS`, 20)
+
+| Code | Libellé FR / EN |
+|---|---|
+| `REGISTRY` | Acte de francisation / certificat d'immatriculation / Certificate of registry |
+| `CLASS` | Certificat de classification / Certificate of class |
+| `LOADLINE` | Certificat international de franc-bord / International load line certificate |
+| `SAFCON` | Certificat de sécurité de construction / Safety construction certificate |
+| `SAFEQ` | Certificat de sécurité du matériel d'armement / Safety equipment certificate |
+| `SAFRADIO` | Certificat de sécurité radioélectrique / Safety radio certificate |
+| `SMC` | Certificat de gestion de la sécurité (ISM) / Safety management certificate (ISM) |
+| `DOC` | Document de conformité (ISM) / Document of compliance (ISM) |
+| `ISSC` | Certificat international de sûreté du navire (ISPS) / International ship security certificate (ISPS) |
+| `IOPP` | Certificat international de prévention de la pollution par les hydrocarbures (IOPP) / International oil pollution prevention certificate |
+| `IAPP` | Certificat international de prévention de la pollution de l'atmosphère (IAPP) / International air pollution prevention certificate |
+| `ISPP` | Certificat international de prévention de la pollution par les eaux usées (ISPP) / International sewage pollution prevention certificate |
+| `BWM` | Certificat de gestion des eaux de ballast / Ballast water management certificate |
+| `CLC` | Certificat de responsabilité civile (CLC, pollution par hydrocarbures) / Civil liability certificate (CLC, oil pollution) |
+| `BUNKERS` | Certificat de la convention Hydrocarbures de soute / Bunkers convention certificate |
+| `PANDI` | Certificat d'entrée P&I / P&I certificate of entry |
+| `MLC` | Certificat de travail maritime / Maritime labour certificate |
+| `COF` | Certificat d'aptitude (chimiques, gaz) / Certificate of fitness (chemicals, gas) |
+| `TONNAGE` | Certificat international de jaugeage / International tonnage certificate |
+| `OTHER` | Autre certificat / Other certificate |
+
+Un certificat nommé par l'assistant à la lecture d'un document est rangé sous sa nature par les mots de `compliance.services.KIND_WORDS`, sous `OTHER` à défaut.
+
+### 4.11.4 Limites d'un poste et grandeurs météo
+
+Limites de gabarit comparées aux caractéristiques du navire à l'attribution d'un poste (`planning.services.LIMITS`) :
+
+| Champ du navire | Champ du poste | Grandeur FR / EN |
+|---|---|---|
+| `Vessel.loa_m` | `Berth.max_loa_m` | longueur hors tout (m) / length overall (m) |
+| `Vessel.beam_m` | `Berth.max_beam_m` | largeur (m) / beam (m) |
+| `Vessel.draft_m` | `Berth.max_draft_m` | tirant d'eau (m) / draught (m) |
+| `Vessel.dwt` | `Berth.max_dwt` | port en lourd (t) / deadweight (t) |
+| `Vessel.displacement_t` | `Berth.max_displacement_t` | déplacement (t) / displacement (t) |
+| `Vessel.air_draft_m` | `Berth.max_air_draft_m` | tirant d'air (m) / air draught (m) |
+
+Grandeurs d'un relevé météo (`planning.services.WEATHER_KEYS`), comparées aux limites que le port a fixées au poste dans `Berth.weather_limits` (mêmes clés) : la visibilité est un plancher, les autres des plafonds ; les rafales se lisent contre leur propre limite, à défaut contre celle du vent.
+
+| Clé | Grandeur FR / EN |
+|---|---|
+| `wind_kn` | vent (nd) / wind (kn) |
+| `gust_kn` | rafales (nd) / gusts (kn) |
+| `swell_m` | houle (m) / swell (m) |
+| `current_kn` | courant (nd) / current (kn) |
+| `visibility_nm` | visibilité (NM) / visibility (NM) |
+
+### 4.11.5 Seuils et délais fixés dans le code
+
+| Constante | Valeur | Ce qu'elle règle |
+|---|---|---|
+| `core.mfa.EMAIL_CODE_MINUTES` | 10 min | durée de validité d'un code envoyé par courriel |
+| `core.mfa.EMAIL_RESEND_SECONDS` | 60 s | délai minimal entre deux envois d'un code au même compte |
+| `core.throttle.LIMITS["mfa"]` | 5 en 15 min | codes faux tolérés par compte (application et courriel confondus) ; au-delà, tout code est refusé jusqu'à la fin de la fenêtre |
+| `core.throttle.LIMITS["mfa-email-send"]` | 6 en 60 min | codes envoyés par courriel à un même compte |
+| `core.throttle.LIMITS["login-account-ip"]` | 10 en 15 min | échecs de mot de passe d'un compte depuis une adresse |
+| `planning.services.AIS_FRESH` | 2 h | âge maximal de la position AIS qui sert à calculer une heure d'arrivée |
+| `planning.services.RESOURCE_GAP` | 90 min | écart en deçà duquel un même pilote, remorqueur ou équipe sur deux mouvements est signalé |
+| `planning.services.EMERGENCY_HOURS` | 12 h | durée pendant laquelle un ordre d'urgence tient lieu d'autorisation de mouvement |
+| `planning.services.REGULARISE_WITHIN_HOURS` | 24 h | délai au-delà duquel un ordre d'urgence sans compte rendu est rappelé à la capitainerie et à la direction ; âge maximal d'un ordre saisi après coup |
+| `compliance.services.SOON_DAYS` | 30 jours | un certificat qui expire dans ce délai est dit « à renouveler » |
+
+### 4.11.6 Étapes du planificateur (`registry.services.scheduler.tick`)
+
+Jouées dans cet ordre à chaque passage de `run_scheduler` (60 s par défaut), chacune dans sa transaction : une étape qui échoue est journalisée et n'arrête pas les suivantes.
+
+| Étape | Fonction | Ce qu'elle fait |
+|---|---|---|
+| `tacit` | `apply_tacit_countersignatures` | Qualified silence (EF-3.4, S4): after the port delay, missing countersignatures become TACIT. Never assimilated to an agreement; shown as such on every document produced |
+| `alerts` | `evaluate_all` | — |
+| `expired` | `expire_authorizations` | Approved requests whose authorization has expired become Expired; requester and agency are alerted |
+| `validity` | `watch_validity` | Every call announced for a period: reminded to the agency and the harbour master 72 h and 24 h before the period runs out; made obsolete when it runs out before the vessel is alongside; signalled daily when it is overrun by a vessel already alongside or working |
+| `digests` | `send_daily_digests` | One e-mail per user summarising the notifications not yet sent by e-mail |
+| `webhooks` | `deliver_webhooks` | Publish N1 journal events to third-party systems (single window / PCS), signed with HMAC |
+| `ais_purge` | `_purge_ais_positions` | AIS reports past the port's retention (telemetry, not registry acts): once an hour is enough |
+| `safety` | `_safety_tick` | — |
+| `security_level` | `_security_level_tick` | — |
+| `reports` | `_reports_tick` | Reports sent on a schedule (v1.9): computed for their reader, kept, announced by a link |
+| `anchorages` | `_anchorage_tick` | Vessels at anchor heard outside the circle they were given (v1.9) |
+| `certificates` | `_certificate_tick` | Certificates expired or expiring before the departure of a call under way (v1.9): once an hour is enough |
+| `emergencies` | `_emergency_tick` | Emergency movements left without their written account after a day (v1.9): recalled once |

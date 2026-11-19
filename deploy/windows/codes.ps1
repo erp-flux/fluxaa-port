@@ -1,9 +1,12 @@
 ﻿# FLUXAA Port — codes à 6 chiffres (TOTP) des comptes de démonstration (CODES-DEMO.cmd).
+# Depuis la 1.9, affiche aussi les codes « envoyés par courriel » que l'installation locale écrit dans son journal (courriels.ps1).
 # Lit les clés dans COMPTES-DEMO.txt et affiche le code courant de chaque compte, comme le ferait une
 # application d'authentification. Réservé aux comptes de démonstration d'une installation locale.
 # Windows PowerShell 5.1. Encodage du fichier : UTF-8 avec BOM.
 
 . (Join-Path $PSScriptRoot 'commun.ps1')
+# Codes envoyés « par courriel » (1.9) : chargés à part, pour qu'un défaut de ce fichier laisse les codes ci-dessous affichés.
+try { . (Join-Path $PSScriptRoot 'courriels.ps1') } catch { }
 
 function ConvertFrom-Base32([string]$texte) {
     $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
@@ -74,6 +77,7 @@ try {
                     }
                     Write-Host ''
                     Write-Host "  Mot de passe de tous les comptes : $script:MotDePasseDemo" -ForegroundColor DarkGray
+                    try { Write-CodesCourriel } catch { }
                 }
                 Start-Sleep -Milliseconds 250
             }

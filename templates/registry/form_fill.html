@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% load i18n fluxaa %}
+{% block title %}{% if LANGUAGE_CODE == 'en' %}{{ form.title.1 }}{% else %}{{ form.title.0 }}{% endif %} — {{ call.reference }}{% endblock %}
+{% block content %}
+<div class="callhead"><div class="top"><div>
+  <div class="ref"><a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a> — <a href="{% url 'registry:form_list' call.pk %}">{% trans "Forms" %}</a></div>
+  <h1 class="vessel">{% if LANGUAGE_CODE == 'en' %}{{ form.title.1 }}{% else %}{{ form.title.0 }}{% endif %} <span class="muted small">— {{ call.vessel.name }}</span></h1>
+  <div class="muted">{% trans "Complete the form here: what the registry knows is already filled in and may be corrected; type the rest, keep a draft, then submit. Submitting files it in the call's documents (a new version each time) and the roles named at the bottom sign it electronically." %}</div>
+  <div class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ form.standard.1 }}{% else %}{{ form.standard.0 }}{% endif %} — <span class="code">{{ number }}</span>
+    {% if entry %}— {% blocktrans with t=entry.updated_at|date:"d/m H:i" %}draft kept on {{ t }}{% endblocktrans %}{% elif base %}— {% trans "starts from the last version filed" %}{% endif %}</div>
+</div><div class="actions"><a class="btn secondary small" href="{% url 'registry:form_preview' call.pk form.code %}" target="_blank" rel="noopener">{% trans "Preview / print" %}</a></div></div></div>
+
+{% if frozen %}<p class="notice">{% trans "This call is closed: the form can be read and printed, nothing more is filed on the call." %}</p>
+{% elif not can_file %}<p class="notice">{% trans "Your access to this call is read-only: you can read the form but not file it." %}</p>{% endif %}
+{% for d in to_sign %}<p class="notice warn">{% blocktrans with v=d.version who=d.issuer_label %}Version {{ v }} filed by {{ who }} awaits your signature.{% endblocktrans %} <a class="btn small" href="{% url 'registry:call_detail' call.pk %}?tab=documents#d{{ d.pk }}">{% trans "Sign it" %}</a></p>{% endfor %}
+
+<form method="post" class="form fillform" data-fillform>{% csrf_token %}
+{% if form.intro %}<p>{% if LANGUAGE_CODE == 'en' %}{{ form.intro.1 }}{% else %}{{ form.intro.0 }}{% endif %}</p>{% endif %}
+{% for s in sections %}
+<section class="section">
+<h2>{% if LANGUAGE_CODE == 'en' %}{{ s.title.1 }}{% else %}{{ s.title.0 }}{% endif %}</h2>
+{% if s.kind == "fields" %}
+  <div class="fillgrid">
+  {% for f in s.items %}<div class="{% if f.wide %}wide{% endif %}"><label for="v_{{ f.key }}">{% if LANGUAGE_CODE == 'en' %}{{ f.en }}{% else %}{{ f.fr }}{% endif %}{% if f.corrected_from %} <span class="chip pending" title="{% trans 'The registry says:' %} {{ f.corrected_from }}">{% trans "corrected" %}</span>{% elif f.registry %} <span class="chip done" title="{% trans 'Filled in from the registry; you may correct it.' %}">{% trans "registry" %}</span>{% endif %}</label>
+    {% if f.wide %}<textarea id="v_{{ f.key }}" name="v_{{ f.key }}" rows="2" maxlength="2000" {% if not can_file %}readonly{% endif %}>{{ f.value|default_if_none:"" }}</textarea>{% else %}<input id="v_{{ f.key }}" name="v_{{ f.key }}" maxlength="2000" value="{{ f.value|default_if_none:'' }}" {% if not can_file %}readonly{% endif %}>{% endif %}</div>{% endfor %}
+  </div>
+{% elif s.kind == "table" %}
+  <div class="tablewrap"><table class="grid fillrows"><thead><tr>{% for c in s.columns %}<th>{% if LANGUAGE_CODE == 'en' %}{{ c.1 }}{% else %}{{ c.0 }}{% endif %}</th>{% endfor %}</tr></thead>
+  {% for row in s.grid %}<tr>{% for cell in row %}<td>{% if cell.fixed %}<span title="{% trans 'From the registry: corrected at its source, not in the form.' %}">{{ cell.value }}</span>{% else %}<input name="v_{{ cell.key }}" maxlength="2000" value="{{ cell.value }}" aria-label="{% if LANGUAGE_CODE == 'en' %}{{ cell.en }}{% else %}{{ cell.fr }}{% endif %}" {% if not can_file %}readonly{% endif %}>{% endif %}</td>{% endfor %}</tr>{% endfor %}</table></div>
+{% elif s.kind == "checklist" %}
+  <div class="tablewrap"><table class="grid fillrows"><thead><tr><th>{% trans "Check" %}</th>{% for c in s.columns %}<th>{% if LANGUAGE_CODE == 'en' %}{{ c.1 }}{% else %}{{ c.0 }}{% endif %}</th>{% endfor %}<th>{% trans "Remarks" %}</th></tr></thead>
+  {% for line in s.lines %}<tr><td>{% if LANGUAGE_CODE == 'en' %}{{ line.en }}{% else %}{{ line.fr }}{% endif %}</td>
+    {% for cell in line.cells %}<td>{% if cell.fixed %}{% if cell.state == 'YES' %}✔{% elif cell.state == 'NO' %}✘{% else %}n/a{% endif %}{% else %}<select name="v_{{ cell.key }}" aria-label="{% if LANGUAGE_CODE == 'en' %}{{ cell.en }} — {{ line.en }}{% else %}{{ cell.fr }} — {{ line.fr }}{% endif %}" {% if not can_file %}disabled{% endif %}><option value="">☐</option><option value="YES" {% if cell.state == 'YES' %}selected{% endif %}>✔ {% trans "yes" %}</option><option value="NO" {% if cell.state == 'NO' %}selected{% endif %}>✘ {% trans "no" %}</option><option value="NA" {% if cell.state == 'NA' %}selected{% endif %}>n/a</option></select>{% endif %}</td>{% endfor %}
+    <td>{% if line.remark_fixed %}{{ line.remark }}{% else %}<input name="v_{{ line.remark_key }}" maxlength="2000" value="{{ line.remark }}" aria-label="{% trans 'Remarks' %} — {% if LANGUAGE_CODE == 'en' %}{{ line.en }}{% else %}{{ line.fr }}{% endif %}" {% if not can_file %}readonly{% endif %}>{% endif %}</td></tr>{% endfor %}</table></div>
+{% elif s.kind == "text" %}
+  {% for p in s.paragraphs %}<p>{% if LANGUAGE_CODE == 'en' %}{{ p.1 }}{% else %}{{ p.0 }}{% endif %}</p>{% endfor %}
+{% elif s.kind == "qr" %}
+  <p class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ s.caption.1 }}{% else %}{{ s.caption.0 }}{% endif %} — <span class="code">{{ s.url }}</span></p>
+{% endif %}
+{% if s.note %}<p class="hint">{% if LANGUAGE_CODE == 'en' %}{{ s.note.1 }}{% else %}{{ s.note.0 }}{% endif %}</p>{% endif %}
+</section>
+{% endfor %}
+
+<section class="section"><h2>{% trans "Signatures" %}</h2>
+  <p class="small">{% for role, label, fr, en in signers %}<span class="role" title="{{ label }}">{{ role }}</span> {% if LANGUAGE_CODE == 'en' %}{{ en }}{% else %}{{ fr }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  {% if absent_signers %}<p class="hint">{% blocktrans with roles=absent_signers|join:", " %}Not taking part in the call: {{ roles }} — not asked to sign.{% endblocktrans %}</p>{% endif %}
+  {% if can_file %}
+  {% if my_roles|length > 1 %}<div><label for="as_role">{% trans "Act as" %}</label><select id="as_role" name="as_role">{% for r in my_roles %}<option value="{{ r }}">{{ r|role_name }}</option>{% endfor %}</select></div>{% endif %}
+  {% if can_sign_roles %}
+  <input type="hidden" name="signature_image" id="sigval_form"><label for="sig_form">{% trans "Hand-drawn signature (optional)" %}</label><canvas class="sigpad" id="sig_form" data-target="sigval_form"></canvas>
+  <div class="actions"><button type="button" class="btn quiet small" data-clear="sig_form">{% trans "Clear" %}</button></div>
+  {% endif %}
+  <div class="actions">
+    <button class="btn secondary" name="do" value="save">{% trans "Save the draft" %}</button>
+    <button class="btn" name="do" value="submit" data-confirm="{% trans 'File this form in the documents of the call?' %}">{% trans "Submit" %}</button>
+    {% if can_sign_roles %}<button class="btn" name="do" value="submit_sign" data-confirm="{% trans 'File this form and sign it with your role?' %}">{% trans "Submit and sign" %}</button>{% endif %}
+    {% if entry %}<button class="btn quiet" name="do" value="discard" formnovalidate data-confirm="{% trans 'Discard this draft?' %}">{% trans "Discard the draft" %}</button>{% endif %}
+  </div>
+  <p class="hint">{% trans "Your signature is attached to the exact version filed (its SHA-256 fingerprint). To change a signed form, complete it again: it becomes a new version and the earlier one stays readable." %}</p>
+  {% endif %}
+</section>
+</form>
+
+{% if filed %}<section class="section"><h2>{% trans "Versions filed" %}</h2>
+<ul class="plain small">{% for d in filed %}<li><a href="{% url 'registry:document_download' call.pk d.pk %}?inline=1" target="_blank" rel="noopener">v{{ d.version }}</a> — {{ d.get_status_display }} — <time>{{ d.issued_at|date:"d/m/Y H:i" }}</time> {{ d.issuer_label }}{% if d.signatures.count %} — {% blocktrans count n=d.signatures.count %}{{ n }} signature{% plural %}{{ n }} signatures{% endblocktrans %}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+<style>.fillform{max-width:none}.fillgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 16px}.fillgrid .wide{grid-column:1/-1}.fillgrid input,.fillgrid textarea{width:100%}.fillrows input,.fillrows select{width:100%;min-width:90px}</style>
+{% endblock %}

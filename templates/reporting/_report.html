@@ -1,0 +1,39 @@
+{% load i18n reports %}
+{# One report as a paper: the same block on the screen, in print and for a kept run. #}
+<article class="report{% if wide %} wide{% endif %}">
+  <header class="report-head">
+    <p class="report-port">FLUXAA Port — {{ report.port.name }}</p>
+    <h1>{{ report.title }}</h1>
+    <p class="report-sub">{{ report.subtitle }}</p>
+    <dl class="report-meta">
+      <div><dt>{% trans "Computed on" %}</dt><dd>{{ report.generated_local }} <span class="muted">({{ report.port.timezone }})</span></dd></div>
+      <div><dt>{% trans "By" %}</dt><dd>{{ report.author }}</dd></div>
+      {% if report.reference %}<div><dt>{% trans "Kept under" %}</dt><dd class="code">{{ report.reference }}</dd></div>{% endif %}
+      {% for f in report.filters %}<div><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></div>{% endfor %}
+      <div class="span"><dt>{% trans "Scope" %}</dt><dd>{{ report.scope }}</dd></div>
+    </dl>
+  </header>
+  {% for section in report.sections %}
+  <section class="report-section kind-{{ section.kind }}">
+    <h2>{{ section.title }}</h2>
+    {% if section.kind == "kpis" %}
+      <div class="stat-tiles">{% for k in section.kpis %}<div><strong>{{ k.value|figure }}</strong><span>{{ k.label }}{% if k.hint %}<br><span class="hint">{{ k.hint }}</span>{% endif %}</span></div>{% endfor %}</div>
+    {% elif section.kind == "text" %}
+      {% for p in section.paragraphs %}<p class="report-text">{{ p }}</p>{% endfor %}
+    {% elif not section.rows %}
+      <p class="muted report-empty">{{ section.empty }}</p>
+    {% else %}
+      <div class="tablewrap"><table class="grid report-table">
+        <thead><tr>{% for c in section.columns %}<th scope="col"{% if c.num %} class="num"{% endif %}>{{ c.label }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for row, link in section|linked_rows %}<tr>{% for cell in row %}<td{% if cell|is_number %} class="num"{% endif %}>{% if forloop.first and link %}<a href="{{ link }}">{{ cell|figure }}</a>{% else %}{{ cell|figure }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        {% if section.total %}<tfoot><tr>{% for cell in section.total %}<td{% if cell|is_number %} class="num"{% endif %}>{{ cell|figure }}</td>{% endfor %}</tr></tfoot>{% endif %}
+      </table></div>
+    {% endif %}
+    {% if section.note %}<p class="small muted report-note">{{ section.note }}</p>{% endif %}
+  </section>
+  {% endfor %}
+  <footer class="report-foot">
+    <span>{% trans "Fingerprint (SHA-256)" %} <span class="code">{{ report.sha256 }}</span></span>
+    <span>{% trans "Every figure is read from the registry at the moment shown; a kept report can be checked against this fingerprint." %}</span>
+  </footer>
+</article>

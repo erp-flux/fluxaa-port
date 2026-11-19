@@ -19,6 +19,7 @@ class SecureItem(NoDeleteModel):
         ESCORT = "ESCORT", _("Naval escort")
         SECURITY_PLAN = "SECURITY_PLAN", _("Security plan / declaration")
         INCIDENT = "INCIDENT", _("Security incident")
+        DOS = "DOS", _("Declaration of security (ISPS)")
         OTHER = "OTHER", _("Other security matter")
 
     class Status(models.TextChoices):
@@ -51,6 +52,16 @@ class SecureItem(NoDeleteModel):
     embarked_at = models.DateTimeField(null=True, blank=True)
     disembarked_at = models.DateTimeField(null=True, blank=True)
     anti_intrusion_confirmed_at = models.DateTimeField(null=True, blank=True)
+    # Declaration of security (ISPS Code part A §5, part B §5 and appendix 1; v1.7): the period it covers, the two
+    # signatures — the master or ship security officer for the ship, the port facility security officer for the
+    # facility — and its closing. The content (activities, levels, measures, contacts) is in the encrypted payload.
+    valid_from = models.DateTimeField(null=True, blank=True)
+    valid_until = models.DateTimeField(null=True, blank=True)
+    signed_ship_at = models.DateTimeField(null=True, blank=True)
+    signed_ship_by = models.CharField(max_length=200, blank=True)
+    signed_facility_at = models.DateTimeField(null=True, blank=True)
+    signed_facility_by = models.CharField(max_length=200, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

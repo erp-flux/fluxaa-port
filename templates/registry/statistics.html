@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load i18n %}
+{% extends "base.html" %}{% load i18n fluxaa %}
 {% block title %}{% trans "Statistics" %}{% endblock %}
 {% block content %}
 <div class="section-head"><div><h1>{% trans "Statistics of the port" %}</h1>
@@ -68,9 +68,9 @@
   </div>
   <div class="cols">
     <div><div class="tablewrap"><table class="grid"><tr><th>{% trans "Cause" %}</th><th>{% trans "Attributable to" %}</th><th>{% trans "Count" %}</th><th>{% trans "Hours" %}</th></tr>
-      {% for c in data.causes %}<tr><td>{{ c.cause }}</td><td><span class="role">{{ c.attribution|default:"—" }}</span></td><td class="num">{{ c.count }}</td><td class="num">{{ c.hours }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">{% trans "No interruption over the period." %}</td></tr>{% endfor %}</table></div></div>
+      {% for c in data.causes %}<tr><td>{{ c.cause }}</td><td>{{ c.attribution|stop_side }}</td><td class="num">{{ c.count }}</td><td class="num">{{ c.hours }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">{% trans "No interruption over the period." %}</td></tr>{% endfor %}</table></div></div>
     <div><div class="tablewrap"><table class="grid"><tr><th>{% trans "Attributable to" %}</th><th>{% trans "Hours" %}</th></tr>
-      {% for who, h in data.attribution %}<tr><td><span class="role">{{ who }}</span></td><td class="num">{{ h }}</td></tr>{% empty %}<tr><td colspan="2" class="empty">{% trans "No interruption over the period." %}</td></tr>{% endfor %}</table></div>
+      {% for who, h in data.attribution %}<tr><td>{{ who|stop_side }}</td><td class="num">{{ h }}</td></tr>{% empty %}<tr><td colspan="2" class="empty">{% trans "No interruption over the period." %}</td></tr>{% endfor %}</table></div>
       <p class="hint">{% trans "Attribution is that of the cause chosen when the interruption was declared, as the port configured it; a contested interruption keeps its declared cause until the dispute is closed." %}</p></div>
   </div>
 </section>

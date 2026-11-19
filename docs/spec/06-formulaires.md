@@ -1,7 +1,7 @@
 # 6. Formulaires standards — structure et champs
 > Chapitre **généré** par `python manage.py generate_spec` à partir du code livré — ne pas modifier à la main : modifier le code (modèles, catalogue, formulaires, vues, API) puis régénérer.
 
-Les 94 formulaires sont générés par le paquet `services/forms/` (un module par partie émettrice : `standard`, `authority`, `agency`, `ship`, `terminal`, `surveyor`, `services`, `provider`, `owner`) dans **une structure unique** (`templates/registry/reports/form.html`) : bandeau d'en-tête, corps en sections, bloc de signatures, pied scellé. Chaque partie émet depuis la plateforme les documents que l'escale lui demande (tâches « fournir un document » et décisions sur les demandes), et la plateforme les archive. Pour chaque champ : libellé FR / EN et **source** de préremplissage (champ du modèle, jalon ou calcul) ; un champ sans source est complété à la main sur le papier. Les listes de contrôle ont une case par colonne (partie) et une colonne « remarques » ; la section `qr` dessine le code de vérification publique d'une autorisation.
+Les 101 formulaires sont générés par le paquet `services/forms/` (un module par partie émettrice : `standard`, `authority`, `agency`, `ship`, `terminal`, `surveyor`, `services`, `provider`, `owner`) dans **une structure unique** (`templates/registry/reports/form.html`) : bandeau d'en-tête, corps en sections, bloc de signatures, pied scellé. Chaque partie émet depuis la plateforme les documents que l'escale lui demande (tâches « fournir un document » et décisions sur les demandes), et la plateforme les archive. Pour chaque champ : libellé FR / EN et **source** de préremplissage (champ du modèle, jalon ou calcul) ; un champ sans source est complété à la main sur le papier. Les listes de contrôle ont une case par colonne (partie) et une colonne « remarques » ; la section `qr` dessine le code de vérification publique d'une autorisation.
 
 ## 6.1 Structure commune (toutes les feuilles)
 
@@ -69,7 +69,7 @@ Les 94 formulaires sont générés par le paquet `services/forms/` (un module pa
 | `CARGO_HANDLING_PLAN` | `CARGO_HANDLING_PLAN` | Plan de manutention de la cargaison / Cargo handling plan — Le plan de manutention du terminal : lots et citernes du bord, bacs à terre, déplacement de ligne, alignement et scellés, comparaison des instruments, permanences, données des bacs. | Plans de manutention des terminaux pétroliers ; ISGOTT, 6e édition (plan de transfert, alignement, scellés) | TER | TER (Préparé par — terminal), NAV (Pris connaissance — navire) | `M1:1.03`, `M2:2.03` | toujours |
 | `OUTTURN_REPORT` | `OUTTURN_REPORT` | Rapport d'opération du terminal (out-turn) / Terminal operation report (out-turn) — Le rapport d'opération du terminal : relevé par équipe, arrêts, quantités pesées ou pointées, unités endommagées. | Rapports d'opération des terminaux ; pesées et pointages | TER | TER (Terminal), NAV (Navire) | `MB1:B1.14`, `MC1:C1.11`, `MX1:X1.08` | gabarit MB1 ou MB2 ou MC1 ou MG1 ou MR1 ou MX1 |
 | `BLU_AGREEMENT` | `BLU_AGREEMENT` | Accord de chargement / déchargement navire-terminal (Code BLU) / Ship/terminal loading / unloading agreement (BLU Code) — Le plan de chargement ou de déchargement convenu entre le vraquier et le terminal : passes, cadences, déballastage, arrêts. | Code BLU de l'OMI, §3 et appendice 2 — plan de chargement ou de déchargement | NAV, TER | NAV (Capitaine), TER (Représentant du terminal) | `MB1:B1.07`, `MB2:B2.07` | gabarit MB1 ou MB2 |
-| **CAP** | **Capitainerie** (13) |  |  |  |  |  |  |
+| **CAP** | **Capitainerie** (17) |  |  |  |  |  |  |
 | `AUTH_VESSEL_ACCEPTANCE` | `AUTHORIZATION` | Autorisation — Acceptation de navire (vetting) / Authorization — Vessel acceptance (vetting) — L'acte écrit de la décision « Acceptation de navire (vetting) » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | APO, CAP | CAP (Autorité — décision), APO (Autorité — décision), AGE (Agence — réception) | `REQ:VESSEL_ACCEPTANCE`, `M0:07` | toujours |
 | `AUTH_GREEN_LIGHT` | `AUTHORIZATION` | Autorisation — Feu vert / Authorization — Green light — L'acte écrit de la décision « Feu vert » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception) | `REQ:GREEN_LIGHT`, `M0:09` | toujours |
 | `AUTH_MOVEMENT` | `AUTHORIZATION` | Autorisation — Autorisation de mouvement / Authorization — Movement authorization — L'acte écrit de la décision « Autorisation de mouvement » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception), NAV (Capitaine — pris connaissance) | `REQ:MOVEMENT`, `M0:25` | toujours |
@@ -82,16 +82,23 @@ Les 94 formulaires sont générés par le paquet `services/forms/` (un module pa
 | `AUTH_HOT_WORK` | `AUTHORIZATION` | Autorisation — Autorisation de travaux (point chaud) / Authorization — Works authorization (hot work) — L'acte écrit de la décision « Autorisation de travaux (point chaud) » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception), NAV (Capitaine — pris connaissance) | `REQ:HOT_WORK`, `M7:7.04` | gabarit M7 |
 | `AUTH_IMMOBILIZATION` | `AUTHORIZATION` | Autorisation — Immobilisation des machines / Authorization — Engine immobilisation — L'acte écrit de la décision « Immobilisation des machines » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception), NAV (Capitaine — pris connaissance) | `REQ:IMMOBILIZATION`, `M7:7.08` | gabarit M7 |
 | `AUTH_DOUBLE_BANKING` | `AUTHORIZATION` | Autorisation — Accostage à couple / Authorization — Double banking — L'acte écrit de la décision « Accostage à couple » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception), NAV (Capitaine — pris connaissance) | `REQ:DOUBLE_BANKING`, `M9:9.01` | gabarit M9 ou escale reliée |
+| `AUTH_ANCHORAGE_EXTENSION` | `AUTHORIZATION` | Autorisation — Prolongation de séjour en rade ou changement de position de mouillage / Authorization — Extension of stay in the roads or change of anchorage position — L'acte écrit de la décision « Prolongation de séjour en rade ou changement de position de mouillage » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception), NAV (Capitaine — pris connaissance) | `REQ:ANCHORAGE_EXTENSION` | une fois une demande `ANCHORAGE_EXTENSION` déposée sur l'escale |
+| `AUTH_ANCHORAGE_OPERATION` | `AUTHORIZATION` | Autorisation — Opération au mouillage (avitaillement, relève, déchets, visite par vedette) / Authorization — Operation at anchorage (stores, crew change, waste, visit by launch) — L'acte écrit de la décision « Opération au mouillage (avitaillement, relève, déchets, visite par vedette) » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception), NAV (Capitaine — pris connaissance) | `REQ:ANCHORAGE_OPERATION` | une fois une demande `ANCHORAGE_OPERATION` déposée sur l'escale |
+| `AUTH_UNDERWATER_WORKS` | `AUTHORIZATION` | Autorisation — Travaux sous-marins (plongée, inspection ou nettoyage de coque, hélice) / Authorization — Underwater works (diving, hull inspection or cleaning, propeller) — L'acte écrit de la décision « Travaux sous-marins (plongée, inspection ou nettoyage de coque, hélice) » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception), NAV (Capitaine — pris connaissance) | `REQ:UNDERWATER_WORKS` | une fois une demande `UNDERWATER_WORKS` déposée sur l'escale |
+| `AUTH_ENGINE_TRIALS` | `AUTHORIZATION` | Autorisation — Essais machine ou de propulsion au poste ou au mouillage / Authorization — Engine or propulsion trials at the berth or at anchor — L'acte écrit de la décision « Essais machine ou de propulsion au poste ou au mouillage » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | CAP | CAP (Autorité — décision), AGE (Agence — réception), NAV (Capitaine — pris connaissance) | `REQ:ENGINE_TRIALS` | une fois une demande `ENGINE_TRIALS` déposée sur l'escale |
 | `BERTH_LIMITS` | `BERTH_LIMITS` | Conditions limites d'exploitation du poste / Berth operating limits — Les conditions limites (vent, houle, courant, visibilité, marée) publiées par la capitainerie pour le poste de l'escale. | Pratique portuaire — ISGOTT 6e édition (limites du poste), PIANC (critères d'accostage), règlement d'exploitation du port | CAP, TER | CAP (Capitainerie), TER (Terminal), NAV (Capitaine — pris connaissance) | `M0:12`, `M9:9.11` | toujours |
 | **APO** | **Autorité portuaire** (1) |  |  |  |  |  |  |
 | `AUTH_BERTH` | `AUTHORIZATION` | Autorisation — Attribution de poste et de créneau (autorisation d'accostage) / Authorization — Berth and slot assignment (berthing authorization) — L'acte écrit de la décision « Attribution de poste et de créneau (autorisation d'accostage) » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | APO | APO (Autorité — décision), AGE (Agence — réception) | `REQ:BERTH`, `M0:10`, `M0:11` | toujours |
-| **ADM** | **Douanes, immigration, santé** (4) |  |  |  |  |  |  |
+| **ADM** | **Douanes, immigration, santé** (6) |  |  |  |  |  |  |
 | `AUTH_FREE_PRATIQUE` | `AUTHORIZATION` | Autorisation — Libre pratique / Authorization — Free pratique — L'acte écrit de la décision « Libre pratique » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | ADM | ADM (Autorité — décision), AGE (Agence — réception) | `REQ:FREE_PRATIQUE`, `M0:21` | toujours |
 | `AUTH_CUSTOMS_IMMIGRATION` | `AUTHORIZATION` | Autorisation — Formalités douanières et d'immigration (arrivée) / Authorization — Customs and immigration formalities (arrival) — L'acte écrit de la décision « Formalités douanières et d'immigration (arrivée) » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | ADM | ADM (Autorité — décision), AGE (Agence — réception) | `REQ:CUSTOMS_IMMIGRATION`, `M0:22` | toujours |
 | `AUTH_OUTWARD_FORMALITIES` | `AUTHORIZATION` | Autorisation — Formalités de sortie / Authorization — Outward formalities — L'acte écrit de la décision « Formalités de sortie » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | ADM | ADM (Autorité — décision), AGE (Agence — réception) | `REQ:OUTWARD_FORMALITIES`, `M0:33` | toujours |
 | `AUTH_CREW_CHANGE` | `AUTHORIZATION` | Autorisation — Relève d'équipage et laissez-passer / Authorization — Crew change and passes — L'acte écrit de la décision « Relève d'équipage et laissez-passer » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | ADM | ADM (Autorité — décision), AGE (Agence — réception) | `REQ:CREW_CHANGE`, `M8:8.02` | gabarit M8 |
-| **SUR** | **Sûreté** (3) |  |  |  |  |  |  |
+| `AUTH_PROVISIONS` | `AUTHORIZATION` | Autorisation — Avitaillement : provisions, eau douce, pièces de rechange / Authorization — Ship supply: provisions, fresh water, spare parts — L'acte écrit de la décision « Avitaillement : provisions, eau douce, pièces de rechange » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | ADM | ADM (Autorité — décision), AGE (Agence — réception) | `REQ:PROVISIONS` | une fois une demande `PROVISIONS` déposée sur l'escale |
+| `AUTH_MEDICAL_ASSISTANCE` | `AUTHORIZATION` | Autorisation — Assistance médicale ou évacuation sanitaire / Authorization — Medical assistance or medical evacuation — L'acte écrit de la décision « Assistance médicale ou évacuation sanitaire » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | ADM | ADM (Autorité — décision), AGE (Agence — réception) | `REQ:MEDICAL_ASSISTANCE` | une fois une demande `MEDICAL_ASSISTANCE` déposée sur l'escale |
+| **SUR** | **Sûreté** (4) |  |  |  |  |  |  |
 | `DOS` | `SECURITY_DECLARATION` | Déclaration de sûreté / Declaration of security — La déclaration de sûreté entre le navire et l'installation portuaire (code ISPS). | Code ISPS, partie B, appendice 1 (modèle de déclaration de sûreté) | NAV, SUR | SUR (Agent de sûreté de l'installation portuaire (PFSO)), NAV (Agent de sûreté du navire (SSO) / capitaine) | `M0:30`, `M9:9.09` | toujours |
+| `AUTH_ACCESS` | `AUTHORIZATION` | Autorisation — Accès des personnes et des véhicules en zone portuaire / Authorization — Access of persons and vehicles to the port area — L'acte écrit de la décision « Accès des personnes et des véhicules en zone portuaire » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification. | Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique | SUR | SUR (Autorité — décision), AGE (Agence — réception) | `REQ:ACCESS` | une fois une demande `ACCESS` déposée sur l'escale |
 | `ACCESS_LIST` | `ACCESS_LIST` | Demande et autorisation d'accès en zone portuaire / Port area access request and authorization — La liste nominative des personnes et véhicules dont l'accès à la zone portuaire est demandé par l'agence et accordé par la sûreté. | Code ISPS (contrôle d'accès à l'installation portuaire) ; règlement de sûreté du port | AGE, SUR | AGE (Agence — demande), SUR (Autorité de sûreté — décision) | `M8:8.04` | gabarit M7 ou M8 |
 | `PRE_ARRIVAL_SECURITY` | `PRE_ARRIVAL_SECURITY` | Information de sûreté avant l'arrivée / Pre-arrival security information — Les renseignements de sûreté que le navire communique avant l'arrivée : certificat ISSC, niveau de sûreté, dix dernières escales, opérations navire-navire. | SOLAS XI-2 règle 9.2.1 ; circulaire OMI MSC.1/Circ.1305 ; Convention FAL (formulaire d'information de sûreté) | AGE, NAV | NAV (Capitaine ou agent de sûreté du navire (SSO)), SUR (Autorité de sûreté — reçu) | `M0:17` | toujours |
 | **SVC** | **Services nautiques** (2) |  |  |  |  |  |  |
@@ -1142,7 +1149,7 @@ Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dan
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code X7QCKCDC3U — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code GTK3TRAMWB — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1206,7 +1213,7 @@ Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dan
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code C4YE3SND25 — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code ZSW69NC2QS — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1275,7 +1282,7 @@ Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dan
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code EB8QVA5YH7 — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code T58JTUFAAK — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1345,7 +1352,7 @@ Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dan
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code FWT8SSUCQB — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code 5ANH3TTF69 — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1414,7 +1421,7 @@ Note de section : Règlement sanitaire international (2005), articles 27 et 28 :
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code MEG93M53GB — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code 9MDPY3NZ4P — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1487,7 +1494,7 @@ Lignes préremplies : aucune ; lignes vierges ajoutées : 5.
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code JYKR383QHH — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code BPBFSE5GNM — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -2200,7 +2207,430 @@ Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dan
 
 **Signatures** : CAP — Autorité — décision / Authority — decision · AGE — Agence — réception / Agency — receipt · NAV — Capitaine — pris connaissance / Master — acknowledged
 
-## 6.37 `BERTH_LIMITS` — Conditions limites d'exploitation du poste / Berth operating limits
+## 6.37 `AUTH_ANCHORAGE_EXTENSION` — Autorisation — Prolongation de séjour en rade ou changement de position de mouillage / Authorization — Extension of stay in the roads or change of anchorage position
+
+Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique / Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code. Rôles émetteurs : CAP. Type de document : `AUTHORIZATION`. Répond à : `REQ:ANCHORAGE_EXTENSION`. Offert : une fois une demande `ANCHORAGE_EXTENSION` déposée sur l'escale. Orientation : portrait. Objet : L'acte écrit de la décision « Prolongation de séjour en rade ou changement de position de mouillage » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification.
+
+**Section (champs) — Navire et escale / Vessel and call**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
+| Port / Port | Port.name, Port.code | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+
+**Section (champs) — Demande telle que déposée / Request as filed**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Demande / Request | ServiceRequest.reference | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+
+Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
+
+**Section (champs) — Décision / Decision**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Décision / Decision | ServiceRequest.decision | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
+| Le / On | ServiceRequest.decided_at | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
+| Effective du / Effective from | Authorization.valid_from | demi |
+| Expire le / Expires on | Authorization.valid_until | demi |
+| Portée / Scope | Authorization.scope | pleine |
+| Conditions / Conditions | Authorization.conditions | pleine |
+
+**Section (champs) — Objet / Subject**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+
+**Section (texte) — Mentions / Notes**
+
+> La présente décision est prise au vu de la demande ci-dessus et des pièces du dossier de l'escale ; elle est enregistrée au journal chaîné du port. L'autorisation cesse de plein droit à sa date d'expiration ou en cas d'annulation, qui est notifiée au demandeur.
+>
+> *This decision is taken on the request above and the documents of the call file; it is recorded in the port's chained journal. The authorization lapses at its expiry or on cancellation, which is notified to the requester.*
+
+> Un refus ou une demande d'information est motivé par écrit ; le motif est réservé au demandeur, à l'armateur et au service instructeur lorsque le type de demande le prévoit.
+>
+> *A refusal or a request for information is reasoned in writing; the reason is restricted to the requester, the owner and the instructing service where the request type so provides.*
+
+
+**Signatures** : CAP — Autorité — décision / Authority — decision · AGE — Agence — réception / Agency — receipt · NAV — Capitaine — pris connaissance / Master — acknowledged
+
+## 6.38 `AUTH_ANCHORAGE_OPERATION` — Autorisation — Opération au mouillage (avitaillement, relève, déchets, visite par vedette) / Authorization — Operation at anchorage (stores, crew change, waste, visit by launch)
+
+Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique / Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code. Rôles émetteurs : CAP. Type de document : `AUTHORIZATION`. Répond à : `REQ:ANCHORAGE_OPERATION`. Offert : une fois une demande `ANCHORAGE_OPERATION` déposée sur l'escale. Orientation : portrait. Objet : L'acte écrit de la décision « Opération au mouillage (avitaillement, relève, déchets, visite par vedette) » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification.
+
+**Section (champs) — Navire et escale / Vessel and call**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
+| Port / Port | Port.name, Port.code | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+
+**Section (champs) — Demande telle que déposée / Request as filed**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Demande / Request | ServiceRequest.reference | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+
+Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
+
+**Section (champs) — Décision / Decision**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Décision / Decision | ServiceRequest.decision | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
+| Le / On | ServiceRequest.decided_at | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
+| Effective du / Effective from | Authorization.valid_from | demi |
+| Expire le / Expires on | Authorization.valid_until | demi |
+| Portée / Scope | Authorization.scope | pleine |
+| Conditions / Conditions | Authorization.conditions | pleine |
+
+**Section (champs) — Objet / Subject**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+
+**Section (texte) — Mentions / Notes**
+
+> La présente décision est prise au vu de la demande ci-dessus et des pièces du dossier de l'escale ; elle est enregistrée au journal chaîné du port. L'autorisation cesse de plein droit à sa date d'expiration ou en cas d'annulation, qui est notifiée au demandeur.
+>
+> *This decision is taken on the request above and the documents of the call file; it is recorded in the port's chained journal. The authorization lapses at its expiry or on cancellation, which is notified to the requester.*
+
+> Un refus ou une demande d'information est motivé par écrit ; le motif est réservé au demandeur, à l'armateur et au service instructeur lorsque le type de demande le prévoit.
+>
+> *A refusal or a request for information is reasoned in writing; the reason is restricted to the requester, the owner and the instructing service where the request type so provides.*
+
+
+**Signatures** : CAP — Autorité — décision / Authority — decision · AGE — Agence — réception / Agency — receipt · NAV — Capitaine — pris connaissance / Master — acknowledged
+
+## 6.39 `AUTH_UNDERWATER_WORKS` — Autorisation — Travaux sous-marins (plongée, inspection ou nettoyage de coque, hélice) / Authorization — Underwater works (diving, hull inspection or cleaning, propeller)
+
+Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique / Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code. Rôles émetteurs : CAP. Type de document : `AUTHORIZATION`. Répond à : `REQ:UNDERWATER_WORKS`. Offert : une fois une demande `UNDERWATER_WORKS` déposée sur l'escale. Orientation : portrait. Objet : L'acte écrit de la décision « Travaux sous-marins (plongée, inspection ou nettoyage de coque, hélice) » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification.
+
+**Section (champs) — Navire et escale / Vessel and call**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
+| Port / Port | Port.name, Port.code | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+
+**Section (champs) — Demande telle que déposée / Request as filed**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Demande / Request | ServiceRequest.reference | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Nature des travaux / Nature des travaux | ServiceRequest.data[works] | pleine |
+| Entreprise de plongée agréée / Entreprise de plongée agréée | ServiceRequest.data[contractor] | demi |
+| Nombre de plongeurs / Nombre de plongeurs | ServiceRequest.data[divers] | demi |
+| Plan de plongée et moyens de secours / Plan de plongée et moyens de secours | ServiceRequest.data[dive_plan] | pleine |
+| Début prévu / Début prévu | ServiceRequest.data[window_from] | demi |
+| Durée (h) / Durée (h) | ServiceRequest.data[duration_h] | demi |
+| Prises d'eau, hélice et propulseurs isolés et consignés / Prises d'eau, hélice et propulseurs isolés et consignés | ServiceRequest.data[isolation] | demi |
+| Accord du terminal (navire à poste) / Accord du terminal (navire à poste) | ServiceRequest.data[terminal_agreement] | demi |
+
+Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
+
+**Section (champs) — Décision / Decision**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Décision / Decision | ServiceRequest.decision | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
+| Le / On | ServiceRequest.decided_at | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
+| Effective du / Effective from | Authorization.valid_from | demi |
+| Expire le / Expires on | Authorization.valid_until | demi |
+| Portée / Scope | Authorization.scope | pleine |
+| Conditions / Conditions | Authorization.conditions | pleine |
+
+**Section (champs) — Objet / Subject**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+
+**Section (texte) — Mentions / Notes**
+
+> La présente décision est prise au vu de la demande ci-dessus et des pièces du dossier de l'escale ; elle est enregistrée au journal chaîné du port. L'autorisation cesse de plein droit à sa date d'expiration ou en cas d'annulation, qui est notifiée au demandeur.
+>
+> *This decision is taken on the request above and the documents of the call file; it is recorded in the port's chained journal. The authorization lapses at its expiry or on cancellation, which is notified to the requester.*
+
+> Un refus ou une demande d'information est motivé par écrit ; le motif est réservé au demandeur, à l'armateur et au service instructeur lorsque le type de demande le prévoit.
+>
+> *A refusal or a request for information is reasoned in writing; the reason is restricted to the requester, the owner and the instructing service where the request type so provides.*
+
+
+**Signatures** : CAP — Autorité — décision / Authority — decision · AGE — Agence — réception / Agency — receipt · NAV — Capitaine — pris connaissance / Master — acknowledged
+
+## 6.40 `AUTH_ENGINE_TRIALS` — Autorisation — Essais machine ou de propulsion au poste ou au mouillage / Authorization — Engine or propulsion trials at the berth or at anchor
+
+Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique / Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code. Rôles émetteurs : CAP. Type de document : `AUTHORIZATION`. Répond à : `REQ:ENGINE_TRIALS`. Offert : une fois une demande `ENGINE_TRIALS` déposée sur l'escale. Orientation : portrait. Objet : L'acte écrit de la décision « Essais machine ou de propulsion au poste ou au mouillage » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification.
+
+**Section (champs) — Navire et escale / Vessel and call**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
+| Port / Port | Port.name, Port.code | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+
+**Section (champs) — Demande telle que déposée / Request as filed**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Demande / Request | ServiceRequest.reference | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+
+Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
+
+**Section (champs) — Décision / Decision**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Décision / Decision | ServiceRequest.decision | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
+| Le / On | ServiceRequest.decided_at | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
+| Effective du / Effective from | Authorization.valid_from | demi |
+| Expire le / Expires on | Authorization.valid_until | demi |
+| Portée / Scope | Authorization.scope | pleine |
+| Conditions / Conditions | Authorization.conditions | pleine |
+
+**Section (champs) — Objet / Subject**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+
+**Section (texte) — Mentions / Notes**
+
+> La présente décision est prise au vu de la demande ci-dessus et des pièces du dossier de l'escale ; elle est enregistrée au journal chaîné du port. L'autorisation cesse de plein droit à sa date d'expiration ou en cas d'annulation, qui est notifiée au demandeur.
+>
+> *This decision is taken on the request above and the documents of the call file; it is recorded in the port's chained journal. The authorization lapses at its expiry or on cancellation, which is notified to the requester.*
+
+> Un refus ou une demande d'information est motivé par écrit ; le motif est réservé au demandeur, à l'armateur et au service instructeur lorsque le type de demande le prévoit.
+>
+> *A refusal or a request for information is reasoned in writing; the reason is restricted to the requester, the owner and the instructing service where the request type so provides.*
+
+
+**Signatures** : CAP — Autorité — décision / Authority — decision · AGE — Agence — réception / Agency — receipt · NAV — Capitaine — pris connaissance / Master — acknowledged
+
+## 6.41 `AUTH_ACCESS` — Autorisation — Accès des personnes et des véhicules en zone portuaire / Authorization — Access of persons and vehicles to the port area
+
+Partie émettrice : SUR — Sûreté. Standard : Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique / Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code. Rôles émetteurs : SUR. Type de document : `AUTHORIZATION`. Répond à : `REQ:ACCESS`. Offert : une fois une demande `ACCESS` déposée sur l'escale. Orientation : portrait. Objet : L'acte écrit de la décision « Accès des personnes et des véhicules en zone portuaire » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification.
+
+**Section (champs) — Navire et escale / Vessel and call**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
+| Port / Port | Port.name, Port.code | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+
+**Section (champs) — Demande telle que déposée / Request as filed**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Demande / Request | ServiceRequest.reference | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Liste nominative : nom, fonction, employeur, pièce d'identité et numéro / Liste nominative : nom, fonction, employeur, pièce d'identité et numéro | ServiceRequest.data[persons] | pleine |
+| Motif de l'accès / Motif de l'accès | ServiceRequest.data[purpose] | demi |
+| Du / Du | ServiceRequest.data[date_from] | demi |
+| Au / Au | ServiceRequest.data[date_to] | demi |
+| Véhicules : type et immatriculation / Véhicules : type et immatriculation | ServiceRequest.data[vehicles] | demi |
+
+Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
+
+**Section (champs) — Décision / Decision**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Décision / Decision | ServiceRequest.decision | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
+| Le / On | ServiceRequest.decided_at | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
+| Effective du / Effective from | Authorization.valid_from | demi |
+| Expire le / Expires on | Authorization.valid_until | demi |
+| Portée / Scope | Authorization.scope | pleine |
+| Conditions / Conditions | Authorization.conditions | pleine |
+
+**Section (champs) — Objet / Subject**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+
+**Section (code de vérification) — Vérification publique / Public verification**
+
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code BX2M2YUQ4C — existence et validité vérifiables sans accès au dossier de l'escale.
+
+**Section (texte) — Mentions / Notes**
+
+> La présente décision est prise au vu de la demande ci-dessus et des pièces du dossier de l'escale ; elle est enregistrée au journal chaîné du port. L'autorisation cesse de plein droit à sa date d'expiration ou en cas d'annulation, qui est notifiée au demandeur.
+>
+> *This decision is taken on the request above and the documents of the call file; it is recorded in the port's chained journal. The authorization lapses at its expiry or on cancellation, which is notified to the requester.*
+
+> Un refus ou une demande d'information est motivé par écrit ; le motif est réservé au demandeur, à l'armateur et au service instructeur lorsque le type de demande le prévoit.
+>
+> *A refusal or a request for information is reasoned in writing; the reason is restricted to the requester, the owner and the instructing service where the request type so provides.*
+
+
+**Signatures** : SUR — Autorité — décision / Authority — decision · AGE — Agence — réception / Agency — receipt
+
+## 6.42 `AUTH_PROVISIONS` — Autorisation — Avitaillement : provisions, eau douce, pièces de rechange / Authorization — Ship supply: provisions, fresh water, spare parts
+
+Partie émettrice : ADM — Douanes, immigration, santé. Standard : Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique / Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code. Rôles émetteurs : ADM. Type de document : `AUTHORIZATION`. Répond à : `REQ:PROVISIONS`. Offert : une fois une demande `PROVISIONS` déposée sur l'escale. Orientation : portrait. Objet : L'acte écrit de la décision « Avitaillement : provisions, eau douce, pièces de rechange » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification.
+
+**Section (champs) — Navire et escale / Vessel and call**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
+| Port / Port | Port.name, Port.code | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+
+**Section (champs) — Demande telle que déposée / Request as filed**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Demande / Request | ServiceRequest.reference | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+
+Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
+
+**Section (champs) — Décision / Decision**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Décision / Decision | ServiceRequest.decision | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
+| Le / On | ServiceRequest.decided_at | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
+| Effective du / Effective from | Authorization.valid_from | demi |
+| Expire le / Expires on | Authorization.valid_until | demi |
+| Portée / Scope | Authorization.scope | pleine |
+| Conditions / Conditions | Authorization.conditions | pleine |
+
+**Section (champs) — Objet / Subject**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+
+**Section (texte) — Mentions / Notes**
+
+> La présente décision est prise au vu de la demande ci-dessus et des pièces du dossier de l'escale ; elle est enregistrée au journal chaîné du port. L'autorisation cesse de plein droit à sa date d'expiration ou en cas d'annulation, qui est notifiée au demandeur.
+>
+> *This decision is taken on the request above and the documents of the call file; it is recorded in the port's chained journal. The authorization lapses at its expiry or on cancellation, which is notified to the requester.*
+
+> Un refus ou une demande d'information est motivé par écrit ; le motif est réservé au demandeur, à l'armateur et au service instructeur lorsque le type de demande le prévoit.
+>
+> *A refusal or a request for information is reasoned in writing; the reason is restricted to the requester, the owner and the instructing service where the request type so provides.*
+
+
+**Signatures** : ADM — Autorité — décision / Authority — decision · AGE — Agence — réception / Agency — receipt
+
+## 6.43 `AUTH_MEDICAL_ASSISTANCE` — Autorisation — Assistance médicale ou évacuation sanitaire / Authorization — Medical assistance or medical evacuation
+
+Partie émettrice : ADM — Douanes, immigration, santé. Standard : Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique / Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code. Rôles émetteurs : ADM. Type de document : `AUTHORIZATION`. Répond à : `REQ:MEDICAL_ASSISTANCE`. Offert : une fois une demande `MEDICAL_ASSISTANCE` déposée sur l'escale. Orientation : portrait. Objet : L'acte écrit de la décision « Assistance médicale ou évacuation sanitaire » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification.
+
+**Section (champs) — Navire et escale / Vessel and call**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
+| Port / Port | Port.name, Port.code | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+
+**Section (champs) — Demande telle que déposée / Request as filed**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Demande / Request | ServiceRequest.reference | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+
+Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
+
+**Section (champs) — Décision / Decision**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+| Décision / Decision | ServiceRequest.decision | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
+| Le / On | ServiceRequest.decided_at | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
+| Effective du / Effective from | Authorization.valid_from | demi |
+| Expire le / Expires on | Authorization.valid_until | demi |
+| Portée / Scope | Authorization.scope | pleine |
+| Conditions / Conditions | Authorization.conditions | pleine |
+
+**Section (champs) — Objet / Subject**
+
+| Champ FR / EN | Source de préremplissage | Largeur |
+|---|---|---|
+
+**Section (texte) — Mentions / Notes**
+
+> La présente décision est prise au vu de la demande ci-dessus et des pièces du dossier de l'escale ; elle est enregistrée au journal chaîné du port. L'autorisation cesse de plein droit à sa date d'expiration ou en cas d'annulation, qui est notifiée au demandeur.
+>
+> *This decision is taken on the request above and the documents of the call file; it is recorded in the port's chained journal. The authorization lapses at its expiry or on cancellation, which is notified to the requester.*
+
+> Un refus ou une demande d'information est motivé par écrit ; le motif est réservé au demandeur, à l'armateur et au service instructeur lorsque le type de demande le prévoit.
+>
+> *A refusal or a request for information is reasoned in writing; the reason is restricted to the requester, the owner and the instructing service where the request type so provides.*
+
+
+**Signatures** : ADM — Autorité — décision / Authority — decision · AGE — Agence — réception / Agency — receipt
+
+## 6.44 `BERTH_LIMITS` — Conditions limites d'exploitation du poste / Berth operating limits
 
 Partie émettrice : CAP — Capitainerie. Standard : Pratique portuaire — ISGOTT 6e édition (limites du poste), PIANC (critères d'accostage), règlement d'exploitation du port / Port practice — ISGOTT 6th edition (berth limits), PIANC (berthing criteria), port operating regulations. Rôles émetteurs : CAP, TER. Type de document : `BERTH_LIMITS`. Répond à : `M0:12`, `M9:9.11`. Offert : toujours. Orientation : portrait. Objet : Les conditions limites (vent, houle, courant, visibilité, marée) publiées par la capitainerie pour le poste de l'escale.
 
@@ -2248,7 +2678,7 @@ Note de section : Au-delà d'une limite, l'opération concernée est suspendue e
 
 **Signatures** : CAP — Capitainerie / Harbour master · TER — Terminal / Terminal · NAV — Capitaine — pris connaissance / Master — acknowledged
 
-## 6.38 `ACCESS_LIST` — Demande et autorisation d'accès en zone portuaire / Port area access request and authorization
+## 6.45 `ACCESS_LIST` — Demande et autorisation d'accès en zone portuaire / Port area access request and authorization
 
 Partie émettrice : SUR — Sûreté. Standard : Code ISPS (contrôle d'accès à l'installation portuaire) ; règlement de sûreté du port / ISPS Code (port facility access control); port security regulations. Rôles émetteurs : AGE, SUR. Type de document : `ACCESS_LIST`. Répond à : `M8:8.04`. Offert : gabarit M7 ou M8. Orientation : portrait. Objet : La liste nominative des personnes et véhicules dont l'accès à la zone portuaire est demandé par l'agence et accordé par la sûreté.
 
@@ -2290,7 +2720,7 @@ Note de section : Code ISPS, partie A §16 et partie B §16.10–16.17 : contrô
 
 **Signatures** : AGE — Agence — demande / Agency — request · SUR — Autorité de sûreté — décision / Security authority — decision
 
-## 6.39 `PRE_ARRIVAL_SECURITY` — Information de sûreté avant l'arrivée / Pre-arrival security information
+## 6.46 `PRE_ARRIVAL_SECURITY` — Information de sûreté avant l'arrivée / Pre-arrival security information
 
 Partie émettrice : SUR — Sûreté. Standard : SOLAS XI-2 règle 9.2.1 ; circulaire OMI MSC.1/Circ.1305 ; Convention FAL (formulaire d'information de sûreté) / SOLAS XI-2 regulation 9.2.1; IMO circular MSC.1/Circ.1305; FAL Convention (security information form). Rôles émetteurs : AGE, NAV. Type de document : `PRE_ARRIVAL_SECURITY`. Répond à : `M0:17`. Offert : toujours. Orientation : portrait. Objet : Les renseignements de sûreté que le navire communique avant l'arrivée : certificat ISSC, niveau de sûreté, dix dernières escales, opérations navire-navire.
 
@@ -2333,7 +2763,7 @@ Note de section : Jeu de données normalisé de l'information de sûreté avant 
 
 **Signatures** : NAV — Capitaine ou agent de sûreté du navire (SSO) / Master or ship security officer (SSO) · SUR — Autorité de sûreté — reçu / Security authority — received
 
-## 6.40 `ARRIVAL_NOTICE` — Avis d'arrivée (préavis 72 / 48 / 24 h) / Arrival notice (72 / 48 / 24 h pre-arrival notification)
+## 6.47 `ARRIVAL_NOTICE` — Avis d'arrivée (préavis 72 / 48 / 24 h) / Arrival notice (72 / 48 / 24 h pre-arrival notification)
 
 Partie émettrice : AGE — Agence maritime. Standard : Pratique portuaire — règlement d'exploitation du port ; Convention FAL (notification préalable) / Port practice — port operating regulations; FAL Convention (advance notification). Rôles émetteurs : AGE. Type de document : `ARRIVAL_NOTICE`. Répond à : `M0:01`, `M0:08`. Offert : toujours. Orientation : portrait. Objet : Le préavis d'arrivée de l'agence : navire, heures prévues, opérations, services et formalités sollicités.
 
@@ -2395,7 +2825,7 @@ Note de section : Avis d'arrivée transmis à la capitainerie, à l'autorité po
 
 **Signatures** : AGE — Agence maritime / Shipping agency · CAP — Capitainerie — reçu / Harbour master — received
 
-## 6.41 `SANCTIONS_CHECK` — Attestation de contrôle des listes de sanctions / Sanctions screening attestation
+## 6.48 `SANCTIONS_CHECK` — Attestation de contrôle des listes de sanctions / Sanctions screening attestation
 
 Partie émettrice : AGE — Agence maritime. Standard : OFAC Sanctions Advisory for the Maritime Industry (2020) ; guides BIMCO / ICS de conformité aux sanctions / OFAC Sanctions Advisory for the Maritime Industry (2020); BIMCO / ICS sanctions compliance guidance. Rôles émetteurs : AGE. Type de document : `SANCTIONS_CHECK`. Répond à : `M0:05`. Offert : toujours. Orientation : portrait. Objet : L'attestation par laquelle l'agence confirme le contrôle des listes de sanctions du navire, de ses intérêts et de la cargaison.
 
@@ -2438,7 +2868,7 @@ Note de section : Bonnes pratiques de conformité aux sanctions du transport mar
 
 **Signatures** : AGE — Agence — responsable conformité / Agency — compliance officer
 
-## 6.42 `STS_NOTIFICATION` — Notification d'opération STS à l'État côtier / STS operation notification to the coastal State
+## 6.49 `STS_NOTIFICATION` — Notification d'opération STS à l'État côtier / STS operation notification to the coastal State
 
 Partie émettrice : AGE — Agence maritime. Standard : MARPOL annexe I, chapitre 8, règle 42 (notification 48 h) ; OCIMF Ship to Ship Transfer Guide / MARPOL Annex I, chapter 8, regulation 42 (48 h notification); OCIMF Ship to Ship Transfer Guide. Rôles émetteurs : AGE. Type de document : `STS_NOTIFICATION`. Répond à : `M3:3.01`. Offert : gabarit M3 ou escale reliée. Orientation : portrait. Objet : La notification préalable (48 h) de l'opération STS à l'État côtier : navires, lieu, date, produit, quantité, POAC.
 
@@ -2477,7 +2907,7 @@ Colonnes à cocher : Oui / Yes · Non / No ; colonne remarques.
 
 **Signatures** : AGE — Agence, pour le capitaine / Agency, for the master · CAP — Autorité — reçu / Authority — received
 
-## 6.43 `POAC_DESIGNATION` — Désignation du POAC — mandat écrit / POAC designation — written mandate
+## 6.50 `POAC_DESIGNATION` — Désignation du POAC — mandat écrit / POAC designation — written mandate
 
 Partie émettrice : AGE — Agence maritime. Standard : OCIMF Ship to Ship Transfer Guide (2013) ; MARPOL annexe I, règle 41 / OCIMF Ship to Ship Transfer Guide (2013); MARPOL Annex I, regulation 41. Rôles émetteurs : AGE. Type de document : `STS_DOC`. Répond à : `M3:3.04`. Offert : gabarit M3 ou escale reliée. Orientation : portrait. Objet : Le mandat écrit désignant le POAC de l'opération STS, avec ses qualifications.
 
@@ -2520,7 +2950,7 @@ Note de section : OCIMF Ship to Ship Transfer Guide for Petroleum, Chemicals and
 
 **Signatures** : AGE — Agence / Agency · PRE — POAC — accepte le mandat / POAC — accepts the mandate · NAV — Capitaine / Master
 
-## 6.44 `CARGO_DECLARATION` — Déclaration de cargaison (FAL 2) — arrivée / Cargo declaration (FAL 2) — arrival
+## 6.51 `CARGO_DECLARATION` — Déclaration de cargaison (FAL 2) — arrivée / Cargo declaration (FAL 2) — arrival
 
 Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI, formulaire 2 / IMO FAL Convention, form 2. Rôles émetteurs : AGE. Type de document : `CARGO_DECLARATION`. Répond à : `M1:1.18`, `MB1:B1.16`, `MC1:C1.13`, `MG1:G1.13`, `MR1:R1.11`, `MX1:X1.09`. Offert : gabarit M1 ou MB1 ou MC1 ou MG1 ou MR1 ou MX1. Orientation : portrait. Objet : La déclaration douanière de la cargaison déchargée (FAL 2), pré-remplie du produit et de la quantité de l'escale.
 
@@ -2565,7 +2995,7 @@ Note de section : Modèle de la déclaration de cargaison, formulaire FAL 2 de l
 
 **Signatures** : AGE — Agent autorisé / Authorized agent · ADM — Douanes — visa / Customs — endorsement
 
-## 6.45 `EXPORT_MANIFEST` — Manifeste et déclaration de cargaison (FAL 2) — départ / Outward manifest and cargo declaration (FAL 2) — departure
+## 6.52 `EXPORT_MANIFEST` — Manifeste et déclaration de cargaison (FAL 2) — départ / Outward manifest and cargo declaration (FAL 2) — departure
 
 Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI, formulaire 2 (départ) / IMO FAL Convention, form 2 (departure). Rôles émetteurs : AGE. Type de document : `EXPORT_MANIFEST`. Répond à : `M2:2.18`, `MB2:B2.18`. Offert : gabarit M2 ou MB2. Orientation : portrait. Objet : Le manifeste de sortie et la déclaration d'exportation de la cargaison chargée (FAL 2).
 
@@ -2610,7 +3040,7 @@ Note de section : Modèle de la déclaration de cargaison, formulaire FAL 2 de l
 
 **Signatures** : AGE — Agent autorisé / Authorized agent · ADM — Douanes — visa / Customs — endorsement
 
-## 6.46 `FAL_STORES` — Provisions de bord et effets de l'équipage (FAL 3 et 4) / Ship's stores and crew's effects (FAL 3 and 4)
+## 6.53 `FAL_STORES` — Provisions de bord et effets de l'équipage (FAL 3 et 4) / Ship's stores and crew's effects (FAL 3 and 4)
 
 Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI, formulaires 3 et 4 / IMO FAL Convention, forms 3 and 4. Rôles émetteurs : AGE, NAV. Type de document : `FAL_FORMS`. Répond à : `M0:13`, `M8:8.05`. Offert : toujours. Orientation : portrait. Objet : Les déclarations des provisions de bord et des effets de l'équipage (FAL 3 et 4) remises aux douanes.
 
@@ -2652,7 +3082,7 @@ Note de section : Modèles des formulaires FAL 3 (provisions de bord) et FAL 4 (
 
 **Signatures** : NAV — Capitaine / Master · ADM — Douanes — visa / Customs — endorsement
 
-## 6.47 `CREW_CHANGE_LIST` — Liste de relève d'équipage / Crew change list
+## 6.54 `CREW_CHANGE_LIST` — Liste de relève d'équipage / Crew change list
 
 Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI (relèves d'équipage) ; Convention STCW ; pratique de l'immigration / IMO FAL Convention (crew changes); STCW Convention; immigration practice. Rôles émetteurs : AGE. Type de document : `CREW_DOC`. Répond à : `M8:8.01`. Offert : gabarit M8. Orientation : portrait. Objet : La liste des embarquants et débarquants avec leurs documents, déposée pour la relève d'équipage.
 
@@ -2694,7 +3124,7 @@ Note de section : Documents contrôlés par l'immigration (passeports, visas), l
 
 **Signatures** : AGE — Agence / Agency · NAV — Capitaine / Master · ADM — Immigration — visa / Immigration — endorsement
 
-## 6.48 `BILL_OF_LADING` — Connaissement — données d'émission / Bill of lading — issuing data
+## 6.55 `BILL_OF_LADING` — Connaissement — données d'émission / Bill of lading — issuing data
 
 Partie émettrice : AGE — Agence maritime. Standard : Pratique du commerce des hydrocarbures (connaissement de charte-partie, type CONGENBILL / BIMCO) ; Règles de La Haye-Visby / Oil trade practice (charter-party bill of lading, CONGENBILL / BIMCO type); Hague-Visby Rules. Rôles émetteurs : AGE. Type de document : `BILL_OF_LADING`. Répond à : `M2:2.17`, `MB2:B2.17`. Offert : gabarit M2 ou MB2. Orientation : portrait. Objet : Les données d'émission du connaissement, pré-remplies de la quantité convenue ; l'émission reste verrouillée par le point d'arrêt BL_ISSUE.
 
@@ -2739,7 +3169,7 @@ Note de section : Le connaissement est émis sur l'instruction documentaire écr
 
 **Signatures** : AGE — Agent, pour le capitaine / Agent, for the master · NAV — Capitaine / Master
 
-## 6.49 `PORT_ACCOUNT` — Compte d'escale final (FDA) / Final disbursement account (FDA)
+## 6.56 `PORT_ACCOUNT` — Compte d'escale final (FDA) / Final disbursement account (FDA)
 
 Partie émettrice : AGE — Agence maritime. Standard : Pratique de l'agence maritime (FONASBA — Standard Disbursement Account) / Shipping agency practice (FONASBA — Standard Disbursement Account). Rôles émetteurs : AGE. Type de document : `PORT_ACCOUNT`. Répond à : `M0:38`. Offert : toujours. Orientation : portrait. Objet : Le compte d'escale final transmis au mandant avec ses justificatifs.
 
@@ -2775,7 +3205,7 @@ Note de section : Compte d'escale final (FDA) établi sur les justificatifs des 
 
 **Signatures** : AGE — Agence / Agency · COM — Mandant — reçu / Principal — received
 
-## 6.50 `BALLAST_NOTIFICATION` — Notification des eaux de ballast (BWRF) / Ballast water reporting form (BWRF)
+## 6.57 `BALLAST_NOTIFICATION` — Notification des eaux de ballast (BWRF) / Ballast water reporting form (BWRF)
 
 Partie émettrice : NAV — Navire / capitaine. Standard : Convention BWM 2004 ; résolution OMI A.868(20), appendice 2 (Ballast Water Reporting Form) / BWM Convention 2004; IMO resolution A.868(20), appendix 2 (Ballast Water Reporting Form). Rôles émetteurs : NAV. Type de document : `BALLAST_NOTIFICATION`. Répond à : `M0:15`, `M5:5.02`, `M5:5.03`. Offert : toujours. Orientation : portrait. Objet : La notification des eaux de ballast à bord : volumes, origine, méthode de conformité, rejets prévus.
 
@@ -2823,7 +3253,7 @@ Note de section : Modèle du Ballast Water Reporting Form (résolution OMI A.868
 
 **Signatures** : NAV — Officier responsable des eaux de ballast / Responsible ballast water officer · CAP — Autorité — reçu / Authority — received
 
-## 6.51 `DISCHARGE_PLAN` — Plan de déchargement et de ballastage / Discharge and ballast plan
+## 6.58 `DISCHARGE_PLAN` — Plan de déchargement et de ballastage / Discharge and ballast plan
 
 Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT, 6e édition, chapitre 22 / ISGOTT, 6th edition, chapter 22. Rôles émetteurs : NAV. Type de document : `DISCHARGE_PLAN`. Répond à : `M1:1.02`. Offert : gabarit M1. Orientation : portrait. Objet : Le plan de déchargement et de ballastage remis au terminal avant la réunion pré-transfert.
 
@@ -2876,7 +3306,7 @@ Note de section : ISGOTT, 6e édition, chapitre 22 (plans de chargement et de d�
 
 **Signatures** : NAV — Chef de la cargaison / capitaine / Chief officer / master · TER — Terminal — accord / Terminal — agreed
 
-## 6.52 `LOADING_PLAN` — Plan de chargement / Loading plan
+## 6.59 `LOADING_PLAN` — Plan de chargement / Loading plan
 
 Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT, 6e édition, chapitre 22 / ISGOTT, 6th edition, chapter 22. Rôles émetteurs : NAV. Type de document : `LOADING_PLAN`. Répond à : `M2:2.03`. Offert : gabarit M2. Orientation : portrait. Objet : Le plan de chargement : séquence, stabilité, contraintes de structure, tirant d'eau.
 
@@ -2929,7 +3359,7 @@ Note de section : ISGOTT, 6e édition, chapitre 22 (plans de chargement et de d�
 
 **Signatures** : NAV — Chef de la cargaison / capitaine / Chief officer / master · TER — Terminal — accord / Terminal — agreed
 
-## 6.53 `LAST_CARGOES` — Déclaration des trois dernières cargaisons / Last three cargoes declaration
+## 6.60 `LAST_CARGOES` — Déclaration des trois dernières cargaisons / Last three cargoes declaration
 
 Partie émettrice : NAV — Navire / capitaine. Standard : Pratique des terminaux et du vetting (Q88, ISGOTT ch. 22.4) / Terminal and vetting practice (Q88, ISGOTT ch. 22.4). Rôles émetteurs : NAV. Type de document : `LAST_CARGOES`. Répond à : `M2:2.02`. Offert : gabarit M2. Orientation : portrait. Objet : La déclaration des trois dernières cargaisons par citerne et du nettoyage effectué, avant chargement.
 
@@ -2972,7 +3402,7 @@ Note de section : Exigence usuelle des terminaux et du vetting (questionnaire Q8
 
 **Signatures** : NAV — Capitaine / Master · TER — Terminal — reçu / Terminal — received
 
-## 6.54 `INERT_GAS_DECLARATION` — Déclaration d'inertage et de teneur en oxygène / Inert gas and oxygen content declaration
+## 6.61 `INERT_GAS_DECLARATION` — Déclaration d'inertage et de teneur en oxygène / Inert gas and oxygen content declaration
 
 Partie émettrice : NAV — Navire / capitaine. Standard : SOLAS II-2 règle 16.3 ; code FSS chapitre 15 ; ISGOTT 6e édition, chapitre 7 / SOLAS II-2 regulation 16.3; FSS Code chapter 15; ISGOTT 6th edition, chapter 7. Rôles émetteurs : NAV. Type de document : `INERT_GAS_DECLARATION`. Répond à : `M1:1.04`, `M2:2.06`. Offert : gabarit M1 ou M2 ou M3 ou escale reliée. Orientation : portrait. Objet : La déclaration de l'état du gaz inerte et de la teneur en oxygène des citernes avant le transfert.
 
@@ -3017,7 +3447,7 @@ Note de section : SOLAS II-2 règle 16.3 et FSS code ch. 15 (gaz inerte) ; ISGOT
 
 **Signatures** : NAV — Chef de la cargaison / capitaine / Chief officer / master · TER — Terminal — reçu / Terminal — received
 
-## 6.55 `HOT_WORK_PERMIT` — Permis de travail par point chaud / Hot work permit
+## 6.62 `HOT_WORK_PERMIT` — Permis de travail par point chaud / Hot work permit
 
 Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT 6e édition, chapitre 9 (modèle de permis de travail par point chaud) / ISGOTT 6th edition, chapter 9 (model hot work permit). Rôles émetteurs : NAV. Type de document : `HOT_WORK_PERMIT`. Répond à : `M7:7.06`. Offert : gabarit M7. Orientation : portrait. Objet : Le permis nominatif et limité dans le temps délivré par le capitaine pour les travaux par point chaud.
 
@@ -3075,7 +3505,7 @@ Note de section : ISGOTT 6e édition, chapitre 9 (travaux par point chaud) et mo
 
 **Signatures** : NAV — Capitaine — délivre / Master — issues · NAV — Responsable des travaux / Person in charge of the work · TER — Terminal — informé / Terminal — informed
 
-## 6.56 `ENCLOSED_SPACE_PERMIT` — Permis d'entrée en espace clos / Enclosed space entry permit
+## 6.63 `ENCLOSED_SPACE_PERMIT` — Permis d'entrée en espace clos / Enclosed space entry permit
 
 Partie émettrice : NAV — Navire / capitaine. Standard : Résolution OMI A.1050(27) ; ISGOTT 6e édition, chapitre 10 / IMO resolution A.1050(27); ISGOTT 6th edition, chapter 10. Rôles émetteurs : NAV. Type de document : `ENCLOSED_SPACE_PERMIT`. Répond à : `M6:6.06`. Offert : gabarit M6 ou M7. Orientation : portrait. Objet : Le permis nominatif et limité dans le temps délivré par le capitaine pour l'entrée dans un espace clos.
 
@@ -3130,7 +3560,7 @@ Note de section : Résolution OMI A.1050(27) — recommandations révisées sur 
 
 **Signatures** : NAV — Capitaine — délivre / Master — issues · NAV — Responsable de l'entrée / Person in charge of the entry
 
-## 6.57 `INCIDENT_REPORT` — Déclaration d'événement à bord ou au poste / Declaration of an event on board or at the berth
+## 6.64 `INCIDENT_REPORT` — Déclaration d'événement à bord ou au poste / Declaration of an event on board or at the berth
 
 Partie émettrice : NAV — Navire / capitaine. Standard : Pratique portuaire (déclaration d'événement de mer) ; code IGS ; Convention FAL (passagers clandestins) / Port practice (declaration of a marine event); ISM Code; FAL Convention (stowaways). Rôles émetteurs : AGE, INS, NAV, PRE, SVC, TER. Type de document : `INCIDENT_REPORT`. Répond à : `M8:8.07`. Offert : toujours. Orientation : portrait. Objet : La déclaration à la capitainerie de tout événement particulier : blessé, décès, passager clandestin, pollution, avarie.
 
@@ -3172,7 +3602,7 @@ Note de section : La déclaration est faite sans délai à la capitainerie, qui 
 
 **Signatures** : NAV — Capitaine ou déclarant / Master or declarant · CAP — Capitainerie — reçu / Harbour master — received
 
-## 6.58 `VETTING_REQUEST` — Demande d'acceptation du navire — synthèse du vetting / Vessel acceptance request — vetting summary
+## 6.65 `VETTING_REQUEST` — Demande d'acceptation du navire — synthèse du vetting / Vessel acceptance request — vetting summary
 
 Partie émettrice : TER — Terminal / dépôt. Standard : OCIMF SIRE 2.0 / CDI ; TMSA ; politique de vetting du terminal / OCIMF SIRE 2.0 / CDI; TMSA; the terminal's vetting policy. Rôles émetteurs : TER. Type de document : `VETTING_REPORT`. Répond à : `M0:06`. Offert : toujours. Orientation : portrait. Objet : La synthèse du vetting interne du terminal jointe à la demande d'acceptation du navire.
 
@@ -3211,7 +3641,7 @@ Note de section : OCIMF SIRE 2.0 / CDI ; Tanker Management and Self Assessment (
 
 **Signatures** : TER — Terminal — responsable vetting / Terminal — vetting officer · CAP — Autorité — reçu / Authority — received
 
-## 6.59 `BERTH_READINESS` — Attestation de mise en sécurité du poste / Berth readiness and safety attestation
+## 6.66 `BERTH_READINESS` — Attestation de mise en sécurité du poste / Berth readiness and safety attestation
 
 Partie émettrice : TER — Terminal / dépôt. Standard : ISGOTT 6e édition, chapitres 15–16 ; règlement d'exploitation du terminal / ISGOTT 6th edition, chapters 15–16; terminal operating regulations. Rôles émetteurs : TER. Type de document : `BERTH_READINESS`. Répond à : `M0:31`, `M1:1.03`. Offert : toujours. Orientation : portrait. Objet : L'attestation du terminal que le poste est prêt et mis en sécurité avant l'accostage.
 
@@ -3257,7 +3687,7 @@ Note de section : ISGOTT 6e édition, chapitre 15 et 16 (préparation du poste) 
 
 **Signatures** : TER — Responsable du poste / Berth supervisor · CAP — Capitainerie — informée / Harbour master — informed
 
-## 6.60 `SHORE_TANK_REPORT` — Relevé des bacs et compteurs à terre / Shore tank and meter measurement report
+## 6.67 `SHORE_TANK_REPORT` — Relevé des bacs et compteurs à terre / Shore tank and meter measurement report
 
 Partie émettrice : TER — Terminal / dépôt. Standard : API MPMS chapitres 3, 7 et 12 ; EI HM ; ASTM D1250 / API MPMS chapters 3, 7 and 12; EI HM; ASTM D1250. Rôles émetteurs : TER. Type de document : `SHORE_TANK_REPORT`. Répond à : `M1:1.06`, `M2:2.08`. Offert : gabarit M1 ou M2. Orientation : portrait. Objet : Le relevé des bacs récepteurs ou expéditeurs et des compteurs, avant et après le transfert.
 
@@ -3310,7 +3740,7 @@ Note de section : API MPMS chapitres 3 (jaugeage), 7 (température), 12 (calculs
 
 **Signatures** : TER — Terminal / Terminal · INS — Inspecteur — témoin / Surveyor — witness
 
-## 6.61 `TERMINAL_RECEIPT` — Bon de réception du terminal / Terminal receipt
+## 6.68 `TERMINAL_RECEIPT` — Bon de réception du terminal / Terminal receipt
 
 Partie émettrice : TER — Terminal / dépôt. Standard : Pratique des terminaux (outturn / discharge certificate) ; API MPMS chapitre 17 / Terminal practice (outturn / discharge certificate); API MPMS chapter 17. Rôles émetteurs : TER. Type de document : `TERMINAL_RECEIPT`. Répond à : `M1:1.17`. Offert : gabarit M1. Orientation : portrait. Objet : Le bon par lequel le terminal reconnaît la quantité reçue dans ses bacs.
 
@@ -3354,7 +3784,7 @@ Lignes préremplies : Measurement et MeasurementValue (valeurs courantes par par
 
 **Signatures** : TER — Terminal / Terminal · NAV — Capitaine / Master · INS — Inspecteur / Surveyor
 
-## 6.62 `SPM_INSPECTION` — Rapport d'inspection de la bouée (SPM) / SPM buoy inspection report
+## 6.69 `SPM_INSPECTION` — Rapport d'inspection de la bouée (SPM) / SPM buoy inspection report
 
 Partie émettrice : TER — Terminal / dépôt. Standard : OCIMF SMOG ; OCIMF GMPHOM (flexibles) / OCIMF SMOG; OCIMF GMPHOM (hoses). Rôles émetteurs : TER. Type de document : `SPM_DOC`. Répond à : `MA2:A2.01`. Offert : gabarit MA2. Orientation : portrait. Objet : Le rapport d'inspection de la bouée, des flexibles et du système d'amarrage avant l'escale.
 
@@ -3390,7 +3820,7 @@ Note de section : OCIMF — Single Point Mooring Maintenance and Operations Guid
 
 **Signatures** : TER — Exploitant de la bouée / Buoy operator · CAP — Capitainerie — reçu / Harbour master — received
 
-## 6.63 `DOUBLE_BANKING_STUDY` — Dossier d'accostage à couple — compatibilité, amarrage, déhalage d'urgence / Double banking file — compatibility, mooring, emergency unberthing
+## 6.70 `DOUBLE_BANKING_STUDY` — Dossier d'accostage à couple — compatibilité, amarrage, déhalage d'urgence / Double banking file — compatibility, mooring, emergency unberthing
 
 Partie émettrice : TER — Terminal / dépôt. Standard : OCIMF MEG4 ; OCIMF Ship to Ship Transfer Guide ; ISGOTT 6e édition, chapitre 23 / OCIMF MEG4; OCIMF Ship to Ship Transfer Guide; ISGOTT 6th edition, chapter 23. Rôles émetteurs : TER. Type de document : `DOUBLE_BANKING_DOC`. Répond à : `M9:9.03`, `M9:9.04`, `M9:9.06`, `M9:9.08`. Offert : gabarit M9 ou escale reliée. Orientation : portrait. Objet : L'étude de compatibilité, l'analyse d'amarrage, la matrice des opérations simultanées et le plan de déhalage d'urgence de l'accostage à couple.
 
@@ -3442,7 +3872,7 @@ Note de section : OCIMF Mooring Equipment Guidelines (MEG4) ; OCIMF Ship to Ship
 
 **Signatures** : TER — Terminal / Terminal · NAV — Capitaine — ce navire / Master — this vessel · NAV — Capitaine — navire partenaire / Master — partner vessel · CAP — Capitainerie / Harbour master
 
-## 6.64 `SAMPLING_RECORD` — Procès-verbal d'échantillonnage / Sampling record
+## 6.71 `SAMPLING_RECORD` — Procès-verbal d'échantillonnage / Sampling record
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : API MPMS chapitre 8 ; ISO 3170 / 3171 ; EI HM 23 / API MPMS chapter 8; ISO 3170 / 3171; EI HM 23. Rôles émetteurs : INS. Type de document : `SAMPLING_RECORD`. Répond à : `M1:1.07`. Offert : gabarit M1 ou M2 ou M3 ou escale reliée. Orientation : portrait. Objet : Le procès-verbal des échantillons prélevés, scellés et distribués.
 
@@ -3487,7 +3917,7 @@ Note de section : API MPMS chapitre 8.1 (échantillonnage manuel) et 8.2 (automa
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Navire — témoin / Ship — witness · TER — Terminal — témoin / Terminal — witness
 
-## 6.65 `QUANTITY_CERT` — Certificat de quantité / Certificate of quantity
+## 6.72 `QUANTITY_CERT` — Certificat de quantité / Certificate of quantity
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : API MPMS chapitres 11, 12 et 17 ; EI HM 28 / 50 ; ASTM D1250 / API MPMS chapters 11, 12 and 17; EI HM 28 / 50; ASTM D1250. Rôles émetteurs : INS. Type de document : `QQ_CERT`. Répond à : `M1:1.08`, `M1:1.16`, `M2:2.15`, `M3:3.14`. Offert : gabarit M1 ou M2 ou M3 ou escale reliée. Orientation : portrait. Objet : Le certificat de quantité de l'inspecteur, établi sur les jaugeages bord et terre du registre.
 
@@ -3536,7 +3966,7 @@ Note de section : API MPMS chapitre 17.1 (inspection des cargaisons maritimes), 
 
 **Signatures** : INS — Inspecteur / Surveyor
 
-## 6.66 `QUALITY_CERT` — Certificat de qualité — rapport d'analyse / Certificate of quality — analysis report
+## 6.73 `QUALITY_CERT` — Certificat de qualité — rapport d'analyse / Certificate of quality — analysis report
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : ISO/IEC 17025 (rapport d'essai) ; méthodes ISO / ASTM / EN / ISO/IEC 17025 (test report); ISO / ASTM / EN methods. Rôles émetteurs : INS. Type de document : `QUALITY_CERT`. Répond à : `M1:1.16`, `M2:2.07`. Offert : gabarit M1 ou M2 ou M3 ou M4 ou escale reliée. Orientation : portrait. Objet : Le rapport d'analyse du laboratoire et sa conclusion de conformité à la spécification.
 
@@ -3580,7 +4010,7 @@ Note de section : Rapport d'essai selon ISO/IEC 17025 ; méthodes ISO / ASTM / E
 
 **Signatures** : INS — Laboratoire / Laboratory
 
-## 6.67 `CLEANLINESS_CERT` — Certificat de propreté des citernes / Tank cleanliness certificate
+## 6.74 `CLEANLINESS_CERT` — Certificat de propreté des citernes / Tank cleanliness certificate
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : Pratique de l'inspection des cargaisons ; ISGOTT 6e édition, chapitre 22.4 / Cargo inspection practice; ISGOTT 6th edition, chapter 22.4. Rôles émetteurs : INS. Type de document : `CLEANLINESS_CERT`. Répond à : `M2:2.04`. Offert : gabarit M2. Orientation : portrait. Objet : Le certificat de propreté des citernes délivré après l'inspection contradictoire, avant chargement.
 
@@ -3623,7 +4053,7 @@ Note de section : Pratique de l'inspection des cargaisons (tank cleanliness / dr
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Chef de la cargaison / Chief officer · TER — Terminal / Terminal
 
-## 6.68 `EMPTY_TANKS_CERT` — Certificat de citernes vides — constat de ROB / Empty tanks certificate — ROB statement
+## 6.75 `EMPTY_TANKS_CERT` — Certificat de citernes vides — constat de ROB / Empty tanks certificate — ROB statement
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : API MPMS chapitre 17.1 et 17.4 ; pratique de l'inspection des cargaisons / API MPMS chapter 17.1 and 17.4; cargo inspection practice. Rôles émetteurs : INS. Type de document : `EMPTY_TANKS_CERT`. Répond à : `M1:1.14`. Offert : gabarit M1 ou M3 ou escale reliée. Orientation : portrait. Objet : Le constat contradictoire des quantités restant à bord après déchargement.
 
@@ -3668,7 +4098,7 @@ Note de section : API MPMS chapitre 17.1 et 17.4 (OBQ / ROB) ; pratique de l'ins
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Chef de la cargaison / Chief officer · TER — Terminal / Terminal
 
-## 6.69 `GAS_FREE_CERT` — Certificat de dégazage / Gas-free certificate
+## 6.76 `GAS_FREE_CERT` — Certificat de dégazage / Gas-free certificate
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : ISGOTT 6e édition, chapitres 9–10 ; NFPA 306 ; résolution OMI A.1050(27) / ISGOTT 6th edition, chapters 9–10; NFPA 306; IMO resolution A.1050(27). Rôles émetteurs : INS. Type de document : `GAS_FREE_CERT`. Répond à : `M6:6.05`, `M7:7.05`. Offert : gabarit M6 ou M7. Orientation : portrait. Objet : Le certificat de dégazage des espaces contrôlés, avec sa durée de validité explicite.
 
@@ -3711,7 +4141,7 @@ Note de section : ISGOTT 6e édition, chapitres 9 et 10 ; NFPA 306 (Standard for
 
 **Signatures** : INS — Inspecteur / chimiste maritime / Surveyor / marine chemist · NAV — Capitaine — reçu / Master — received
 
-## 6.70 `MOVEMENT_ORDER` — Ordre de mouvement — confirmation des services nautiques / Movement order — marine services confirmation
+## 6.77 `MOVEMENT_ORDER` — Ordre de mouvement — confirmation des services nautiques / Movement order — marine services confirmation
 
 Partie émettrice : SVC — Services nautiques. Standard : Résolution OMI A.960(23) ; règlement des services nautiques du port / IMO resolution A.960(23); port marine services regulations. Rôles émetteurs : SVC. Type de document : `MOVEMENT_ORDER`. Répond à : `REQ:MARINE_SERVICES`, `M0:18`. Offert : toujours. Orientation : portrait. Objet : La confirmation des services nautiques réservés (pilote, remorqueurs, lamaneurs) et l'ordre de mouvement.
 
@@ -3760,7 +4190,7 @@ Note de section : Résolution OMI A.960(23) (pilotage) ; règlement des services
 
 **Signatures** : SVC — Services nautiques / Marine services · NAV — Capitaine — reçu / Master — received · CAP — Capitainerie — informée / Harbour master — informed
 
-## 6.71 `SERVICE_NOTE` — Bon de prestation de service / Service delivery note
+## 6.78 `SERVICE_NOTE` — Bon de prestation de service / Service delivery note
 
 Partie émettrice : SVC — Services nautiques. Standard : Pratique portuaire (bon de pilotage, de remorquage, de lamanage, de livraison) ; FONASBA (compte d'escale) / Port practice (pilotage, towage, mooring, delivery vouchers); FONASBA (disbursement account). Rôles émetteurs : PRE, SVC. Type de document : `SERVICE_NOTE`. Répond à : `REQ:MARINE_SERVICES`, `REQ:WASTE_COLLECTION`, `M8:8.06`, `MA2:A2.03`. Offert : toujours. Orientation : portrait. Objet : Le bon de prestation signé par le capitaine pour chaque service rendu (pilotage, remorquage, lamanage, eau, provisions, vedette).
 
@@ -3802,7 +4232,7 @@ Note de section : Bon de prestation signé par le capitaine (ou l'agent) et le p
 
 **Signatures** : SVC — Prestataire / Provider · NAV — Capitaine — reçu / Master — received · AGE — Agence — visa / Agency — endorsement
 
-## 6.72 `WASTE_RECEIPT` — Bordereau de réception des déchets / Waste delivery receipt
+## 6.79 `WASTE_RECEIPT` — Bordereau de réception des déchets / Waste delivery receipt
 
 Partie émettrice : PRE — Prestataires. Standard : Circulaire OMI MEPC.1/Circ.834/Rev.1, appendice 3 (MARPOL) / IMO circular MEPC.1/Circ.834/Rev.1, appendix 3 (MARPOL). Rôles émetteurs : PRE. Type de document : `WASTE_RECEIPT`. Répond à : `REQ:WASTE_COLLECTION`, `M0:32`, `M5:5.07`, `M6:6.07`. Offert : toujours. Orientation : portrait. Objet : Le bordereau par lequel l'installation de réception atteste les déchets reçus du navire.
 
@@ -3844,7 +4274,7 @@ Note de section : Modèle du bordereau de réception des déchets, appendice 3 d
 
 **Signatures** : PRE — Installation de réception / Reception facility · NAV — Capitaine / Master
 
-## 6.73 `BUNKER_CHECKLIST` — Liste de contrôle sécurité soutage / Bunkering safety checklist
+## 6.80 `BUNKER_CHECKLIST` — Liste de contrôle sécurité soutage / Bunkering safety checklist
 
 Partie émettrice : PRE — Prestataires. Standard : ISGOTT 6e édition, chapitre 25.5 ; ISO 13739 ; MEPC.1/Circ.875/Add.1 / ISGOTT 6th edition, chapter 25.5; ISO 13739; MEPC.1/Circ.875/Add.1. Rôles émetteurs : NAV, PRE. Type de document : `BUNKER_CHECKLIST`. Répond à : `M4:4.03`, `M4:4.04`, `M4:4.05`. Offert : gabarit M4. Orientation : portrait. Objet : La liste de contrôle signée conjointement avant le soutage, avec l'agrément de l'avitailleur et les scellés du comptage.
 
@@ -3899,7 +4329,7 @@ Note de section : ISGOTT 6e édition, chapitre 25.5 (liste de contrôle soutage)
 
 **Signatures** : PRE — Avitailleur / Supplier · NAV — Chef mécanicien / Chief engineer
 
-## 6.74 `STS_COMPATIBILITY` — Étude de compatibilité STS des deux navires / STS compatibility study of the two vessels
+## 6.81 `STS_COMPATIBILITY` — Étude de compatibilité STS des deux navires / STS compatibility study of the two vessels
 
 Partie émettrice : PRE — Prestataires. Standard : OCIMF Ship to Ship Transfer Guide (2013), chapitres 2, 4, 5 et 6 / OCIMF Ship to Ship Transfer Guide (2013), chapters 2, 4, 5 and 6. Rôles émetteurs : PRE. Type de document : `STS_DOC`. Répond à : `M3:3.05`, `M3:3.11`. Offert : gabarit M3 ou escale reliée. Orientation : portrait. Objet : L'étude de compatibilité des deux navires et le plan d'opération du prestataire STS.
 
@@ -3937,7 +4367,7 @@ Note de section : OCIMF Ship to Ship Transfer Guide for Petroleum, Chemicals and
 
 **Signatures** : PRE — Prestataire STS / POAC / STS provider / POAC · NAV — Capitaine — ce navire / Master — this vessel · NAV — Capitaine — navire partenaire / Master — partner vessel
 
-## 6.75 `STS_EQUIPMENT` — Attestation des défenses et flexibles STS / STS fenders and hoses attestation
+## 6.82 `STS_EQUIPMENT` — Attestation des défenses et flexibles STS / STS fenders and hoses attestation
 
 Partie émettrice : PRE — Prestataires. Standard : OCIMF Ship to Ship Transfer Guide (2013) ; ISO 17357 ; OCIMF GMPHOM 2009 / OCIMF Ship to Ship Transfer Guide (2013); ISO 17357; OCIMF GMPHOM 2009. Rôles émetteurs : PRE. Type de document : `STS_DOC`. Répond à : `M3:3.07`, `M3:3.08`, `M9:9.05`. Offert : gabarit M3 ou M9 ou escale reliée. Orientation : portrait. Objet : L'attestation des certificats et essais des défenses et des flexibles mis en œuvre.
 
@@ -3979,7 +4409,7 @@ Note de section : OCIMF Ship to Ship Transfer Guide (2013), chapitres 4 et 5 ; I
 
 **Signatures** : PRE — Prestataire STS / STS provider · NAV — Capitaine — reçu / Master — received
 
-## 6.76 `RECEPTION_FACILITY` — Attestation d'agrément et de capacité de l'installation de réception / Reception facility licence and capacity attestation
+## 6.83 `RECEPTION_FACILITY` — Attestation d'agrément et de capacité de l'installation de réception / Reception facility licence and capacity attestation
 
 Partie émettrice : PRE — Prestataires. Standard : MARPOL ; circulaire OMI MEPC.1/Circ.834/Rev.1 / MARPOL; IMO circular MEPC.1/Circ.834/Rev.1. Rôles émetteurs : PRE. Type de document : `CLEANING_DOC`. Répond à : `M6:6.02`. Offert : gabarit M5 ou M6. Orientation : portrait. Objet : L'attestation d'agrément et de capacité disponible de l'installation de réception pour l'escale.
 
@@ -4018,7 +4448,7 @@ Note de section : MARPOL (installations de réception adéquates) ; circulaire O
 
 **Signatures** : PRE — Installation de réception / Reception facility · AGE — Agence — reçu / Agency — received
 
-## 6.77 `WORKS_CREW` — Dossier des intervenants extérieurs — qualifications, certificats, assurances / Outside contractors' file — qualifications, certificates, insurance
+## 6.84 `WORKS_CREW` — Dossier des intervenants extérieurs — qualifications, certificats, assurances / Outside contractors' file — qualifications, certificates, insurance
 
 Partie émettrice : PRE — Prestataires. Standard : Code IGS ; ISGOTT 6e édition, chapitre 9 ; règlement du port (entreprises extérieures) / ISM Code; ISGOTT 6th edition, chapter 9; port regulations (outside contractors). Rôles émetteurs : PRE. Type de document : `WORKS_DOC`. Répond à : `M7:7.02`. Offert : gabarit M7. Orientation : portrait. Objet : Le dossier des intervenants extérieurs : qualifications, certificats et assurances avant les travaux.
 
@@ -4054,7 +4484,7 @@ Note de section : Pièces exigées avant les travaux à bord ou à quai : qualif
 
 **Signatures** : PRE — Entreprise intervenante / Contractor · NAV — Capitaine — reçu / Master — received
 
-## 6.78 `CP_RECAP` — Nomination et extrait de charte-partie / Nomination and charter-party recap
+## 6.85 `CP_RECAP` — Nomination et extrait de charte-partie / Nomination and charter-party recap
 
 Partie émettrice : COM — Armateur / affréteur. Standard : Pratique de l'affrètement pétrolier (ASBATANKVOY, SHELLVOY, BPVOY) ; BIMCO / Tanker chartering practice (ASBATANKVOY, SHELLVOY, BPVOY); BIMCO. Rôles émetteurs : COM. Type de document : `CP_RECAP`. Répond à : `M0:04`. Offert : toujours. Orientation : portrait. Objet : L'extrait de recap ou de charte-partie et les clauses d'escale que le mandant communique à l'agence.
 
@@ -4099,7 +4529,7 @@ Note de section : Extrait communiqué à l'agence pour l'escale ; les clauses no
 
 **Signatures** : COM — Mandant / Principal · AGE — Agence — reçu / Agency — received
 
-## 6.79 `DOC_INSTRUCTIONS` — Instruction documentaire du mandant (connaissement) / Principal's documentary instructions (bill of lading)
+## 6.86 `DOC_INSTRUCTIONS` — Instruction documentaire du mandant (connaissement) / Principal's documentary instructions (bill of lading)
 
 Partie émettrice : COM — Armateur / affréteur. Standard : Pratique du commerce des hydrocarbures ; Règles de La Haye-Visby / Oil trade practice; Hague-Visby Rules. Rôles émetteurs : COM. Type de document : `DOC_INSTRUCTIONS`. Répond à : `M2:2.16`, `MB2:B2.16`. Offert : gabarit M2 ou MB2. Orientation : portrait. Objet : L'instruction écrite du mandant pour l'émission du connaissement et des documents de cargaison.
 
@@ -4150,7 +4580,7 @@ Note de section : FLX-CDC-001 EF-7.4 — verrou du connaissement : l'instruction
 
 **Signatures** : COM — Mandant / Principal · AGE — Agence — reçu / Agency — received
 
-## 6.80 `INSURANCE` — Confirmation des couvertures d'assurance / Insurance cover confirmation
+## 6.87 `INSURANCE` — Confirmation des couvertures d'assurance / Insurance cover confirmation
 
 Partie émettrice : COM — Armateur / affréteur. Standard : Pratique du P&I et de l'assurance maritime ; OCIMF Ship to Ship Transfer Guide (assurances) / P&I and marine insurance practice; OCIMF Ship to Ship Transfer Guide (insurance). Rôles émetteurs : COM. Type de document : `INSURANCE`. Répond à : `M3:3.09`, `M9:9.10`. Offert : gabarit M3 ou M9 ou escale reliée. Orientation : portrait. Objet : La confirmation des couvertures d'assurance des navires et du prestataire pour l'opération STS ou à couple.
 
@@ -4186,7 +4616,7 @@ Note de section : Les attestations des assureurs sont jointes au dossier ; la co
 
 **Signatures** : COM — Mandant / Principal · AGE — Agence — reçu / Agency — received
 
-## 6.81 `LOI` — Lettre de garantie — livraison sans connaissement original / Letter of indemnity — delivery without original bill of lading
+## 6.88 `LOI` — Lettre de garantie — livraison sans connaissement original / Letter of indemnity — delivery without original bill of lading
 
 Partie émettrice : COM — Armateur / affréteur. Standard : Formules types du Groupe international des clubs P&I (LOI A / B) / International Group of P&I Clubs standard forms (LOI A / B). Rôles émetteurs : COM. Type de document : `LOI`. Répond à : —. Offert : gabarit M1 ou M3 ou escale reliée. Orientation : portrait. Objet : La lettre de garantie remise à l'armateur pour une livraison sans présentation du connaissement original.
 
@@ -4228,7 +4658,7 @@ Note de section : Structure des lettres de garantie types du Groupe internationa
 
 **Signatures** : COM — Mandant (réceptionnaire / affréteur) / Principal (receiver / charterer) · COM — Banque — contresignature (le cas échéant) / Bank — countersignature (if required) · AGE — Agence — reçu pour l'armateur / Agency — received for the owner
 
-## 6.82 `PAEC` — Échange d'informations avant l'arrivée (PAEC) / Pre-arrival exchange of information (PAEC)
+## 6.89 `PAEC` — Échange d'informations avant l'arrivée (PAEC) / Pre-arrival exchange of information (PAEC)
 
 Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT, 6e édition, 22.2 — échange d'informations navire / terminal avant l'arrivée / ISGOTT, 6th edition, 22.2 — pre-arrival ship / terminal exchange of information. Rôles émetteurs : AGE, NAV, TER. Type de document : `PAEC`. Répond à : `M0:02`. Offert : toujours. Orientation : portrait. Objet : Les informations que le navire et le terminal échangent 72 h avant l'arrivée, point par point, avec les confirmations d'ETA et les documents attendus.
 
@@ -4272,7 +4702,7 @@ Lignes préremplies : Document.type.code (BILL_OF_LADING, QUALITY_CERT, QQ_CERT,
 
 **Signatures** : NAV — Capitaine / Master · TER — Terminal / Terminal
 
-## 6.83 `VETTING_CHECKLIST` — Grille de vetting du navire / Vessel vetting checklist
+## 6.90 `VETTING_CHECKLIST` — Grille de vetting du navire / Vessel vetting checklist
 
 Partie émettrice : TER — Terminal / dépôt. Standard : Grilles de vetting des terminaux ; questionnaire OCIMF Q88 / VPQ ; limites du poste paramétrées / Terminal vetting grids; OCIMF Q88 / VPQ questionnaire; parametrised berth limits. Rôles émetteurs : CAP, TER. Type de document : `VETTING_CHECKLIST`. Répond à : `M0:06`, `REQ:VESSEL_ACCEPTANCE`. Offert : toujours. Orientation : portrait. Objet : La grille de vetting : chaque limite du poste au regard des données du navire, le statut Y / N / K / Z et l'avis, les éléments documentaires.
 
@@ -4333,7 +4763,7 @@ Colonnes à cocher : Conforme / Compliant · Observation / Remark ; colonne rema
 
 **Signatures** : TER — Terminal / Terminal · CAP — Capitainerie / Harbour master
 
-## 6.84 `CARGO_HANDLING_PLAN` — Plan de manutention de la cargaison / Cargo handling plan
+## 6.91 `CARGO_HANDLING_PLAN` — Plan de manutention de la cargaison / Cargo handling plan
 
 Partie émettrice : TER — Terminal / dépôt. Standard : Plans de manutention des terminaux pétroliers ; ISGOTT, 6e édition (plan de transfert, alignement, scellés) / Oil terminal cargo handling plans; ISGOTT, 6th edition (transfer plan, line-up, seals). Rôles émetteurs : TER. Type de document : `CARGO_HANDLING_PLAN`. Répond à : `M1:1.03`, `M2:2.03`. Offert : toujours. Orientation : paysage. Objet : Le plan de manutention du terminal : lots et citernes du bord, bacs à terre, déplacement de ligne, alignement et scellés, comparaison des instruments, permanences, données des bacs.
 
@@ -4420,7 +4850,7 @@ Lignes préremplies : PumpingLogSheet (SHORE).start_level_mm, actual_stop_level_
 
 **Signatures** : TER — Préparé par — terminal / Prepared by — terminal · NAV — Pris connaissance — navire / Acknowledged — ship
 
-## 6.85 `DRAFT_SURVEY` — Rapport de draft survey / Draft survey report
+## 6.92 `DRAFT_SURVEY` — Rapport de draft survey / Draft survey report
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : Code de procédures uniformes pour les draft surveys (CEE-ONU) ; pratique des inspecteurs / UNECE code of uniform standards and procedures for draught surveys; surveyors' practice. Rôles émetteurs : INS. Type de document : `DRAFT_SURVEY_REPORT`. Répond à : `MB1:B1.13`, `MB2:B2.14`. Offert : gabarit MB1 ou MB2. Orientation : portrait. Objet : Le rapport de draft survey : tirants d'eau, déplacements, déductions, quantité par différence, avec les valeurs bord, terre et inspecteur.
 
@@ -4470,7 +4900,7 @@ Note de section : La quantité de cargaison est la différence des déplacements
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Capitaine / chef officier / Master / chief officer · TER — Terminal / Terminal
 
-## 6.86 `CARGO_MANIFEST` — Manifeste de cargaison / Cargo manifest
+## 6.93 `CARGO_MANIFEST` — Manifeste de cargaison / Cargo manifest
 
 Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI, formulaire 2 (déclaration de cargaison) / IMO FAL Convention, form 2 (cargo declaration). Rôles émetteurs : AGE, NAV. Type de document : `CARGO_MANIFEST`. Répond à : `MB1:B1.01`, `MC1:C1.03`, `MG1:G1.01`, `MR1:R1.01`, `MX1:X1.01`. Offert : toujours. Orientation : portrait. Objet : Le manifeste de cargaison et ses listes : connaissements, marques, colis ou unités, poids, chargeur et destinataire.
 
@@ -4504,7 +4934,7 @@ Lignes préremplies : PortCall.product, CallParty COM ; lignes vierges ajoutées
 
 **Signatures** : NAV — Capitaine ou agent autorisé / Master or authorised agent
 
-## 6.87 `STOWAGE_PLAN` — Plan d'arrimage / de chargement ou de déchargement / Stowage / loading or discharge plan
+## 6.94 `STOWAGE_PLAN` — Plan d'arrimage / de chargement ou de déchargement / Stowage / loading or discharge plan
 
 Partie émettrice : NAV — Navire / capitaine. Standard : Code BLU §3 (vrac) ; Code CSS et manuel d'assujettissement (divers, roulier) / BLU Code §3 (bulk); CSS Code and cargo securing manual (general cargo, ro-ro). Rôles émetteurs : AGE, NAV. Type de document : `STOWAGE_PLAN`. Répond à : `MB1:B1.02`, `MB2:B2.03`, `MG1:G1.03`, `MR1:R1.02`. Offert : gabarit MB1 ou MB2 ou MG1 ou MR1. Orientation : portrait. Objet : Le plan par cale, baie ou pont : cargaison, quantités, séquence, cadence, ballastage, contraintes et accords.
 
@@ -4542,7 +4972,7 @@ Note de section : Plan d'arrimage conforme au manuel d'assujettissement de la ca
 
 **Signatures** : NAV — Capitaine / chef officier / Master / chief officer · TER — Terminal / Terminal
 
-## 6.88 `DG_DECLARATION` — Déclaration de marchandises dangereuses / Dangerous goods declaration
+## 6.95 `DG_DECLARATION` — Déclaration de marchandises dangereuses / Dangerous goods declaration
 
 Partie émettrice : AGE — Agence maritime. Standard : Code IMDG, chapitre 5.4 ; Convention FAL, formulaire 7 / IMDG Code, chapter 5.4; FAL Convention, form 7. Rôles émetteurs : AGE, NAV. Type de document : `DG_DECLARATION`. Répond à : `MC1:C1.02`, `MG1:G1.02`, `MX1:X1.02`. Offert : toujours. Orientation : portrait. Objet : La déclaration des marchandises dangereuses à bord : positions, n° ONU, classes, emballages, polluants marins.
 
@@ -4574,7 +5004,7 @@ Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
 
 **Signatures** : AGE — Chargeur / agent / Shipper / agent · NAV — Capitaine / Master
 
-## 6.89 `HOLD_INSPECTION` — Rapport d'inspection des cales / de la cargaison / Hold / cargo inspection report
+## 6.96 `HOLD_INSPECTION` — Rapport d'inspection des cales / de la cargaison / Hold / cargo inspection report
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : Pratique des inspecteurs de cargaisons sèches ; Code BLU ; Code IMSBC / Dry cargo surveyors' practice; BLU Code; IMSBC Code. Rôles émetteurs : INS, TER. Type de document : `HOLD_INSPECTION`. Répond à : `MB1:B1.06`, `MB2:B2.05`, `MG1:G1.05`, `MR1:R1.04`. Offert : gabarit MB1 ou MB2 ou MG1 ou MR1. Orientation : portrait. Objet : L'inspection des cales ou de la cargaison avant les opérations : propreté, étanchéité, réserves, acceptation.
 
@@ -4607,7 +5037,7 @@ Lignes préremplies : aucune ; lignes vierges ajoutées : 2.
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Capitaine / Master · TER — Terminal / Terminal
 
-## 6.90 `TALLY_SHEET` — Feuille de pointage et constat de réception / Tally sheet and out-turn statement
+## 6.97 `TALLY_SHEET` — Feuille de pointage et constat de réception / Tally sheet and out-turn statement
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : Pratique du pointage contradictoire ; constat de réception (out-turn) / Joint tally practice; out-turn statement. Rôles émetteurs : INS, TER. Type de document : `TALLY_SHEET`. Répond à : `MG1:G1.07`, `MG1:G1.10`, `MR1:R1.06`, `MR1:R1.09`. Offert : gabarit MC1 ou MG1 ou MR1. Orientation : portrait. Objet : Le pointage des colis ou unités par le navire et par la terre, les écarts, les dommages, le constat de réception contre le manifeste.
 
@@ -4639,7 +5069,7 @@ Lignes préremplies : Measurement TALLY : valeurs SHIP, SHORE, SURVEYOR ; PortCa
 
 **Signatures** : TER — Terminal / Terminal · NAV — Navire / Ship · INS — Inspecteur / Surveyor
 
-## 6.91 `MATES_RECEIPT` — Reçu de bord (mate's receipt) / Mate's receipt
+## 6.98 `MATES_RECEIPT` — Reçu de bord (mate's receipt) / Mate's receipt
 
 Partie émettrice : NAV — Navire / capitaine. Standard : Pratique maritime — reçu de bord, préalable au connaissement / Maritime practice — mate's receipt before the bill of lading. Rôles émetteurs : NAV. Type de document : `MATES_RECEIPT`. Répond à : `MB2:B2.15`, `MG1:G1.11`. Offert : gabarit MB2 ou MG1. Orientation : portrait. Objet : Le reçu de bord de la cargaison chargée, avec les réserves du bord, avant l'émission du connaissement.
 
@@ -4671,7 +5101,7 @@ Lignes préremplies : PortCall.product, quantity ; lignes vierges ajoutées : 5.
 
 **Signatures** : NAV — Chef officier / capitaine / Chief officer / master · AGE — Agent / chargeur / Agent / shipper
 
-## 6.92 `OUTTURN_REPORT` — Rapport d'opération du terminal (out-turn) / Terminal operation report (out-turn)
+## 6.99 `OUTTURN_REPORT` — Rapport d'opération du terminal (out-turn) / Terminal operation report (out-turn)
 
 Partie émettrice : TER — Terminal / dépôt. Standard : Rapports d'opération des terminaux ; pesées et pointages / Terminal operation reports; weighings and tallies. Rôles émetteurs : TER. Type de document : `OUTTURN_REPORT`. Répond à : `MB1:B1.14`, `MC1:C1.11`, `MX1:X1.08`. Offert : gabarit MB1 ou MB2 ou MC1 ou MG1 ou MR1 ou MX1. Orientation : portrait. Objet : Le rapport d'opération du terminal : relevé par équipe, arrêts, quantités pesées ou pointées, unités endommagées.
 
@@ -4712,7 +5142,7 @@ Lignes préremplies : reports.interruptions ; lignes vierges ajoutées : 0.
 
 **Signatures** : TER — Terminal / Terminal · NAV — Navire / Ship
 
-## 6.93 `CARGO_DAMAGE` — Constat de dommages ou de manquants / Damage or shortage report
+## 6.100 `CARGO_DAMAGE` — Constat de dommages ou de manquants / Damage or shortage report
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : Usage maritime — constat contradictoire, réserve de droits / Maritime practice — joint report, reservation of rights. Rôles émetteurs : AGE, INS, NAV, TER. Type de document : `CARGO_DAMAGE_REPORT`. Répond à : `MB1:B1.15`, `MC1:C1.12`, `MG1:G1.12`, `MR1:R1.10`. Offert : toujours. Orientation : portrait. Objet : Le constat contradictoire de dommages ou de manquants, avec réserve de droits.
 
@@ -4750,7 +5180,7 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : Usage maritime
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Navire / Ship · TER — Terminal / Terminal
 
-## 6.94 `BLU_AGREEMENT` — Accord de chargement / déchargement navire-terminal (Code BLU) / Ship/terminal loading / unloading agreement (BLU Code)
+## 6.101 `BLU_AGREEMENT` — Accord de chargement / déchargement navire-terminal (Code BLU) / Ship/terminal loading / unloading agreement (BLU Code)
 
 Partie émettrice : TER — Terminal / dépôt. Standard : Code BLU de l'OMI, §3 et appendice 2 — plan de chargement ou de déchargement / IMO BLU Code, §3 and appendix 2 — loading or unloading plan. Rôles émetteurs : NAV, TER. Type de document : `BLU_AGREEMENT`. Répond à : `MB1:B1.07`, `MB2:B2.07`. Offert : gabarit MB1 ou MB2. Orientation : portrait. Objet : Le plan de chargement ou de déchargement convenu entre le vraquier et le terminal : passes, cadences, déballastage, arrêts.
 
@@ -4790,7 +5220,7 @@ Note de section : Le plan est convenu avant le début des opérations et modifi�
 
 **Signatures** : NAV — Capitaine / Master · TER — Représentant du terminal / Terminal representative
 
-## 6.95 `BAY_PLAN` — Plan de chargement conteneurs (bay plan) / Container bay plan
+## 6.102 `BAY_PLAN` — Plan de chargement conteneurs (bay plan) / Container bay plan
 
 Partie émettrice : AGE — Agence maritime. Standard : Pratique des terminaux à conteneurs — messages BAPLIE / COPRAR ; SOLAS VI (VGM) / Container terminal practice — BAPLIE / COPRAR messages; SOLAS VI (VGM). Rôles émetteurs : AGE, NAV. Type de document : `BAY_PLAN`. Répond à : `MC1:C1.01`, `MC1:C1.10`. Offert : gabarit MC1. Orientation : portrait. Objet : Les listes et plans échangés pour les opérations conteneurs et le plan final tel qu'arrimé.
 
@@ -4824,7 +5254,7 @@ Lignes préremplies : aucune ; lignes vierges ajoutées : 0.
 
 **Signatures** : NAV — Capitaine / chef officier / Master / chief officer · TER — Planificateur du terminal / Terminal planner
 
-## 6.96 `CARGO_INFO_IMSBC` — Déclaration de cargaison du chargeur (Code IMSBC) / Shipper's cargo declaration (IMSBC Code)
+## 6.103 `CARGO_INFO_IMSBC` — Déclaration de cargaison du chargeur (Code IMSBC) / Shipper's cargo declaration (IMSBC Code)
 
 Partie émettrice : AGE — Agence maritime. Standard : Code IMSBC, section 4 — information sur la cargaison / IMSBC Code, section 4 — cargo information. Rôles émetteurs : AGE, COM. Type de document : `CARGO_INFO_IMSBC`. Répond à : `MB2:B2.01`. Offert : gabarit MB2. Orientation : portrait. Objet : L'information du chargeur sur la cargaison en vrac : groupe, humidité, TML, risques, certificats.
 

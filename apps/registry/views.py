@@ -13,18 +13,18 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
-from django.utils.translation import get_language, gettext_noop
+from django.utils.translation import get_language, gettext_lazy, gettext_noop
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from apps.core import mfa, throttle
+from apps.core.dates import parse_date, parse_datetime
 from apps.core.models import Berth, Organization, Port, pick
 from apps.core.parties import kinds_for_role, parties_for_operation
-from apps.core.roles import ALL_ROLES, role_label
+from apps.core.roles import ALL_ROLES, ANY_PARTY, role_label
 
 from . import checklists
 from .models import (
@@ -35,8 +35,11 @@ from .models import (
     CallStatus,
     CallTemplate,
     CargoKind,
+    CountersignState,
     Document,
+    DocumentStatus,
     DocumentType,
+    DraughtCondition,
     InterruptionCause,
     Measurement,
     MeasurementParty,
@@ -44,6 +47,7 @@ from .models import (
     MilestoneType,
     PortCall,
     PumpingLogSheet,
+    RequestStatus,
     RequestType,
     ServiceRequest,
     StsRole,
@@ -60,6 +64,7 @@ from .services import calls as call_svc
 from .services import checklist as checklist_svc
 from .services import correspondence, disputes, exports, holdpoints, journal, preparation, reports, rights, stats
 from .services import documents as doc_svc
+from .services import draughts as draught_svc
 from .services import forms as form_svc
 from .services import intake as intake_svc
 from .services import measurements as meas_svc
@@ -67,9 +72,17 @@ from .services import milestones as ms_svc
 from .services import requests as req_svc
 from .services import stages as stage_svc
 from .services import tasks as task_svc
+from .services import vessels as vessel_svc
 from .services.access import MASTER_SESSION_KEY, call_and_actor, master_from_session
 from .services.context import port_actor
-from .services.errors import HoldPointRefused, NotVisible, RegistryError, RuleViolation, StrongAuthRequired
+from .services.errors import (
+    HoldPointRefused,
+    NotVisible,
+    PermissionRefused,
+    RegistryError,
+    RuleViolation,
+    StrongAuthRequired,
+)
 from .services.forms import cargo as cargo_forms
 
 TABS = [
@@ -398,17 +411,46 @@ def statistics(request):
 # ============================================================================ calls list and creation
 @login_required
 def call_list(request):
+    """The calls of the reader's organisation, with the filters that find one among many (v1.9)."""
     user = request.user
-    qs = rights.call_queryset_for_user(user).select_related("vessel", "berth")
+    qs = rights.call_queryset_for_user(user).select_related("vessel", "berth", "agency")
     if "AGE" not in user.role_set:
         qs = qs.exclude(status=CallStatus.DRAFT)
-    scope = request.GET.get("scope", "active")
-    if scope == "active":
+    f = {k: request.GET.get(k, "").strip() for k in ("q", "scope", "status", "berth", "cargo", "agency", "operation", "eta_from", "eta_to", "late")}
+    scope = f["scope"] or "active"
+    if scope == "active" and not f["status"]:
         qs = qs.filter(status__in=[CallStatus.DRAFT, *ACTIVE_STATUSES, CallStatus.DEPARTED])
-    if q := request.GET.get("q", "").strip():
-        qs = qs.filter(Q(reference__icontains=q) | Q(vessel__name__icontains=q) | Q(vessel__imo__icontains=q))
-    return render(request, "registry/call_list.html", {"calls": qs.order_by("-eta")[:300], "scope": scope, "q": q,
-                                                       "can_create": "AGE" in user.role_set})
+    if q := f["q"]:
+        qs = qs.filter(Q(reference__icontains=q) | Q(vessel__name__icontains=q) | Q(vessel__imo__icontains=q) | Q(voyage_number__icontains=q)
+                       | Q(product__icontains=q))
+    if f["status"] in CallStatus.values:
+        qs = qs.filter(status=f["status"])
+    if f["berth"].isdigit():
+        qs = qs.filter(Q(berth_id=int(f["berth"])) | Q(berth__isnull=True, requested_berth_id=int(f["berth"])))
+    elif f["berth"] in Berth.Kind.values:
+        qs = qs.filter(requested_berth_kind=f["berth"])
+    if f["cargo"] in CargoKind.values:
+        qs = qs.filter(cargo_kind=f["cargo"])
+    if f["agency"].isdigit():
+        qs = qs.filter(agency_id=int(f["agency"]))
+    if f["operation"]:
+        qs = qs.filter(template_uses__template_version__template__code=f["operation"])
+    if day := parse_date(f["eta_from"]):
+        qs = qs.filter(eta__date__gte=day)
+    if day := parse_date(f["eta_to"]):
+        qs = qs.filter(eta__date__lte=day)
+    if f["late"]:
+        qs = qs.filter(tasks__status=TaskStatus.PENDING, tasks__criticality="B", tasks__alert_level__in=("LATE", "ESCALATED"))
+    port = user.port
+    calls = list(qs.distinct().order_by("-eta")[:300])
+    filtered = any(f[k] for k in ("status", "berth", "cargo", "agency", "operation", "eta_from", "eta_to", "late"))
+    return render(request, "registry/call_list.html", {
+        "calls": calls, "scope": scope, "q": f["q"], "f": f, "filtered": filtered, "can_create": "AGE" in user.role_set,
+        "statuses": CallStatus.choices, "cargoes": CargoKind.choices, "berth_kinds": Berth.Kind.choices,
+        "berths": Berth.objects.filter(port=port, is_active=True).order_by("kind", "code") if port else [],
+        "agencies": [o for o in Organization.objects.filter(port=port, is_active=True) if "AGE" in (o.allowed_roles or [])]
+        if port and "AGE" not in user.role_set else [],
+        "operations": CallTemplate.objects.filter(port=port, kind=TemplateKind.OPERATION).order_by("code") if port else []})
 
 
 def pk_of(value):
@@ -422,17 +464,19 @@ def pk_of(value):
 
 # The access a party row may be given at the announcement (v1.5): presets of CallParty.access + scopes; the
 # Parties tab offers the fine-grained choice afterwards
+# (lazy: a list built when the module is imported would keep the words of the default language for every reader —
+# it did, until 1.9: the English pages showed these labels in French)
 ACCESS_PRESETS = [
-    ("FULL", _("Full access")), ("READ", _("Reading only")),
-    ("PARTIAL:taches,documents", _("Partial — tasks and documents")),
-    ("PARTIAL:apercu,jalons,journal", _("Partial — follow-up (overview, milestones, journal)")),
-    ("PARTIAL:mesures,documents", _("Partial — measurements and documents")),
-    ("PARTIAL:demandes,taches", _("Partial — requests and tasks")),
-    ("PARTIAL:apercu,taches,demandes,documents", _("Partial — operations (overview, tasks, requests, documents)")),
+    ("FULL", gettext_lazy("Full access")), ("READ", gettext_lazy("Reading only")),
+    ("PARTIAL:taches,documents", gettext_lazy("Partial — tasks and documents")),
+    ("PARTIAL:apercu,jalons,journal", gettext_lazy("Partial — follow-up (overview, milestones, journal)")),
+    ("PARTIAL:mesures,documents", gettext_lazy("Partial — measurements and documents")),
+    ("PARTIAL:demandes,taches", gettext_lazy("Partial — requests and tasks")),
+    ("PARTIAL:apercu,taches,demandes,documents", gettext_lazy("Partial — operations (overview, tasks, requests, documents)")),
 ]
-SCOPE_LABELS = [("apercu", _("Overview")), ("parties", _("Parties")), ("taches", _("Tasks")), ("demandes", _("Requests")),
-                ("jalons", _("Milestones")), ("documents", _("Documents")), ("mesures", _("Measurements")),
-                ("contestations", _("Disputes")), ("echanges", _("Correspondence")), ("journal", _("Journal"))]
+SCOPE_LABELS = [("apercu", gettext_lazy("Overview")), ("parties", gettext_lazy("Parties")), ("taches", gettext_lazy("Tasks")), ("demandes", gettext_lazy("Requests")),
+                ("jalons", gettext_lazy("Milestones")), ("documents", gettext_lazy("Documents")), ("mesures", gettext_lazy("Measurements")),
+                ("contestations", gettext_lazy("Disputes")), ("echanges", gettext_lazy("Correspondence")), ("journal", gettext_lazy("Journal"))]
 DOC_ROLES = ["AGE", "NAV", "TER", "COM", "INS", "PRE", "SVC"]
 
 
@@ -516,6 +560,9 @@ def _new_vessel(port, data, prefix: str):
     vessel = Vessel(port=port, imo=imo, name=(data.get(f"{prefix}_name") or "").strip().upper(),
                     flag=data.get(f"{prefix}_flag", ""), vessel_type=data.get(f"{prefix}_type", ""),
                     vessel_kind=data.get(f"{prefix}_kind") or "TANKER_PRODUCT", dwt=data.get(f"{prefix}_dwt") or None)
+    # the particulars asked with the announcement (loa, beam, tonnages, summer draught, displacement…): the same
+    # checks as the vessel's own page
+    vessel_svc.validated(vessel, vessel_svc.parse(data, f"{prefix}_"))
     vessel.full_clean()
     vessel.save()
     return vessel
@@ -574,7 +621,128 @@ def _announce(user, actor, port, data):
         custom_documents=[{"label": r["label"], "role": r["role"], "hours_before_eta": r["hours"]} for r in custom],
         operation_details=operation_details, db_partner=db_partner,
     )
+    _announce_draughts(call, user, data)
     return call, sts_partner, db_partner, berth, codes
+
+
+def _announce_draughts(call, user, data) -> None:
+    """The draughts announced with the call, phase by phase (v1.7): forward and aft, both or none."""
+    from .services.context import actor_for_call
+
+    actor = actor_for_call(call, user=user)
+    for condition in ("ARRIVAL", "OPERATION", "DEPARTURE"):
+        fwd, aft = (data.get(f"drg_{condition}_fwd") or "").strip(), (data.get(f"drg_{condition}_aft") or "").strip()
+        if not fwd and not aft:
+            continue
+        draught_svc.declare(call, actor, condition=condition, fwd=fwd, aft=aft, mid=data.get(f"drg_{condition}_mid"),
+                            displacement=data.get(f"drg_{condition}_disp"), density=data.get(f"drg_{condition}_density"))
+
+
+# ============================================================================ the vessel's particulars (v1.7)
+def _vessel_groups(vessel, posted=None):
+    """The blocks of the particulars form: (title, [field views]) with the values shown as stored or as posted."""
+    groups = []
+    for key, title in vessel_svc.GROUPS:
+        rows = []
+        for name, kind, group in vessel_svc.FIELDS:
+            if group != key:
+                continue
+            field = Vessel._meta.get_field(name)
+            value = posted.get(name, "") if posted is not None else getattr(vessel, name)
+            if value is None:
+                value = ""
+            rows.append({"name": name, "label": field.verbose_name, "help": field.help_text, "kind": kind,
+                         "value": value.isoformat() if hasattr(value, "isoformat") else value})
+        groups.append((title, rows))
+    return groups
+
+
+@login_required
+def vessel_list(request):
+    actor = port_actor(request.user)
+    f = {k: (request.GET.get(k) or "").strip() for k in ("q", "kind", "flag", "state")}
+    q = f["q"]
+    vessels = Vessel.objects.filter(port=actor.port)
+    if q:
+        vessels = vessels.filter(Q(name__icontains=q) | Q(imo__icontains=q) | Q(call_sign__icontains=q) | Q(mmsi__icontains=q)
+                                 | Q(owner_name__icontains=q) | Q(manager_name__icontains=q))
+    if f["kind"] in VesselKind.values:
+        vessels = vessels.filter(vessel_kind=f["kind"])
+    if f["flag"]:
+        vessels = vessels.filter(flag__icontains=f["flag"])
+    if f["state"] == "calling":
+        vessels = vessels.filter(calls__status__in=ACTIVE_STATUSES).distinct()
+    vessels = list(vessels.order_by("name")[:300])
+    complete = ("loa_m", "beam_m", "draft_m", "displacement_t", "dwt", "gt")
+    for v in vessels:
+        v.missing_particulars = [name for name in complete if getattr(v, name) in (None, "")]
+        v.editable = vessel_svc.can_edit(actor, v)
+    if f["state"] == "incomplete":
+        vessels = [v for v in vessels if v.missing_particulars]
+    return render(request, "registry/vessel_list.html", {"vessels": vessels, "q": q, "f": f, "section": "vessels", "kinds": VesselKind.choices})
+
+
+@login_required
+@web_action
+def vessel_detail(request, pk):
+    actor = port_actor(request.user)
+    vessel = get_object_or_404(Vessel, pk=pk, port=actor.port)
+    editable = vessel_svc.can_edit(actor, vessel)
+    posted = None
+    if request.method == "POST":
+        remarks = vessel_svc.update(actor, vessel, request.POST)
+        for remark in remarks:
+            messages.warning(request, remark)
+        messages.success(request, _("Particulars of %(name)s recorded.") % {"name": vessel.name})
+        return redirect("registry:vessel_detail", pk=vessel.pk)
+    calls = list(rights.call_queryset_for_user(request.user).filter(vessel=vessel).select_related("agency", "berth").order_by("-eta").distinct()[:10])
+    from apps.compliance.services import vessel_context  # certificates, history in the port, inspections (v1.9)
+
+    return render(request, "registry/vessel_detail.html", {
+        "vessel": vessel, "groups": _vessel_groups(vessel, posted), "editable": editable, "calls": calls, "section": "vessels",
+        "kind_label": vessel.get_vessel_kind_display(), "file": vessel_context(vessel, actor, request.user),
+    })
+
+
+# ============================================================================ the security page of a call (v1.7)
+@account_or_master
+@web_action
+def call_security(request, pk):
+    """The declaration of security of the call, for the two parties who make it: the agency and the master (EXG-R-13).
+    Nothing of it is in the call's overview, journal or export; the security authority reads it in the security space."""
+    from apps.secure import dos as dos_svc
+
+    call, actor = resolve(request, pk)
+    if not actor.has("AGE", "NAV"):
+        raise Http404
+    if request.method == "POST":
+        rights.require_act(actor, call, "apercu")
+        action = request.POST.get("action")
+        if action == "open":
+            reference, remarks = dos_svc.open_request(call, actor, request.POST, request=request)
+            messages.success(request, _("Declaration of security asked. Reference %(r)s: the port facility security officer is told, without any detail, and acknowledges it.") % {"r": reference})
+        elif action == "amend":
+            remarks = dos_svc.amend_ship(call, actor, request.POST.get("reference", ""), request.POST, request=request)
+            messages.success(request, _("Changes recorded; the signatures given before are void."))
+        elif action == "sign":
+            dos_svc.sign_ship(call, actor, request.POST.get("reference", ""), signatory=request.POST.get("signatory", ""), request=request)
+            remarks = []
+            messages.success(request, _("Signed for the ship."))
+        else:
+            raise Http404
+        for remark in remarks:
+            messages.warning(request, remark)
+        return redirect("registry:call_security", pk=call.pk)
+    declarations = dos_svc.for_ship_side(call, actor, request=request)
+    for d in declarations:
+        d["form"] = dos_svc.form_view(d["payload"])
+        d["open"] = d["item"].status in dos_svc.OPEN_STATES
+        d["amendable"] = d["item"].status in dos_svc.AMENDABLE
+    return render(request, "registry/call_security.html", {
+        "call": call, "actor": actor, "declarations": declarations, "hints": dos_svc.hints(call),
+        "form": dos_svc.form_view(dos_svc.prefill(call)), "section": "call_detail", "port_level": call.port.security_level,
+        "can_ask": not call.is_terminal_state,
+    })
 
 
 @login_required
@@ -593,7 +761,7 @@ def call_create(request):
                    "expected_documents_list": data.getlist("expected_documents")})
     context = {
         "vessels": Vessel.objects.filter(port=port).order_by("name"),
-        "vessel_kinds": VesselKind.choices, "cargo_kinds": CargoKind.choices, "sts_roles": StsRole.choices,
+        "vessel_kinds": VesselKind.choices, "draught_rows": [(c, lbl, {k: posted.get(f"drg_{c}_{k}", "") for k in ("fwd", "aft", "disp")}) for c, lbl in DraughtCondition.choices], "cargo_kinds": CargoKind.choices, "sts_roles": StsRole.choices,
         "units": [(value, label, " ".join(k for k, allowed in UNITS_BY_CARGO.items() if value in allowed)) for value, label in QUANTITY_UNITS],
         "operations": templates.filter(kind=TemplateKind.OPERATION),
         "modules": templates.filter(kind=TemplateKind.MODULE),
@@ -744,6 +912,7 @@ def call_detail(request, pk):
         },
         "is_age": actor.has("AGE"), "is_cap": actor.has("CAP"), "is_master": actor.is_master,
         "security_filing": actor.has("AGE", "NAV", "SUR", "CAP") and not call.is_terminal_state,
+        "can_dos": actor.has("AGE", "NAV"),
         "linked": call.linked_call,
         # a partner of another agency is named, not opened: the header shows it without a link (v1.6)
         "linked_open": bool(call.linked_call_id and actor.user is not None
@@ -760,6 +929,18 @@ def call_detail(request, pk):
         from apps.ai.views import tab_context  # optional EF-17 assistance; empty when switched off
 
         context.update(tab_context(request, call, actor, tab))
+        from apps.finance.services import (
+            links as finance_links,  # money around the call (v1.9): shown to those concerned
+        )
+
+        context["finance"] = finance_links(call, actor)
+    from apps.planning.services import call_context as planning_context  # requested arrival, AIS time, anchorage (v1.9)
+
+    context["planning"] = planning_context(call, actor)
+    from apps.compliance.services import call_context as compliance_context  # detention, certificates, screening (v1.9)
+
+    context["compliance"] = compliance_context(call, actor)
+    context["parcel_count"] = call.parcels.filter(withdrawn_at__isnull=True).count() if full else 0  # parcels of cargo (v1.9)
     return render(request, "registry/call_detail.html", context)
 
 
@@ -841,6 +1022,9 @@ def _tab_overview(request, call, actor):
         # what the agency declared for each operation at the announcement (v1.6, EXG-R-11) — commercial like the
         # product and the quantity: a provider reads what concerns it in the request addressed to it, not here
         "declared": intake_svc.declared(call) if rights.can_see_full_call(actor) else [],
+        # draughts of the three phases and what the platform makes of them (v1.7, EXG-R-12)
+        "draughts": draught_svc.summary_for(call, actor),
+        "draught_conditions": DraughtCondition.choices,
     }
 
 
@@ -856,9 +1040,22 @@ def _tab_tasks(request, call, actor):
     for t in tasks:
         t.can_act = can_act_here and t.status == TaskStatus.PENDING and (t.role in actor.roles or t.role == "ANY" or set(t.co_roles) & set(actor.roles))
         t.signed_roles = {s.role for s in t.signatures.all() if s.kind == "SIGNED"}
-        t.can_sign = t.can_act and t.joint and any(r in actor.roles and r not in t.signed_roles for r in t.all_roles)
+        # a joint task tied to a milestone (the NOR acknowledged by the terminal and the principal) is completed by the
+        # countersignatures of that milestone, on the milestones tab: no separate signature here (v1.8)
+        t.can_sign = t.can_act and t.joint and not t.milestone_codes and any(
+            r in actor.roles and r not in t.signed_roles and r != "COM" for r in t.all_roles)
+        # the assigned role completes the task; its co-roles only a confirmation (C) — as tasks.complete_task decides
+        completing = {t.role} | (set(t.co_roles) if t.nature == "C" else set()) if t.role != ANY_PARTY else set(actor.roles)
         t.can_complete = (t.can_act and not t.joint and not t.request_type_code and not t.milestone_codes
-                          and not t.document_type_code and t.nature in ("C", "R", "D") and not actor.has("COM"))
+                          and not t.document_type_code and t.nature in ("C", "R", "D") and bool(completing & (set(actor.roles) - {"COM"})))
+        # a co-role that neither completes nor signs the task takes part by countersigning it once it is done (v1.8)
+        t.follows = (t.can_act and not t.joint and not t.can_complete and t.role not in actor.roles and t.role != ANY_PARTY
+                     and not t.request_type_code and not t.milestone_codes and not t.document_type_code)
+        t.countersigned = sorted({s.role for s in t.signatures.all() if s.kind == "COUNTERSIGNED"})
+        t.contested = sorted({s.role for s in t.signatures.all() if s.kind == "CONTESTED"})
+        answered = set(t.countersigned) | set(t.contested)
+        t.can_countersign = (can_act_here and t.status == TaskStatus.DONE and not t.joint and not call.is_terminal_state
+                             and bool((set(t.co_roles) - {t.completed_role} - answered) & set(actor.roles)))
         t.can_na = can_act_here and t.status == TaskStatus.PENDING and bool(task_svc.na_roles(t) & set(actor.roles)) \
             and not call.is_terminal_state
         # how the task is carried out, right here (v1.5, EXG-R-01): the document to upload, the request to file or
@@ -866,26 +1063,51 @@ def _tab_tasks(request, call, actor):
         t.execute = _execution(call, actor, t) if t.can_act and not call.is_terminal_state else None
         key = t.template_code or _("Ad hoc")
         groups.setdefault(key, []).append(t)
-    return {"task_groups": groups, "only_mine": only_mine, "can_act_tasks": can_act_here,
+    task_roles = sorted({r for t in tasks for r in (t.role, *t.co_roles) if r and r != ANY_PARTY})
+    return {"task_groups": groups, "only_mine": only_mine, "can_act_tasks": can_act_here, "task_roles": task_roles,
             "cause_list": InterruptionCause.objects.filter(port=call.port, is_active=True).order_by("order")}
 
 
 def _execution(call, actor, t) -> dict | None:
-    """What the tasks tab offers in line to carry a pending task out."""
+    """What the tasks tab offers in line to carry a pending task out — or, to a role that takes part without carrying
+    it out, who does and what is left to it (v1.8)."""
+    mine = set(actor.roles)
+    # only a co-role of a task carried out by another countersigns it once done (task_countersign) — not a party that
+    # sees an « any party » task, nor a role of a joint task, which signs it instead
+    cosigns = not t.joint and bool(mine & set(t.co_roles))
     if t.document_type_code:
         dtype = DocumentType.objects.filter(port=call.port, code=t.document_type_code, is_active=True).first()
         if dtype is None:
             return None
-        return {"kind": "document", "type": dtype, "generated": dtype.generated,
-                "forms": [f for f in form_svc.available(call, actor) if f.document_type == dtype.code]}
+        forms = [f for f in form_svc.available(call, actor) if f.document_type == dtype.code]
+        allowed = set(dtype.issuer_roles or []) or rights.roles_with("C", "document")
+        if t.role != ANY_PARTY:
+            allowed &= {t.role, *t.co_roles}
+        can_upload = not dtype.generated and bool(mine & allowed)
+        statement = dtype.code == "SOF" and "AGE" in mine
+        if forms or can_upload or statement:
+            return {"kind": "document", "type": dtype, "generated": dtype.generated, "forms": forms, "can_upload": can_upload,
+                    "statement": statement}
+        to_sign = [d for d in rights.visible_documents(actor, call) if d.type_id == dtype.pk and d.status == "ISSUED"
+                   and (set(d.required_signers) - {s.role for s in d.signatures.all()}) & mine]
+        return {"kind": "document_follow", "type": dtype, "by": sorted(allowed - mine) or [t.role],
+                "signs": bool(mine & set(dtype.signer_roles or [])), "to_sign": to_sign, "cosigns": cosigns}
     if t.request_type_code:
         rtype = RequestType.objects.filter(port=call.port, code=t.request_type_code, is_active=True).first()
         if rtype is None:
             return None
+        if t.request_side == "decide" and rtype.executor_role and rtype.executor_role in mine and not set(rtype.decision_roles) & mine:
+            orders = [r for r in call.requests.filter(type=rtype, status__in=[*req_svc.OPEN_ORDER_STATUSES, "SCHEDULED"]).order_by("-pk")
+                      if rights.request_visible(actor, r)]
+            return {"kind": "order", "type": rtype, "orders": orders}
         if t.request_side == "decide":
+            if not set(rtype.decision_roles) & mine:
+                return {"kind": "follow", "by": sorted(rtype.decision_roles) or [t.role], "cosigns": cosigns}
             pending = [r for r in call.requests.filter(type=rtype, status__in=["SUBMITTED", "UNDER_REVIEW", "INFO_REQUIRED"]).order_by("-pk")
                        if rights.request_visible(actor, r)]
             return {"kind": "decide", "type": rtype, "requests": pending}
+        if not set(rtype.requester_roles) & mine:
+            return {"kind": "follow", "by": sorted(rtype.requester_roles) or [t.role], "cosigns": cosigns}
         # from the announcement's answers (v1.6) — which a provider does not read, like the product and the quantity
         prefill = intake_svc.prefill_for_request(call, rtype) if rights.can_see_full_call(actor) else {}
         fields = [{**intake_svc.field_view(f), "value": prefill.get(f.get("key"), "")}
@@ -894,8 +1116,15 @@ def _execution(call, actor, t) -> dict | None:
     if t.milestone_codes:
         types = list(MilestoneType.objects.filter(port=call.port, code__in=t.milestone_codes, is_active=True).order_by("order"))
         recorded = set(call.milestones.filter(is_conflict=False).values_list("type__code", flat=True))
-        return {"kind": "milestone", "types": [m for m in types if m.code not in recorded] or types,
-                "can_record": any(m.emitter_role in actor.roles or m.emitter_role == "ORIGIN" for m in types)}
+        can_record = any(m.emitter_role in mine or m.emitter_role == "ORIGIN" for m in types)
+        # recorded by another role: this one follows it, and countersigns the milestone when it is one of its
+        # countersigners — otherwise the task itself, once done (v1.8)
+        by = sorted({m.emitter_role for m in types if m.emitter_role not in ("ORIGIN", *mine)})
+        countersigns = any(mine & set(m.countersigner_roles or []) for m in types)
+        return {"kind": "milestone", "types": [m for m in types if m.code not in recorded] or types, "can_record": can_record,
+                "by": by, "countersigns": countersigns, "cosigns": cosigns}
+    if t.green_light:
+        return {"kind": "green"}
     return {"kind": "confirm"}
 
 
@@ -921,7 +1150,10 @@ def _tab_milestones(request, call, actor):
             types.append(t)
     open_stops = [r["m"] for r in rows if r["m"].type.code == "INTERRUPTION_START"
                   and not any(x["m"].related_id == r["m"].pk and x["m"].type.code == "INTERRUPTION_END" for x in rows)]
+    labels = dict(CountersignState.choices)
     return {"milestone_rows": rows, "recordable": types, "open_stops": open_stops,
+            "milestone_states": [(s, labels[s]) for s in CountersignState.values if any(r["overall"] == s for r in rows)],
+            "milestone_roles": sorted({r["m"].emitter_role for r in rows if r["m"].emitter_role}),
             "causes": InterruptionCause.objects.filter(port=call.port, is_active=True)}
 
 
@@ -953,7 +1185,9 @@ def _tab_requests(request, call, actor):
         for f in selected.form_schema or []:
             fields.append({**intake_svc.field_view(f), "value": prefill.get(f.get("key"), "")})
     providers = req_svc.provider_candidates(call, selected) if selected and selected.executor_role else []
+    met = {r.status for r in visible}
     return {"requests": visible, "creatable": creatable, "selected_type": selected, "form_fields": fields, "prefilled": bool(prefill),
+            "request_statuses": [(value, label) for value, label in RequestStatus.choices if value in met],
             "providers": providers if len(providers) > 1 else [],
             "berths": Berth.objects.filter(port=call.port, is_active=True, kind=call.requested_berth_kind),
             "strong": mfa.session_is_strong(request)}
@@ -961,16 +1195,27 @@ def _tab_requests(request, call, actor):
 
 def _tab_documents(request, call, actor):
     docs = rights.visible_documents(actor, call)
+    my_forms = form_svc.available(call, actor)
+    can_file_forms = rights.can_act_in(actor, call, "documents") and not call.is_terminal_state
     for d in docs:
+        # a form its issuer filed (on line or as it stood) is edited on line: the next version (v1.8)
+        d.edit_form = next((f.code for f in my_forms if d.generated and d.title.startswith(f"{f.title[0]} / {f.title[1]} — ")), None) \
+            if can_file_forms and d.status in ("ISSUED", "SIGNED") and rights.is_document_issuer(actor, d) else None
         signed = {s.role for s in d.signatures.all()}
         d.can_sign = d.status == "ISSUED" and any(r in actor.roles and r not in signed for r in d.required_signers)
         d.can_replace = rights.is_document_issuer(actor, d) and d.status in ("ISSUED", "SIGNED") and not d.generated \
             and not call.is_terminal_state
+        # its issuer withdraws a document filed by mistake, with the reason, traced (v1.8)
+        d.can_cancel = rights.is_document_issuer(actor, d) and d.status in ("DRAFT", "ISSUED", "SIGNED") \
+            and not call.is_terminal_state and rights.can_act_in(actor, call, "documents")
     types = [t for t in DocumentType.objects.filter(port=call.port, is_active=True, generated=False)
              if set(t.issuer_roles or rights.roles_with("C", "document")) & set(actor.roles)]
     my_doc_tasks = [t for t in call.tasks.filter(status=TaskStatus.PENDING).exclude(document_type_code="")
                     if t.role in actor.roles or set(t.co_roles) & set(actor.roles)]
-    return {"documents": docs, "doc_types": types, "doc_tasks": my_doc_tasks, "forms": form_svc.available(call, actor),
+    met = {d.status for d in docs}
+    return {"documents": docs, "doc_types": types, "doc_tasks": my_doc_tasks, "forms": my_forms,
+            "doc_statuses": [(value, label) for value, label in DocumentStatus.choices if value in met],
+            "issuer_roles": sorted({d.issuer_role for d in docs if d.issuer_role}),
             "preselect_task": request.GET.get("task"), "preselect_type": request.GET.get("type"),
             # the documents asked for at the announcement or afterwards, beyond the templates (v1.5, EXG-R-06)
             "expected_tasks": list(call.tasks.filter(requested_at_creation=True).order_by("order")),
@@ -1040,7 +1285,9 @@ def _tab_journal(request, call, actor):
 
         audit = AuditEntry.objects.filter(call=call).order_by("-seq")[:200]
     chain = journal.verify_chain(call.port) if actor.has("CAP", "DIR") else None
-    return {"entries": entries, "audit": audit, "chain": chain}
+    return {"entries": entries, "audit": audit, "chain": chain,
+            "journal_roles": sorted({e.actor_role for e in entries if e.actor_role}),
+            "audit_actions": sorted({a.action for a in audit})}
 
 
 def _tab_parties(request, call, actor):
@@ -1095,7 +1342,7 @@ ACTION_SCOPES = {
     "form_issue": "documents",
     "measurement_open": "mesures", "measurement_value": "mesures", "pumping": "mesures", "sheet_open": "mesures",
     "sheet_close": "mesures", "tank_reading": "mesures", "tank_review": "mesures",
-    "checklist_open": "apercu", "checklist_answer": "apercu", "checklist_sign": "apercu", "checklist_cancel": "apercu",
+    "draught_declare": "apercu", "checklist_open": "apercu", "checklist_answer": "apercu", "checklist_sign": "apercu", "checklist_cancel": "apercu",
     "dispute_open": "contestations", "dispute_respond": "contestations", "dispute_close": "contestations",
     "thread_create": "echanges", "thread_post": "echanges",
 }
@@ -1273,7 +1520,9 @@ def call_action(request, pk, action):
         rtype = RequestType.objects.filter(port=call.port, code=data.get("type")).first()
         if rtype is None:
             raise NotVisible()
-        values = {f["key"]: (data.get(f["key"]) == "on" if f.get("type") == "boolean" else
+        # a tick box of the request form posts "1" (``_schema_fields.html``); a box written without a value posts "on".
+        # From 1.6 to 1.8 only "on" was read: every yes/no ticked on the screen was recorded as "no".
+        values = {f["key"]: (data.get(f["key"]) in ("1", "on", "true", "True") if f.get("type") == "boolean" else
                              (parse_local(data.get(f["key"])).isoformat() if f.get("type") == "datetime" and data.get(f["key"]) else data.get(f["key"], "")))
                   for f in rtype.form_schema or []}
         req_svc.create_request(call, actor, rtype.code, values, provider=data.get("provider") or None)
@@ -1429,6 +1678,10 @@ def call_action(request, pk, action):
         if t is None:
             raise NotVisible()
         correspondence.post_message(t, actor, data.get("body", ""))
+    elif action == "draught_declare":
+        draught_svc.declare(call, actor, condition=data.get("condition", ""), fwd=data.get("fwd"), aft=data.get("aft"),
+                            mid=data.get("mid"), displacement=data.get("displacement"), density=data.get("density"),
+                            source=data.get("source", ""), note=data.get("note", ""))
     elif action == "secure_deposit":
         from apps.secure import services as n4
 
@@ -1496,11 +1749,15 @@ def form_list(request, pk):
     to the people who complete and sign the paper (docs/FORMULAIRES.md)."""
     call, actor = resolve(request, pk)
     forms = form_svc.available(call, actor)
-    filed = {}
+    filed, mine = {}, {}
     for doc in rights.visible_documents(actor, call):
         if doc.generated and doc.status in ("ISSUED", "SIGNED"):
-            filed.setdefault(doc.title.rsplit(" — ", 1)[0], doc)  # one generated document per form title (the reference last)
-    groups = [(code, label, [{"form": f, "filed": filed.get(f"{f.title[0]} / {f.title[1]}")} for f in members])
+            title = doc.title.rsplit(" — ", 1)[0]
+            filed.setdefault(title, doc)  # one generated document per form title (the reference last)
+            if rights.is_document_issuer(actor, doc):
+                mine.setdefault(title, doc)  # this party's own, which it edits as the next version (v1.8)
+    groups = [(code, label, [{"form": f, "filed": filed.get(f"{f.title[0]} / {f.title[1]}"), "mine": mine.get(f"{f.title[0]} / {f.title[1]}")}
+                             for f in members])
               for code, label, members in form_svc.grouped(forms)]
     others = form_svc.grouped([f for f in form_svc.for_call(call) if f not in forms])
     journal.audit(port=call.port, call=call, user=actor.user, master=actor.master, action="view", obj=call,
@@ -1520,6 +1777,74 @@ def form_preview(request, pk, code):
     journal.audit(port=call.port, call=call, user=actor.user, master=actor.master, action="view", obj=call,
                   object_kind=f"form:{code}", request=request)
     return HttpResponse(form_svc.render(call, code, actor))
+
+
+@account_or_master
+def form_fill(request, pk, code):
+    """Complete a standard form on the screen (v1.8): the fields, tables and boxes are typed here, kept as a draft,
+    submitted (filed into the call as a generated document, a new version each time) and signed. The ship/shore
+    safety checklists have their own page, where each side answers for itself: the form leads there."""
+    from urllib.parse import quote
+
+    from apps.core.roles import role_label
+    from apps.registry import checklists
+    from apps.registry.services.forms import fill
+
+    call, actor = resolve(request, pk)
+    form = form_svc.FORMS.get(code)
+    if form is None or form not in form_svc.available(call, actor):
+        raise Http404
+    if form.document_type in {checklists.document_code(s) for s in checklists.STANDARDS}:
+        messages.info(request, _("The safety checklist is completed on its own page, each side for itself; the form is filed from it once signed."))
+        return redirect("registry:checklist", pk=call.pk)
+    can_file = rights.can_act_in(actor, call, "documents") and not call.is_terminal_state  # a frozen call takes no form
+    entry = fill.current(call, actor, code)
+    base = fill.last_submitted(call, actor, code)
+    values = dict(entry.values) if entry else (dict(base.values) if base else {})
+    if request.method == "POST":
+        do = request.POST.get("do", "save")
+        try:
+            if call.is_terminal_state:
+                raise RuleViolation(_("The call is closed."))
+            if not can_file:
+                raise PermissionRefused(_("Your access to this call is read-only."))
+            entry = fill.open_entry(call, actor, code)
+            if do == "discard":
+                fill.discard(call, actor, entry)
+                messages.success(request, _("Draft discarded."))
+                return redirect("registry:form_list", pk=call.pk)
+            if do in ("submit", "submit_sign"):
+                doc = fill.submit(call, actor, entry, request.POST, sign=do == "submit_sign",
+                                  signature_image=request.POST.get("signature_image", ""), as_role=request.POST.get("as_role") or None)
+                messages.success(request, (_("Form %(title)s filed and signed (version %(version)s).") if do == "submit_sign"
+                                           else _("Form %(title)s filed in the call's documents (version %(version)s), awaiting signatures.")) % {"title": doc.display_title, "version": doc.version})
+                return redirect(call_url(call, "documents") + f"#d{doc.pk}")
+            fill.save(call, actor, entry, request.POST)
+            messages.success(request, _("Draft saved."))
+            return redirect("registry:form_fill", pk=call.pk, code=code)
+        except StrongAuthRequired:
+            messages.warning(request, _("Confirm your identity with your second factor to take this decision."))
+            return redirect(f"{reverse('core:mfa_verify')}?next={quote(request.get_full_path())}")
+        except RegistryError as exc:
+            messages.error(request, exc.message)
+            values = {**values, **fill.parse(form_svc.keyed_sections(call, code), request.POST, strict=False)}
+    sections = fill.sections_for(call, code, values)
+    journal.audit(port=call.port, call=call, user=actor.user, master=actor.master, action="view", obj=call,
+                  object_kind=f"form:{code}", request=request)
+    title_prefix = f"{form.title[0]} / {form.title[1]}"
+    filed = [d for d in rights.visible_documents(actor, call) if d.generated and d.title.startswith(title_prefix)]
+    to_sign = [d for d in filed if d.status == "ISSUED"
+               and set(d.required_signers) - set(d.signatures.values_list("role", flat=True)) & set(actor.roles)]
+    signers = [(role, role_label(role), fr, en) for role, (fr, en) in form.signers]
+    number = call.documents.filter(type__code=form.document_type, title__startswith=form.title[0]).count() + 1
+    present = fill.present_roles(call)
+    return render(request, "registry/form_fill.html", {
+        "call": call, "actor": actor, "form": form, "sections": sections, "entry": entry, "base": base, "can_file": can_file, "frozen": call.is_terminal_state,
+        "number": f"{form.code}-{call.reference}-{number:02d}", "signers": signers, "filed": filed[:6], "to_sign": to_sign,
+        "absent_signers": [r for r, _l in form.signers if r not in present],
+        "my_roles": sorted(set(actor.roles) & form.roles),
+        "can_sign_roles": [] if call.is_terminal_state else sorted(set(actor.roles) & {r for r, _l in form.signers}),
+        "section": "calls"})
 
 
 @account_or_master
@@ -1599,11 +1924,22 @@ def board_occupation(request):
 
 @login_required
 def notifications(request):
-    notes = request.user.notifications.order_by("-created_at")[:200]
     if request.method == "POST":
         request.user.notifications.filter(read_at__isnull=True).update(read_at=timezone.now())
         return redirect("registry:notifications")
-    return render(request, "registry/notifications.html", {"notes": notes})
+    f = {k: request.GET.get(k, "").strip() for k in ("q", "state", "date_from", "date_to")}
+    notes = request.user.notifications.select_related("call").order_by("-created_at")
+    if f["q"]:
+        notes = notes.filter(Q(title_fr__icontains=f["q"]) | Q(title_en__icontains=f["q"]) | Q(call__reference__icontains=f["q"]))
+    if f["state"] == "unread":
+        notes = notes.filter(read_at__isnull=True)
+    elif f["state"] == "blocking":
+        notes = notes.filter(blocking=True)
+    if day := parse_date(f["date_from"]):
+        notes = notes.filter(created_at__date__gte=day)
+    if day := parse_date(f["date_to"]):
+        notes = notes.filter(created_at__date__lte=day)
+    return render(request, "registry/notifications.html", {"notes": notes[:300], "f": f, "unread": request.user.notifications.filter(read_at__isnull=True).count()})
 
 
 # ============================================================================ master (account-less) and public verification

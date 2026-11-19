@@ -19,9 +19,9 @@ import time
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 
 from apps.ais import nmea, services
+from apps.core.dates import parse_datetime
 from apps.core.models import Port
 
 log = logging.getLogger("fluxaa.ais")

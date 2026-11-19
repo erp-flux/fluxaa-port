@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from ...labels import stop_side_paper
 from ...models import CargoKind, PortCall
 from .core import (
     F,
@@ -465,7 +466,7 @@ def build_outturn_report(call: PortCall) -> list[dict]:
               [], blank_rows=8),
         table(("Arrêts enregistrés", "Stoppages recorded"),
               [("Début", "From"), ("Fin", "To"), ("Cause", "Cause"), ("Imputable à", "Attributable to")],
-              [[dt(r["start"].declared_at), dt(r["end"].declared_at) if r["end"] else None, r["cause"].label_fr if r["cause"] else None, r["attribution"] or None] for r in stops],
+              [[dt(r["start"].declared_at), dt(r["end"].declared_at) if r["end"] else None, r["cause"].label_fr if r["cause"] else None, stop_side_paper(r["attribution"]) if r["attribution"] else None] for r in stops],
               source="reports.interruptions"),
         fields(("Quantités constatées", "Quantities established"), [
             F("Pesée à terre (bascule, bande)", "Shore weighing (weighbridge, belt scale)", f"{scale} {unit}" if scale is not None else None, source="Measurement SCALE (SHORE)"),

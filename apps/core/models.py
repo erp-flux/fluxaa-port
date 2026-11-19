@@ -12,9 +12,10 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.utils import translation
+from django.utils import timezone, translation
 from django.utils.translation import gettext_lazy as _
 
+from .guards import AppendOnlyModel
 from .roles import ALL_ROLES, validate_roles
 
 
@@ -29,6 +30,13 @@ def pick(fr: str, en: str) -> str:
 class Language(models.TextChoices):
     FR = "fr", "Français"
     EN = "en", "English"
+
+
+class SecondFactor(models.TextChoices):
+    """Which second factors the accounts of a port may use at sign-in and before a decision (v1.9)."""
+
+    TOTP_OR_EMAIL = "TOTP_OR_EMAIL", _("Authenticator application, or a code sent by e-mail")
+    TOTP_ONLY = "TOTP_ONLY", _("Authenticator application only")
 
 
 class Port(models.Model):
@@ -63,6 +71,24 @@ class Port(models.Model):
         help_text=_("Account-less access of a terminal, surveyor, owner, provider or marine service: valid until the "
                     "closure of the call, at most this many days."),
     )
+    # Security level in force in the port facility (ISPS Code part A §4 and §14; level 1 normal, 2 heightened,
+    # 3 exceptional). The port authority sets it; every change is recorded, with its reason, and told to the
+    # calls in progress (v1.7).
+    security_level = models.PositiveSmallIntegerField(
+        _("security level in force"), default=1, choices=[(1, _("Level 1 — normal")), (2, _("Level 2 — heightened")), (3, _("Level 3 — exceptional"))])
+    dos_continuous_max_days = models.PositiveSmallIntegerField(
+        _("longest continuous declaration of security (days)"), default=90,
+        help_text=_("A declaration of security for several interfaces of the same ship at the same levels. The ISPS Code "
+                    "leaves the period to the Contracting Government: set the one of the national rules."),
+    )
+    # Second factor (v1.9): a code sent to the person's e-mail address is easier to start with than an authenticator
+    # application, and weaker — it is worth what the mailbox is worth. The port chooses.
+    second_factor = models.CharField(
+        _("second factor accepted"), max_length=14, choices=SecondFactor.choices, default=SecondFactor.TOTP_OR_EMAIL,
+        help_text=_("A code sent by e-mail lets a person sign in without installing anything; it is only as safe as "
+                    "their mailbox. Choose « authenticator application only » to require the application from "
+                    "everyone who decides."),
+    )
     retention_years = models.PositiveIntegerField(_("retention (years)"), default=10)
     digest_hour_local = models.PositiveSmallIntegerField(_("daily digest hour (local)"), default=7)
     security_authority_email = models.EmailField(
@@ -77,6 +103,25 @@ class Port(models.Model):
     ai_agreement_reference = models.CharField(
         _("reference of the port's agreement for AI assistance"), max_length=200, blank=True,
         help_text=_("Contractual clause authorising the transfer of call data to the AI provider (EF-17)."),
+    )
+    # Pilot station (v1.9): where an arriving vessel is expected; the time of arrival computed from her AIS position
+    # is the time to reach this point
+    pilot_station_lat = models.DecimalField(_("pilot station — latitude"), max_digits=9, decimal_places=6, null=True, blank=True)
+    pilot_station_lon = models.DecimalField(_("pilot station — longitude"), max_digits=9, decimal_places=6, null=True, blank=True)
+    tariff_currency = models.CharField(
+        _("currency of the port tariff"), max_length=3, default="USD",
+        help_text=_("ISO code (USD, EUR, XOF…): the pro forma of port dues is computed in this currency."),
+    )
+    ai_monthly_cap = models.PositiveIntegerField(
+        _("AI assistance — requests allowed per month"), default=0,
+        help_text=_("The assistant stops answering for the month once this number of requests is reached. 0 = no limit."),
+    )
+    # v1.9 (EXG-M-09): the lock is a choice of the port. Where the bill of lading is drawn up otherwise (tankers work from
+    # the certificate of quantity), the port turns it off; the other conditions of the bill of lading stay.
+    mates_receipt_lock = models.BooleanField(
+        _("bill of lading waits for the mate's receipt"), default=True,
+        help_text=_("Where the operations of a call call for mate's receipts (dry bulk, general cargo, containers), the "
+                    "bill of lading is not issued before the ship has issued hers."),
     )
     # Map of the port waters (AIS board, EF-3.6 / ENF-8): the box drawn, and an optional chart excerpt behind it
     map_lat_min = models.DecimalField(_("map — southern latitude"), max_digits=9, decimal_places=6, null=True, blank=True)
@@ -309,13 +354,17 @@ class Berth(models.Model):
     max_vessel_age_years = models.PositiveSmallIntegerField(_("maximum age of the vessel (years)"), null=True, blank=True)
     min_crane_swl_t = models.DecimalField(_("minimum crane SWL (t)"), max_digits=5, decimal_places=1, null=True, blank=True)
     max_air_draft_m = models.DecimalField(_("max air draft (m)"), max_digits=5, decimal_places=2, null=True, blank=True)
+    depth_m = models.DecimalField(_("charted depth alongside (m)"), max_digits=5, decimal_places=2, null=True, blank=True,
+                                  help_text=_("At chart datum: with the state of the tide, the platform computes the "
+                                              "under-keel clearance of a draught declared."))
     cargo_kinds = models.JSONField(
         _("cargo kinds handled"), default=list, blank=True,
         help_text=_("Empty = every kind. E.g. [\"LIQUID\"] for an oil jetty, [\"CONTAINER\", \"RORO\"] for a container terminal."),
     )
     weather_limits = models.JSONField(
         _("weather limits"), default=dict, blank=True,
-        help_text=_('e.g. {"wind_kn": 25, "swell_m": 2.0, "current_kn": 2.5, "visibility_nm": 1}'),
+        help_text=_('e.g. {"wind_kn": 25, "gust_kn": 35, "swell_m": 2.0, "current_kn": 2.5, "visibility_nm": 1} — without a limit for '
+                    'the gusts, they are read against the wind limit; the visibility is a minimum'),
     )
     has_vapour_recovery = models.BooleanField(_("vapour recovery system"), default=False)
     latitude = models.DecimalField(_("latitude"), max_digits=9, decimal_places=6, null=True, blank=True,
@@ -350,3 +399,55 @@ class AttemptWindow(models.Model):
 
     class Meta:
         verbose_name = _("attempt window")
+
+
+class EmailCode(models.Model):
+    """A one-time code sent to a person's e-mail address as a second factor (v1.9). Only its keyed hash is kept;
+    it serves once, for a few minutes, and a new one replaces it."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="email_codes")
+    code_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = _("e-mail code")
+
+
+class TrustedDevice(models.Model):
+    """A browser the person asked to be remembered: for a limited time it stands for the second factor at sign-in —
+    never for a decision, which always asks for a code (v1.9). The cookie holds a random token; only its hash is
+    kept here. The person, or the port administrator resetting their second factor, revokes it."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="trusted_devices")
+    token_hash = models.CharField(max_length=64, unique=True)
+    label = models.CharField(_("device"), max_length=200, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = _("remembered device")
+        verbose_name_plural = _("remembered devices")
+
+    def is_valid(self, now=None) -> bool:
+        return self.revoked_at is None and self.expires_at > (now or timezone.now())
+
+
+class SecurityLevelChange(AppendOnlyModel):
+    """Who raised or lowered the security level of the port, when, from what and why (ISPS part A §4.1, B §4.8)."""
+
+    port = models.ForeignKey(Port, on_delete=models.PROTECT, related_name="security_level_changes")
+    from_level = models.PositiveSmallIntegerField()
+    to_level = models.PositiveSmallIntegerField()
+    reason = models.CharField(max_length=400)
+    set_by_label = models.CharField(max_length=200)
+    at = models.DateTimeField(default=timezone.now)
+    valid_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-at", "-pk"]

@@ -82,7 +82,7 @@ def _read(uploaded) -> tuple[bytes, str, str]:
 def upload_document(call, actor, type_code: str, uploaded, *, title: str = "", confidentiality: str = "",
                     counterpart_role: str = "", task=None, previous: Document | None = None, client_uuid=None,
                     deferred: bool = False, as_role: str | None = None, generated: bool = False,
-                    filename: str = "", audience_roles: list[str] | None = None) -> Document:
+                    filename: str = "", audience_roles: list[str] | None = None, signers: list[str] | None = None) -> Document:
     if client_uuid:
         existing = Document.objects.filter(client_uuid=client_uuid).first()
         if existing is not None:
@@ -139,7 +139,7 @@ def upload_document(call, actor, type_code: str, uploaded, *, title: str = "", c
             audience_roles=sorted(set(audience_roles or []) - {role}),
             issuer_role=role, issuer_org=actor.org, issuer_user=actor.user if not actor.is_system else None,
             issuer_master=actor.master, issuer_label=actor.label, original_name=name[:255], mime_type=mime[:120],
-            size=len(data), sha256=digest, required_signers=list(dtype.signer_roles or []), generated=generated,
+            size=len(data), sha256=digest, required_signers=list(signers if signers is not None else (dtype.signer_roles or [])), generated=generated,
             retention_until=date(now.year + dtype.retention_years, now.month, min(now.day, 28)),
             task=task, deferred=deferred, client_uuid=client_uuid, issued_at=now,
         )
@@ -200,8 +200,10 @@ def _check_task(call, task, dtype) -> None:
 
 
 def _complete_document_tasks(call, actor, doc: Document, task) -> None:
-    if doc.required_signers:
-        return  # tasks are completed when every required signature is obtained
+    if doc.type.signer_roles:
+        return  # the port requires signatures for this type: tasks are completed when every one is obtained
+    # (a form completed on line asks the signatures of its signature block as well: the document is provided once
+    # filed — the task is done —, and frozen once every one of them has signed, v1.8)
     if task is not None:
         targets = [task]
     else:
@@ -244,7 +246,10 @@ def sign_document(doc: Document, actor, *, signature_image: str = "", as_role: s
         if doc.task_id:
             targets = [doc.task]
         else:
-            candidates = list(doc.call.tasks.filter(document_type_code=doc.type.code, status=TaskStatus.PENDING))
+            # the issuer's own task (a task already done when the document was filed stays as it is): never the
+            # task of another party expecting a document of the same type (v1.8)
+            candidates = [t for t in doc.call.tasks.filter(document_type_code=doc.type.code, status=TaskStatus.PENDING)
+                          if t.role in (doc.issuer_role, ANY_PARTY) or doc.issuer_role in (t.co_roles or [])]
             targets = candidates if len(candidates) == 1 else []
         for t in targets:
             if t is not None and t.status == TaskStatus.PENDING:

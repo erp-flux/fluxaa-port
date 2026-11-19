@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import pathlib
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -49,4 +50,7 @@ def test_the_adapter_output_is_ingested_by_the_ais_board(world):
     reports = [r for r in (adapter.to_report(rec) for rec in SAMPLE) if r]
     result = ais_svc.ingest(world.port, reports, source="test:kpler")
     assert result["stored"] == 2 and result["rejected"] == 0
-    assert ais_svc.latest_reports(world.port).count() == 2
+    # the board shows the last 24 hours: read it at the time of the sample, not at the time the test runs
+    at = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
+    assert ais_svc.latest_reports(world.port, now=at).count() == 2
+    assert ais_svc.latest_reports(world.port, now=at + timedelta(days=2)).count() == 0

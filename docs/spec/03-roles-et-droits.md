@@ -91,3 +91,23 @@ Superviseurs N2 (voient les objets « restreints » en plus de l'émetteur et de
 | `visible_milestones(actor, call)` | — |
 | `visible_requests(actor, call)` | — |
 | `visible_tasks(actor, call)` | — |
+
+## 3.4 Rôles des modules de la version 1.9
+
+Les pages de la 1.9 ne passent pas par la matrice du § 3.2 : chacune teste le groupe de rôles ci-dessous, puis la règle de visibilité de l'escale concernée (§ 3.3). Deux pages n'ont pas de groupe : le **compte d'escale**, lu par l'agent principal de l'escale et par son mandant (rôle COM partie à l'escale) seulement — `finance.services.account_side` — ; les **contrôles du terminal**, tenus par l'organisation qui porte le rôle TER. La lecture du plan des postes, des mouvements et de la météo, celle de la main courante et celle de chaque rapport se règlent par port dans `ReportAccess` (chapitre 4, § 4.11).
+
+| Module | Groupe | Rôles | Ce que le groupe peut faire |
+|---|---|---|---|
+| `planning.services` | `OFFICE` | CAP, APO | tient le plan : pose et lève une indisponibilité de poste, écrit la main courante, rédige le compte rendu d'un mouvement d'urgence |
+| `planning.services` | `MARINE` | SVC, CAP, APO | planifie et propose les mouvements, affecte pilotes, remorqueurs et équipes, confirme, marque fait, annule ; tient le registre des moyens nautiques |
+| `planning.services` | `WEATHER_ROLES` | CAP, APO, TER, SVC | saisit un relevé météo |
+| `planning.services` | `EVERY_PARTY` | AGE, NAV, TER, SVC, CAP, APO, ADM, SUR, COM, DIR | est prévenu d'un ordre de mouvement d'urgence sur l'escale |
+| `compliance.views` | `HUB_ROLES` | CAP, APO, SUR, DIR, ADM, AGE, TER | ouvre les pages de conformité (chacun sur les escales qu'il voit) |
+| `compliance.services` | `PORT_LIST_ROLES` | CAP, APO, SUR | tient les listes de contrôle du port et examine ce qu'un contrôle a trouvé |
+| `compliance.services` | `PORT_LIST_READERS` | CAP, APO, SUR, DIR, ADM, AGE | lit les listes du port et leurs concordances |
+| `compliance.services` | `AUTHORITIES` | CAP, APO, ADM, SUR | ordonne une retenue et la lève ; enregistre toute inspection |
+| `compliance.services` | `INSPECTORS` | CAP, APO, ADM, SUR, TER | enregistre une inspection à bord (un terminal : sa propre inspection de sécurité, sans retenue) |
+| `compliance.services` | `CERT_WRITERS` | AGE, CAP, APO | entre, renouvelle ou retire un certificat du navire |
+| `finance.services` | `PROFORMA_ROLES` | AGE, COM, CAP, APO, DIR | lit le pro forma des droits de port d'une escale qu'il voit |
+| `finance.views` | `LAYTIME_ROLES` | AGE, COM | ouvre le simulateur de staries d'une escale qu'il voit en entier |
+| `reporting.core` | `MANAGEMENT_ROLES` | APO, CAP, DIR | lit dans les rapports les tableaux qui servent à conduire le port (retards, cycles) |

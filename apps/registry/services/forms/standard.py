@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from ...labels import stop_side_paper
 from ...models import PortCall
 from ..reports import interruptions, time_sheet
 from .core import F, Form, _m, _mt, _operation, _party, _register, _where, checklist, dt, fields, table, text
@@ -144,7 +145,6 @@ def build_time_sheet(call: PortCall) -> list[dict]:
     alongside = (last_line.declared_at - all_fast.declared_at) if all_fast and last_line else None
     rows.append(["", None, None, _h(alongside), "Temps total à quai / Total time alongside", "ALL_FAST → LAST_LINE"])
     stops = interruptions(call)
-    attribution = {"SHIP": "navire / ship", "SHORE": "terre / shore", "THIRD": "tiers / third party", "WEATHER": "météo / weather"}
     stop_rows = []
     counted_total = Decimal("0")
     counted_shore = Decimal("0")
@@ -160,7 +160,7 @@ def build_time_sheet(call: PortCall) -> list[dict]:
             description += f" — {row['start'].cause_reason}"
         description += f" ({row['start'].emitter_label}" + ("" if row["established"] else " ; contestée ou tacite / contested or tacit") + ")"
         stop_rows.append([str(n), dt(row["start"].declared_at), dt(row["end"].declared_at) if row["end"] else None, _h(duration),
-                          counted, attribution.get(row["attribution"], row["attribution"] or "—"), description])
+                          counted, stop_side_paper(row["attribution"]), description])
     stop_rows.append(["", None, None, None, f"{counted_total:.2f} h", "", "Total des retards comptés / Total delays counted — "
                       f"dont imputables à terre / of which attributable to shore : {counted_shore:.2f} h"])
     t0, t1 = call.t0, call.t1

@@ -196,45 +196,76 @@ def can_extract(actor, doc) -> bool:
     return services.can_extract(actor, doc)
 
 
-# ============================================================================ port level: brief and questions
+# ============================================================================ port level: brief, questions, translation
 PORT_KEY = "port"
+
+
+def remember_key(request, key: str, run_id: int, **extra) -> None:
+    """Keep the last result of a port-level feature in the session (results are personal)."""
+    store = request.session.get(SESSION_KEY, {})
+    store[key] = {"run": run_id, **extra}
+    request.session[SESSION_KEY] = store
+
+
+def recall_key(request, key: str) -> tuple[AssistantRun | None, dict]:
+    entry = request.session.get(SESSION_KEY, {}).get(key)
+    if not isinstance(entry, dict) or not entry.get("run"):
+        return None, {}
+    run = AssistantRun.objects.filter(pk=entry["run"], port=request.user.port, requested_by=request.user, status="OK").first()
+    return run, entry
+
+
+def available_to(user) -> bool:
+    """The assistant serves every person who holds a role in a port that enabled it (v1.9)."""
+    the_port = getattr(user, "port", None)
+    return bool(the_port is not None and client.enabled_for(the_port) and user.role_set)
 
 
 @login_required
 def port(request):
-    """The assistant of the port (EF-17 extended): a brief on demand and questions on the registry, for the
-    direction, the authority and the harbour master. Results are personal and kept in the session only."""
+    """The assistant (EF-17 extended, v1.9): a brief on demand, questions on the registry and translation, for every
+    role within what it may read. Results are personal and kept in the session only."""
     user = request.user
     the_port = getattr(user, "port", None)
-    if the_port is None or not client.enabled_for(the_port) or not (set(user.role_set) & services.PORT_ROLES):
+    if not available_to(user):
         raise Http404
     try:
         actor = port_actor(user)
     except PermissionRefused:
         raise Http404
+    management = bool(set(user.role_set) & services.PORT_ROLES)
     visible = rights.call_queryset_for_user(user)
     if request.method == "POST":
         action = request.POST.get("action")
         try:
             if action == "brief":
-                run = services.port_brief(the_port, actor, visible_calls=visible)
+                run = (services.port_brief(the_port, actor, visible_calls=visible) if management
+                       else services.my_brief(the_port, actor, visible_calls=visible))
                 _remember_port(request, "BRIEF", run.pk)
             elif action == "ask":
                 run = services.ask_port(the_port, actor, request.POST.get("question", ""), visible_calls=visible)
                 _remember_port(request, "QUESTION", run.pk)
+            elif action == "translate":
+                text, target = request.POST.get("text", ""), request.POST.get("target", "")
+                request.session["fluxaa_translation_source"] = {"text": text[:services.TRANSLATION_MAX_CHARS], "target": target}
+                run = services.translate(the_port, actor, text, target)
+                _remember_port(request, "TRANSL", run.pk)
             else:
                 raise Http404
         except client.AssistantUnavailable as exc:
             messages.error(request, _("The assistant could not complete this request: %(e)s") % {"e": exc})
         except RegistryError as exc:
             messages.error(request, exc.message)
-        return redirect(reverse("ai:port") + ("#question" if action == "ask" else ""))
+        return redirect(reverse("ai:port") + {"ask": "#question", "translate": "#translate"}.get(action, ""))
     journal.audit(port=the_port, user=user, action="view", object_kind="assistant_port", request=request)
     brief = _recall_port(request, "BRIEF")
     answer = _recall_port(request, "QUESTION")
+    translation = _recall_port(request, "TRANSL")
+    source = request.session.get("fluxaa_translation_source") or {}
     return render(request, "ai/port.html", {
         "port": the_port, "brief": brief, "answer": answer, "inventory": (answer or brief).input_inventory if (answer or brief) else [],
-        "question": "", "max_chars": services.QUESTION_MAX_CHARS,
+        "question": "", "max_chars": services.QUESTION_MAX_CHARS, "management": management, "usage": services.usage(the_port),
+        "translation": translation, "source": source, "translation_max": services.TRANSLATION_MAX_CHARS,
     })
 
 

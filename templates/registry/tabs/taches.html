@@ -8,12 +8,20 @@
   </div>
   <p class="small muted">{% trans "Tasks are assigned to roles, never to persons. Each role sees its own tasks; the agency and the harbour master see them all. Every task of your role is carried out right here: the document to provide, the request to file or decide, the milestone to record, the confirmation to give." %}</p>
   {% if not can_act_tasks %}<p class="small"><span class="chip hold">{% trans "Your access to this call does not allow acting on the tasks: the principal agent gives that right." %}</span></p>{% endif %}
+  <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#task-list" role="search" aria-label="{% trans 'Search among the tasks' %}">
+    <div class="grow"><label for="tfq">{% trans "Search" %}</label><input id="tfq" type="search" data-filter-text placeholder="{% trans 'Number, wording of the task' %}"></div>
+    <div><label for="tfr">{% trans "Role" %}</label><select id="tfr" data-filter-attr="role"><option value="">{% trans "all" %}</option>{% for r in task_roles %}<option value="{{ r }}">{{ r }} — {{ r|role_name }}</option>{% endfor %}</select></div>
+    <div><label for="tfs">{% trans "State" %}</label><select id="tfs" data-filter-attr="status"><option value="">{% trans "all" %}</option><option value="PENDING">{% trans "To do" %}</option><option value="DONE">{% trans "Done" %}</option><option value="NA">{% trans "Not applicable" %}</option></select></div>
+    <div class="tick"><label class="check"><input type="checkbox" data-filter-flag="blocking"> {% trans "blocking" %}</label><label class="check"><input type="checkbox" data-filter-flag="late"> {% trans "late" %}</label></div>
+    <div class="go"><span class="small muted" data-filter-count aria-live="polite"></span> <button type="button" class="btn small secondary" data-filter-reset>{% trans "Clear" %}</button></div>
+  </div>
+  <div id="task-list">
   {% for code, tasks in task_groups.items %}
-  <div class="tablewrap"><table class="grid" style="margin-bottom:14px">
+  <div class="tablewrap" data-group><table class="grid" style="margin-bottom:14px">
     <tr class="section-row"><td colspan="6">{{ code }}</td></tr>
     <tr><th style="width:70px">#</th><th>{% trans "Task" %}</th><th>{% trans "Role" %}</th><th>{% trans "Due" %}</th><th>{% trans "State" %}</th><th>{% trans "Action" %}</th></tr>
     {% for t in tasks %}
-    <tr id="t{{ t.pk }}">
+    <tr id="t{{ t.pk }}" data-row data-role="{{ t.role }}{% for r in t.co_roles %} {{ r }}{% endfor %}" data-status="{{ t.status }}" data-blocking="{% if t.is_blocking %}1{% endif %}" data-late="{% if t.status == 'PENDING' and t.alert_level == 'LATE' or t.status == 'PENDING' and t.alert_level == 'ESCALATED' %}1{% endif %}">
       <td class="code">{{ t.number }}</td>
       <td>{{ t.title }}{% if t.section %}<div class="small muted">{{ t.section }}</div>{% endif %}
         {% if t.na_reason %}<div class="small">{% blocktrans with reason=t.na_reason %}Not applicable: {{ reason }}{% endblocktrans %}</div>{% endif %}
@@ -21,7 +29,7 @@
       <td><span class="role">{{ t.role }}</span>{% for r in t.co_roles %} <span class="role" title="{% trans 'co-signs' %}">{{ r }}</span>{% endfor %}
         {% if t.joint %}<div class="small muted">{% trans "joint signature" %}{% if t.signed_roles %} — {% trans "signed:" %} {{ t.signed_roles|join:", " }}{% endif %}</div>{% endif %}</td>
       <td>{% if t.due_at %}<time>{{ t.due_at|date:"d/m H:i" }}</time><div class="small muted">{{ t.timing }}</div>{% else %}<span class="small muted">{{ t.timing|default:"—" }}</span>{% endif %}</td>
-      <td><span class="chip {{ t.status|task_status_class }}">{{ t.get_status_display }}</span>
+      <td><span class="chip {{ t.status|task_status_class }}">{{ t.get_status_display }}</span>{% if t.countersigned %}<div class="small muted">{% trans "countersigned:" %} {{ t.countersigned|join:", " }}</div>{% endif %}{% if t.contested %}<div class="small"><span class="chip contested">{% trans "contested:" %} {{ t.contested|join:", " }}</span></div>{% endif %}
         {% if t.status == "PENDING" and t.alert_level != "NONE" %}<span class="chip {{ t.alert_level|alert_class }}">{{ t.alert_level|alert_label }}</span>{% endif %}
         {% if t.is_blocking %}<span class="chip blocking">{% trans "Blocking" %}</span>{% endif %}</td>
       <td class="actions">
@@ -38,6 +46,14 @@
               <div><label for="note{{ t.pk }}">{% trans "Note (optional)" %}</label><input id="note{{ t.pk }}" name="note"></div><button class="btn small">{% trans "Confirm" %}</button></form></div></details>
           {% endif %}
         {% endif %}
+        {% if t.follows %}<span class="small muted">{% blocktrans with by=t.role %}Carried out by {{ by }} — you countersign the task once it is done.{% endblocktrans %}</span>{% endif %}
+        {% if t.can_countersign %}
+        <details class="action"><summary>{% trans "Countersign" %}</summary><div>
+          <form method="post" action="{% url 'registry:call_action' call.pk 'task_countersign' %}" class="form">{% csrf_token %}<input type="hidden" name="task_id" value="{{ t.pk }}"><input type="hidden" name="back" value="?tab=taches#t{{ t.pk }}">
+            <div><label for="cs{{ t.pk }}">{% trans "Comment (optional to countersign, required to contest)" %}</label><input id="cs{{ t.pk }}" name="comment"></div>
+            <div class="actions"><button class="btn small" name="contest" value="0">{% trans "Countersign" %}</button>
+              <button class="btn small secondary" name="contest" value="1" data-confirm="{% trans 'Contest this task? A dispute is opened with the role that completed it.' %}">{% trans "Contest" %}</button></div></form></div></details>
+        {% endif %}
         {% if t.can_na %}
         <details class="action"><summary>{% trans "Not applicable" %}</summary><div>
           <form method="post" action="{% url 'registry:call_action' call.pk 'task_na' %}" class="form">{% csrf_token %}<input type="hidden" name="task_id" value="{{ t.pk }}">
@@ -48,6 +64,7 @@
     {% endfor %}
   </table></div>
   {% empty %}<p class="empty">{% trans "No task for your roles." %}</p>{% endfor %}
+  </div>
 </section>
 {% if can_act_tasks and is_age or can_act_tasks and is_cap %}
 <section class="section">

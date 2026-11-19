@@ -76,3 +76,41 @@ Chaque montée de niveau crée une `Alert` (pièce du dossier, reprise au rappor
 **Planificateur (`run_scheduler`, boucle de 60 s, service `scheduler`).** Chaque passe exécute dans l'ordre, chacune dans sa transaction et sans bloquer les autres : contresignatures tacites, évaluation des alertes de toutes les escales actives, expiration des autorisations (statut `EXPIRED` + alerte), **surveillance de la validité des annonces** (`watch_validity`, 1.5 : rappels à 72 h et 24 h, passage à *Obsolète* d'une escale pas encore à quai, signalement quotidien du dépassement d'une escale à quai), résumés quotidiens, livraison des webhooks (reprises, 100 par passe), purge des positions AIS plus anciennes que `Port.ais_retention_days`. Le résultat de chaque passe est journalisé dans les logs du service.
 
 **Heure et fuseau.** Stockage UTC ; affichage dans `Port.timezone` avec le fuseau rappelé en tête de page ; saisie en heure du port ; horodatage double des jalons ; une saisie dont l'heure déclarée précède l'enregistrement de plus de `FLUXAA_LATE_ENTRY_SECONDS` (30 min) est marquée différée ; une saisie hors ligne porte en plus l'heure de l'appareil ; un écart appareil/serveur au-delà de `FLUXAA_DEFERRED_THRESHOLD_SECONDS` (120 s) est signalé. Les dates de l'API sont ISO 8601 avec décalage.
+
+**Notifications de la sécurité du port (1.7).** Un incident déclaré avertit la capitainerie, l'autorité portuaire et la direction en temps réel (préfixe *URGENT* pour un incident grave ou très grave) et, s'il est rattaché à une escale, l'agence et le terminal de cette escale ; un complément du déclarant avertit la capitainerie ; la prise en charge avertit le déclarant ; le partage avertit l'organisation désignée. Une action décidée avertit son organisation responsable. Une convocation, un report, une annulation avertissent les invités en temps réel ; la clôture leur envoie le compte rendu. Un incident de sûreté n'envoie aucune notification dans le registre : seul un courriel sans détail part vers l'autorité de sûreté. Un changement de niveau de sûreté avertit l'agence et le capitaine de chaque escale en cours. Un tirant d'eau au-delà d'une limite du poste avertit la capitainerie et l'agence.
+
+**Étape `safety` du planificateur (1.7).** Rappel aux invités des activités convoquées à J−7 puis à J−1 (une fois chacun) ; action en retard : son organisation responsable, chaque jour ; incident non pris en charge au-delà de son délai d'avis : la capitainerie ; cycles en retard ou écart dépassé : la capitainerie, une fois par semaine.
+
+
+**Étape `security_level` du planificateur (1.8).** Quand la fin prévue du niveau de sûreté en vigueur (au-dessus du niveau 1) est passée, chaque personne du port tenant le rôle SUR, CAP ou APO reçoit une notification temps réel, une seule fois par changement de niveau (`seclevel:end:<id>`) : *Niveau de sûreté N : sa fin prévue (…) est passée — confirmez-le ou changez-le.* Le niveau n'est jamais changé par la plateforme.
+
+**Formulaires remplis en ligne et tâches (1.8).** Un formulaire soumis notifie, comme tout document, ses signataires (« … à signer ») et ses lecteurs (« document déposé ») ; la soumission est journalisée (`form.submitted`). Le contreseing d'une tâche (`task.countersigned`) et l'annulation d'un document (`document.cancelled`) sont des écritures du journal de l'escale ; une contestation de tâche ouvre un différend, notifié comme tout différend.
+
+**Alertes et notifications de la version 1.9.** Huit natures d'alerte s'ajoutent à `AlertKind` ; comme les autres, chaque alerte est une pièce de l'escale, écrite en français et en anglais (chaque texte dans sa langue), et sa notification suit les règles des canaux ci-dessus.
+
+| Événement (fonction) | Alerte (`AlertKind`) | Destinataires de l'alerte | Notification | Clé (`dedupe_key`) |
+| --- | --- | --- | --- | --- |
+| Poste attribué alors que le navire dépasse ses limites, qu'un autre navire le tient ou qu'il est indisponible (`planning.alert_on_assignment`) | `BERTH` | CAP, AGE, TER | les mêmes, temps réel | `berth-alert:<alerte>` |
+| Poste déclaré indisponible (`close_berth`) | — | — | AGE, TER, CAP des escales dont le séjour recoupe la période | `closure:<indisponibilité>:<escale>` |
+| Heure d'arrivée demandée par la capitainerie (`request_arrival`) | `ARRIVAL` | AGE, NAV, TER, SVC | AGE, TER, SVC, temps réel ; accusé de réception → CAP ; demande levée → AGE, TER, SVC | `rta:<demande>`, `…:ack`, `…:cancelled` |
+| Position de mouillage donnée (`assign_anchorage`) | — | — | AGE, SVC | `anchorage:<position>` |
+| Navire entendu hors de son cercle de mouillage (étape `anchorages`) | `ANCHOR` | CAP, AGE, NAV, SVC | CAP, AGE, SVC, temps réel, au plus une par heure | `anchor:<position>:<heure>` |
+| Mouvement confirmé par les services nautiques (`update_movement`) | — | — | AGE, TER, CAP | `movement:<mouvement>:confirmed:<heure prévue>` |
+| Mouvement d'urgence ordonné (`order_emergency`) | `EMERGENCY`, bloquante | AGE, NAV, TER, SVC, CAP, APO, ADM, SUR, COM, DIR | les mêmes, temps réel, bloquante, titre *URGENCE — …* | `emergency:<mouvement>` |
+| Mouvement d'urgence régularisé (`regularise_emergency`) | — | — | AGE, NAV, TER, SVC, COM, DIR | `emergency-regularised:<mouvement>` |
+| Ordre d'urgence sans compte rendu après 24 h (étape `emergencies`) | — | — | CAP, DIR, temps réel, une fois | `emergency-recall:<mouvement>` |
+| Météo au-delà d'une limite du poste d'une escale à quai (`record_weather`) | `WEATHER` | TER, NAV, CAP, AGE | TER, CAP, AGE, temps réel, au plus une alerte par escale toutes les trois heures | `weather:<alerte>` |
+| Certificat expiré ou expirant avant le départ (étape `certificates`) | `CERT` | AGE, CAP, TER | AGE, CAP, une fois par certificat et par escale | `cert:<certificat>:<escale>` |
+| Navire trouvé sur une liste de contrôle (`screen_call`) | `SCREEN` | CAP, APO, SUR, et AGE pour une liste du port | les mêmes, temps réel ; le terminal propriétaire pour sa propre liste | `screening:<contrôle>`, `…:ter` |
+| Correspondance confirmée à l'examen (`review_screening`) | — | — | AGE, TER, CAP, APO, temps réel | `screening:<contrôle>:confirmed` |
+| Inspection avec déficiences (`record_inspection`) | — | — | AGE, CAP | `inspection:<inspection>` |
+| Navire retenu (`record_inspection`) | `DETENTION`, bloquante | AGE, NAV, TER, CAP, APO, COM | AGE, TER, CAP, APO, COM, temps réel, bloquante ; retenue levée → les mêmes | `detention:<inspection>`, `…:lifted` |
+| Compte d'escale : prévisionnel envoyé, définitif envoyé (`finance.send_estimate`, `send_final`) | — | — | COM de l'escale (le définitif en temps réel) | `account:<compte>:pda`, `…:fda:<n>` |
+| Compte d'escale approuvé ou contesté par le mandant (`approve`, `query`) | — | — | l'agence qui tient le compte | `account:<compte>:approved`, `…:query:<n>` |
+| Décompte de staries proposé (`finance.views._propose`) | — | — | celles de tout document déposé : l'autre partie, invitée à signer | celles du document |
+| Rapport programmé conservé (étape `reports`) | — | — | l'abonné seul, temps réel et courriel immédiat : un **lien** vers le rapport conservé, jamais ses chiffres | `report:<référence>` |
+
+**Code de vérification par courriel (1.9).** Ce n'est pas une notification : `mfa.send_email_code` envoie directement, à l'adresse du compte et dans la langue de la personne, l'objet *[FLUXAA Port] Votre code de vérification : …* et un corps qui donne le code, sa durée (10 minutes), et la consigne de prévenir l'administrateur du port si la personne n'a pas tenté de se connecter et de ne jamais donner ce code. Rien n'en est gardé hors l'empreinte du code.
+
+**Étapes `reports`, `anchorages`, `certificates`, `emergencies` du planificateur (1.9).** `reports` : chaque abonnement dû (chaque jour, chaque lundi, chaque 1er du mois, à partir de l'heure du port choisie) est calculé pour son lecteur, conservé et annoncé ; un abonnement dont le lecteur n'a plus le droit de lire s'arrête. `anchorages` : dérive hors du cercle de mouillage. `certificates` : échéances des certificats des escales en cours. `emergencies` : rappel des ordres d'urgence non régularisés. La liste complète des étapes et leur ordre sont au chapitre 4, § 4.11.6.
+

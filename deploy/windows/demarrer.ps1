@@ -169,6 +169,9 @@ Freetown (interface en anglais). Les rôles qui décident (CAP capitainerie, APO
 ADM douanes-santé, SUR sûreté) et l'administrateur du port (DIR) demandent, après le mot de passe,
 un code à 6 chiffres : double-cliquez sur CODES-DEMO.cmd pour l'obtenir, ou saisissez la clé TOTP
 ci-dessous dans une application d'authentification (Google Authenticator, Microsoft Authenticator…).
+Depuis la version 1.9, la page du code propose aussi « Recevoir plutôt un code par courriel » : cette
+installation locale n'envoie aucun courriel, le code s'affiche alors dans la fenêtre de CODES-DEMO.cmd,
+sous les autres. « Se souvenir de cet appareil » dispense du code à la connexion, jamais pour décider.
 Accès capitaine (sans compte) : l'agence le délivre depuis l'onglet « Parties » d'une escale.
 Accès d'une partie sans compte : la ligne « LIEN » ci-dessous est le lien du laboratoire indépendant
 convoqué sur l'escale STS (nom demandé à la première ouverture) ; chaque autre partie sans compte reçoit
@@ -325,6 +328,7 @@ function Main {
     Write-Host "  Mot de passe de tous les comptes de démonstration : $script:MotDePasseDemo"
     Write-Host "  Par exemple : age.tglfw@demo.fluxaa.test (agence, Lomé, en français) ou ter.slfna@demo.fluxaa.test (terminal, Freetown, en anglais)."
     Write-Host "  Les rôles qui décident (cap, apo, adm, sur) et dir demandent un code à 6 chiffres : CODES-DEMO.cmd le donne."
+    Write-Host "  Code demandé par courriel sur la page de connexion : il s'affiche aussi dans CODES-DEMO.cmd (aucun courriel ne part d'ici)."
     Write-Host "  Tout est dans COMPTES-DEMO.txt ; démonstration en dix minutes : docs\GUIDE_UTILISATEUR.md."
     Write-Host "  Pour arrêter : ARRETER.cmd (les données sont conservées)."
     $script:Code = 0

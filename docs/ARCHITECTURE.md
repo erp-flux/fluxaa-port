@@ -16,6 +16,10 @@ Ce document décrit comment la plateforme est construite et pourquoi. Il complè
  │  apps.api       API publique v1 (DRF, schéma OpenAPI, Redoc)                             │
  │  apps.secure    domaine sûreté N4 (dépôt en écriture seule, chiffré)                     │
  │  apps.ai        assistance IA optionnelle (EF-17), jamais décisionnaire                   │
+ │  apps.ais       tableau AIS · apps.safety  sécurité du port (1.7)                         │
+ │  1.9 : apps.reporting (rapports) · apps.finance (barème, compte d'escale, staries)       │
+ │        apps.planning (postes, mouvements, urgence, main courante, météo)                 │
+ │        apps.compliance (certificats, listes, inspections) · apps.terminal                │
  └───────────────┬───────────────────────────────────────────────┬──────────────────────────┘
                  │ alias « default »                              │ alias « secure »
                  ▼                                                ▼
@@ -25,7 +29,8 @@ Ce document décrit comment la plateforme est construite et pourquoi. Il complè
                  ▲
                  │ toutes les minutes
         run_scheduler : rappels / retards / escalades, contresignatures tacites,
-        expiration des autorisations, résumés quotidiens, webhooks
+        expiration des autorisations, résumés quotidiens, webhooks ; 1.9 : rapports
+        programmés, mouillages, certificats, ordres d'urgence à régulariser
 ```
 
 Le choix technique est volontairement sobre : un monolithe Django, deux bases PostgreSQL, du HTML rendu côté serveur enrichi d'HTMX, aucun framework JavaScript. Une équipe de maintenance réduite peut le reprendre ; l'intégrité ne dépend d'aucun composant exotique.
@@ -197,3 +202,40 @@ Trois modules ajoutés pour un déploiement dans plusieurs ports. Ils lisent le 
 **Contrôle des pertes, interface navire/terre et tableau des escales** (version 1.4, `apps/registry/services/measurements.py`, `checklist.py`, `board.py`, `preparation.py`). Quatre règles tiennent ces écrans. *Chaque bord saisit pour lui-même* : `rights.acts_for_side` reconnaît le navire par le compte ou le lien NAV, la terre par le terminal qui a saisi la feuille ou le relevé (ou, sans relevé, celui qui parle pour le côté terre) ; le journal de pompage et les relevés de citernes portent le bord, l'organisation et l'auteur. *L'inspecteur valide avant que les autres lisent* : `TankReadingReview` ; `rights.tank_reading_visible` ne montre un relevé en attente ou rejeté qu'à son bord et à l'inspecteur. *Le port décide qui lit* : `ReportAccess` par rapport et par port, consulté par `rights.can_read_report` à l'écran, dans l'API et dans l'export (`DEFAULT_REPORT_READERS` à défaut de ligne). *Rien d'une agence ne sort vers une autre* : `board.rows` ne livre que navire, agence, zone, opérations, état et heures, et un lien seulement aux organisations qui tiennent un rôle sur l'escale. La comparaison des relevés (`compare_sides`) apparie chaque relevé terre au relevé bord le plus proche dans une fenêtre de 45 minutes, calcule l'écart horaire et cumulé en m³ et en pour cent de la feuille terre et lève l'alerte `QUANTITY` (temps réel) au-delà de `Port.quantity_tolerance_pct` ; aucune des deux séries n'est une référence. La liste de contrôle copie à l'ouverture le référentiel `apps/registry/ssscl.py` dans `SafetyChecklist.items` (une liste signée garde les points tels qu'elle les a posés), n'accepte les réponses que du bord du point (`BOTH` : les deux), et la seconde signature enchaîne la tâche M0:28, le jalon `SSSCL_SIGNED` et le dépôt du formulaire `SSSCL` par `forms.auto_issue`. La préparation de la déclaration (`preparation.readiness`) relit le point d'arrêt `DECLARE`, nomme pour chaque tâche manquante l'organisation qui en répond et si elle a de quoi agir (comptes, lien), et offre la relance (`remind` : notification aux comptes, courriel au capitaine à l'adresse où son accès a été envoyé, journal `task.reminded`).
 
 **Assistant du port** (`apps/ai`, `/assistant/`). Deux usages supplémentaires d'EF-17, `BRIEF` et `QUESTION`, avec `AssistantRun.call` vide : le condensé envoyé (`payloads.port_digest`) couvre les escales actives et appareillées depuis moins de 24 h que le demandeur peut ouvrir, les décisions en attente, les tâches en retard, les contestations, l'image AIS et ses écarts, les alertes des 24 h et les indicateurs sur 90 jours — des rôles, jamais une personne, jamais N4 (mêmes tests structurels que pour l'escale). Résultats personnels, conservés en session ; trace append-only avec empreinte et inventaire.
+
+## 14. Sécurité du port (1.7)
+
+* Application `apps/safety` (base opérationnelle) : `Incident` et `IncidentEntry` (historique en ajout seul, déclencheur de base de données), `FollowUpAction`, `ActivityType` (catalogue par port), `PortActivity` ; aucune suppression (`NoDeleteModel`, déclencheurs). Séquences `INC` et `ACT` par port et par an.
+* `catalog.py` : les catégories d'incident, leurs rubriques (types texte, nombre, entier, date-heure, booléen, choix, choix multiples) et les types d'activité, avec le texte de référence de chacun. Un seul formulaire sert l'écran et l'API ; une valeur hors choix est refusée.
+* **Incident de sûreté** (`SEC_*`) : `secure.services.deposit_incident` — dépôt chiffré dans le domaine N4, `call_id = 0` sans escale ; le registre ne reçoit ni journal, ni notification, ni ligne.
+* Droits : visibilité d'un incident = capitainerie, autorité portuaire, direction, sûreté, organisation déclarante, organisations avec lesquelles il est partagé, parties de l'escale liée ; activité brouillon = son organisateur seul ; scénario et évaluation d'un type confidentiel = organisateur, SUR, CAP, APO.
+* Fiche navire et tirants d'eau (`registry/services/vessels.py`, `draughts.py`) ; déclaration de sûreté (`secure/dos.py`) et niveau de sûreté (`registry/services/security_level.py`) : voir `docs/SECURITE.md`.
+
+## 15. Formulaires remplis en ligne et main de chaque rôle (1.8)
+
+**Formulaires.** Un formulaire standard se construit toujours par son générateur (`forms/<famille>.py`) à partir du registre ; `services/forms/fill.py` ajoute la saisie en ligne sans toucher aux générateurs : `keyed()` donne à chaque zone fillable une clé tirée de ce qu'elle est (section, libellé, valeurs de la ligne tenues du registre, colonne — empreinte SHA-1 tronquée), `parse()` ne lit que ces zones (jamais une valeur du registre d'un tableau), `apply_values()` pose les valeurs saisies sur les sections dans la forme que le gabarit imprimable (`registry/reports/form.html`) rend — le même gabarit sert à l'aperçu, au dépôt tel quel et au dépôt rempli. La saisie est gardée dans `FormEntry` (brouillon par organisation ou par lien d'accès, puis soumis et lié au document produit, ou abandonné). Le dépôt passe par `forms.issue` → `documents.upload_document` (document généré, empreinte, version par partie : la chaîne de versions d'un formulaire est celle de son émetteur, `rights.is_document_issuer`), avec les signataires de `fill.signers_for` (exigés par le port pour le type, puis les rôles du bloc de signature présents sur l'escale). L'achèvement des tâches documentaires suit la configuration du type (`DocumentType.signer_roles`) : au dépôt sans signataires exigés, à la dernière signature sinon — et seulement la tâche de l'émetteur.
+
+**Tâches.** `views._execution` décrit, pour chaque tâche en attente et chaque personne, l'acte que le serveur acceptera — ou, à un rôle qui prend part sans exécuter, qui exécute et ce qui lui revient ; `_tab_tasks` aligne les boutons sur les règles des services (`tasks.complete_task`, `sign_task`, `countersign_task`). `tests/test_task_actions.py` vérifie sur le catalogue que chaque tâche de chaque gabarit a, pour son rôle, l'acte qui l'achève : un gabarit modifié qui créerait une tâche sans issue fait échouer la suite.
+
+## 16. Modules de la version 1.9 : autour du registre
+
+Cinq applications ajoutées, chacune avec ses modèles, ses services, ses vues et ses gabarits. Une règle de construction les tient ensemble : **un module de la 1.9 lit le registre par ses services et ses droits, et n'y écrit que par eux** — une alerte par `Alert`, une notification par `notify`, une ligne de journal par `journal.record`, un document par `documents.upload_document`. Aucun n'ajoute une règle aux points d'arrêt hors de `holdpoints.evaluate`, où trois règles nouvelles sont écrites en clair : l'ordre d'urgence qui tient lieu d'autorisation de mouvement, la retenue qui refuse le congé de départ, l'ordre d'urgence non régularisé qui refuse la clôture (plus le verrou du reçu de bord, réglable par port).
+
+| Application | Modèles | Ce qu'elle fait | Ce qu'elle ne fait jamais |
+| --- | --- | --- | --- |
+| `apps/reporting` | `ReportRun` (rapport conservé, écrit une fois), `ReportSubscription` | calcule un rapport pour un lecteur (`core.build` : données simples et empreinte SHA-256), le rend à l'écran, à l'impression, en PDF (`reportlab`) et en classeur (`openpyxl`) à partir des **mêmes** données, le conserve, l'envoie par un lien | montrer plus que l'application : le périmètre est `calls_in_scope(actor)`, chaque donnée garde ses droits |
+| `apps/finance` | `TariffItem`, `PortAccount`, `AccountLine`, `AccountEvent`, `LaytimeScenario` | barème public, pro forma au barème, compte d'escale privé à l'agence et à son mandant, simulateur de staries privé à l'organisation, décompte proposé comme document de l'escale | émettre une facture, détenir un paiement, trancher entre deux décomptes |
+| `apps/planning` | `BerthClosure`, `ArrivalRequest`, `AnchoragePosition`, `MarineResource`, `Movement`, `WatchLogEntry`, `WeatherObservation` | plan des postes, indisponibilités, heure d'arrivée calculée et demandée, mouillage surveillé, mouvements et moyens, ordre d'urgence, main courante, météo | bloquer une attribution, arrêter un transfert, corriger un fait : elle alerte, une personne décide |
+| `apps/compliance` | `VesselCertificate`, `WatchList`, `WatchListEntry`, `Screening`, `ScreeningReview`, `Inspection` | registre des certificats, listes, contrôle des navires déclarés, examen, inspections, retenue | refuser un navire sur une correspondance : un nom seul est une homonymie tant qu'une personne n'a pas conclu |
+| `apps/terminal` | `TerminalCheck`, `CargoParcel` | contrôles propres copiés dans la liste navire/terre à son ouverture, parcelles | modifier une liste de contrôle déjà ouverte ou signée |
+
+**Connexion (`apps/core/mfa.py`).** Deux méthodes de second facteur (`methods(user)`), un code par courriel gardé sous la seule forme d'une empreinte (`EmailCode`), un appareil mémorisé (`TrustedDevice`) reconnu par `session_verified` — pour la connexion — et jamais par `session_is_strong` — pour une décision. `actor.strong_auth` ne dépend que d'un code tapé.
+
+**Rapports des modules.** Un rapport se déclare par un `Spec` enregistré dans `reporting.core.CATALOGUE` ; les modules enregistrent les leurs (`finance/report.py`, `planning/report.py`, `compliance/report.py`). Le pro forma, le compte d'escale et le décompte de staries prennent la même forme (`core.paper`) pour partager la page, l'impression, le PDF, le classeur et l'empreinte.
+
+**Deux langues, trois précautions** tenues par des tests : un texte gardé (journal, alerte, notification) est écrit dans chaque langue par `core/bilingual.py` (`both`, `in_language`), jamais dans celle de la personne qui agit ; un libellé défini au chargement d'un module utilise `gettext_lazy` ; une heure tapée est à l'heure du port, une date impossible n'est jamais une erreur serveur (`core/dates.py`).
+
+**Écran.** Les barres de filtres (`.listfilter`, serveur ou dans la page par `static/js/app.js`), les vues marquées (`nav.viewtabs`), les tuiles de chiffres (`.stat-tiles`) et le menu replié sous 860 px (`#menu-toggle`, CSS seul) sont des conventions de `static/css/fluxaa.css` décrites au chapitre 8 du dossier de spécifications (§ 8.1 et § 8.11).
+
+**Ce qui reste à développer** des exigences EXG-M est tenu, exigence par exigence, dans `docs/TRACABILITE_CDC.md`.
+

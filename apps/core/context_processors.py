@@ -14,7 +14,11 @@ def fluxaa(request):
         context["UNREAD_NOTIFICATIONS"] = user.notifications.filter(read_at__isnull=True).count()
         context["IS_SECURITY"] = bool(set(user.roles or []) & {"SUR", "CAP"})
         context["IS_STATISTICS"] = bool(set(user.roles or []) & {"DIR", "APO", "CAP"}) or user.is_port_admin or user.is_superuser
+        context["IS_COMPLIANCE"] = bool(set(user.roles or []) & {"CAP", "APO", "SUR", "DIR", "ADM", "AGE", "TER"})
+        context["IS_WATCH"] = bool(set(user.roles or []) & {"CAP", "APO", "DIR"})
+        context["IS_FINANCE"] = bool(set(user.roles or []) & {"AGE", "COM", "CAP", "APO", "DIR"})
         port = getattr(user, "port", None)
-        context["IS_ASSISTANT"] = bool(set(user.roles or []) & {"DIR", "APO", "CAP"}) and bool(
+        # the assistant serves every role of a port that enabled it (v1.9): each within what it may read
+        context["IS_ASSISTANT"] = bool(user.roles) and bool(
             port is not None and settings.FLUXAA_AI_ENABLED and port.ai_assistance_enabled and (port.ai_agreement_reference or "").strip())
     return context

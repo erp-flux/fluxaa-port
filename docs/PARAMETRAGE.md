@@ -28,6 +28,11 @@ Aucun écran de paramétrage ne permet de supprimer un enregistrement du registr
 | Le tableau des escales montre la nature de la cargaison et le tonnage | coché | la conférence de placement et le plan d'occupation montrent le produit ou la nature de la cargaison et le tonnage, comme le tableau d'un port ; décoché, ils ne montrent que le navire, le consignataire, le poste, les opérations, l'état et les heures |
 | Conservation | 10 ans | durée de conservation probante (PRO-MAR-001 §6.1) |
 | E-mail de l'autorité de sûreté | — | reçoit les notifications d'accès aux dossiers N4 (sans détail) |
+| Second facteur accepté (1.9) | application d'authentification, ou code envoyé par courriel | ce que les comptes du port peuvent donner après le mot de passe et avant une décision ; « application seulement » exige l'application de tous ceux qui décident — un code par courriel ne vaut que ce que vaut la boîte aux lettres |
+| Devise du barème (1.9) | USD | devise des lignes du barème, du pro forma et, par défaut, des comptes d'escale |
+| Le connaissement attend le reçu de bord (1.9) | coché | là où les opérations de l'escale prévoient un reçu de bord (vrac sec, divers, conteneurs), le connaissement n'est pas émis avant lui ; décoché, les autres conditions du connaissement restent |
+| Station de pilotage (1.9) | — | latitude et longitude, en degrés décimaux : sert à calculer, d'après l'AIS, l'heure d'arrivée affichée à côté de l'ETA déclarée ; vide, aucune heure n'est calculée |
+| Plafond mensuel de l'assistant (1.9) | 0 (pas de limite) | nombre de demandes à l'assistant par mois pour tout le port ; atteint, l'assistant répond que l'allocation du mois est épuisée |
 
 Le fuseau horaire et la langue par défaut se règlent ici aussi ; le code du port, le pays et l'activation de l'assistance IA sont réservés à l'exploitant.
 
@@ -143,6 +148,21 @@ Un document **N2** (restreint) est lu par son émetteur, par les signataires req
 
 Les lignes ne se suppriment pas (une ligne sans rôle ferme le rapport à tous, hors les rôles qui le saisissent) ; chaque modification reste dans l'historique de la fiche (bouton *Historique* de l'administration). Un rôle retiré ici ne voit plus le rapport à l'écran, dans l'API ni dans l'export. Les rôles qui n'apparaissent dans aucune ligne (services nautiques et douanes pour le journal de pompage, par exemple) ne lisent ni l'onglet ni le formulaire correspondant. Ce réglage ne touche pas aux documents déposés, qui suivent §6.
 
+**Depuis la 1.9**, la même page règle aussi qui lit chaque rapport du **centre de rapports** et les pages de la planification. L'administrateur du port lit toujours tous les rapports ; pour les autres rôles, les valeurs livrées :
+
+| Rapport | Lecteurs par défaut |
+|---|---|
+| `RPT_DAILY` Situation journalière du port · `RPT_CALL` Dossier d'escale · `RPT_MOVES` Mouvements du jour | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `RPT_ACTIVITY` Activité du port · `RPT_BENCH` Comparaison des durées d'escale | CAP, APO, DIR, TER, AGE |
+| `RPT_TERMINAL` Rapport du terminal | TER, CAP, APO, DIR |
+| `RPT_SAFETY` Sécurité du port | CAP, APO, DIR, SUR, TER, AGE |
+| `RPT_COMPLY` Conformité des navires | CAP, APO, SUR, DIR, ADM |
+| `RPT_BILLING` Faits de facturation des escales (écran et API) | CAP, APO, DIR, AGE, COM |
+| `PORT_PLAN` Plan des postes, mouvements du jour, météo aux postes | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `WATCH_LOG` Main courante de la capitainerie | CAP, APO, DIR |
+
+Un rapport ne montre jamais plus que l'application : ouvrir un rapport à un rôle lui donne ce rapport **sur ses propres escales**. Retirer un rôle ferme le rapport (introuvable) et arrête ses envois programmés.
+
 ### 6.3 Documents attendus à l'annonce (1.5)
 
 Les documents que les gabarits exigent sont des tâches bloquantes ou non selon le gabarit (§4). L'agence y ajoute, à l'annonce ou depuis l'onglet *Documents*, les **documents facultatifs du catalogue** (tout type de document actif non généré) et **tout autre document** d'une liste ouverte (libellé, rôle qui le fournit, délai avant l'ETA) : chacun devient une tâche non bloquante de la partie qui l'émet, notifiée. Pour qu'un document figure dans la liste proposée, il suffit qu'il existe comme type de document actif ; pour qu'il soit **exigé** de toute escale d'une nature, on l'ajoute comme tâche de nature F au gabarit concerné.
@@ -182,6 +202,29 @@ La page **Statistiques** (`/statistiques/`, direction, autorité, capitainerie, 
 1. **Ajouter un type de demande** : *Types de demande › Ajouter* — code `BUNKER_SURVEY`, libellés FR/EN, demandeur `AGE`, décideur `CAP`, confidentialité N2, champs `[{"key": "grade", "label_fr": "Grade", "label_en": "Grade", "type": "text", "required": true}]`, validité 24 h. Enregistrer. Sur une escale, l'agence le voit dans « Nouvelle demande », la capitainerie le décide.
 2. **Ajouter une tâche à un gabarit** : *Gabarits d'escale* › cocher M1 › action « Créer une version brouillon » › ouvrir le brouillon › ajouter une tâche (rôle TER, nature « Confirmer l'exécution », ancre ETB, décalage −720 min, normale) › publier. La prochaine escale M1 la contient ; les escales en cours ne changent pas.
 3. **Ajouter une cause d'interruption** : *Causes d'interruption › Ajouter* — code `JETTY_INSPECTION`, libellés FR/EN, imputation « Terre ». Elle apparaît immédiatement dans le formulaire de jalon et dans l'appli terrain.
+
+## 14. Sécurité du port, fiche navire, sûreté (1.7)
+
+* **Types d'activité** (*Sécurité du port › Exercices et réunions › Fréquences*, capitainerie, autorité portuaire, direction) : le catalogue de 25 types s'installe par port au premier usage. Pour chacun : intervalle (jours) et écart maximal (jours) — les valeurs de départ sont tirées des textes (ISPS B/18.5 : exercices de sûreté au moins tous les trois mois, 90 j ; B/18.6 : exercice en vraie grandeur au moins une fois par année civile, pas plus de 18 mois d'écart, 365 / 548 j) et **ne sont pas la loi du port** : ajustez-les aux exigences de votre autorité désignée. Laisser vide : pas de cycle ; sinon de 1 à 3 650 jours, l'écart maximal n'étant jamais plus court que l'intervalle. Décocher *actif* retire le type des propositions. Ce que le port a réglé n'est jamais écrasé par une mise à jour.
+* **Port** : `security_level` (1 à 3, change par le menu de l'espace sûreté, pas ici), `dos_continuous_max_days` (durée maximale d'une déclaration de sûreté continue, 90 par défaut : plafond du port, pas une valeur du Code), `retention_years` (conservation des déclarations de sûreté).
+* **Postes** : `depth_m` (profondeur cartographiée, au zéro des cartes) alimente le pied de pilote avec `min_ukc_m` ; `max_draft_m` limite le tirant d'eau.
+* **Catégories d'incident et rubriques** : définies dans `apps/safety/catalog.py` (une catégorie : code, libellés, domaine, groupe, textes de référence, délai d'avis en heures ; une rubrique : clé, libellés, type, choix). Ajouter une rubrique est une modification du catalogue livré, avec test ; elle apparaît aussitôt dans le formulaire et dans `GET /api/v1/safety/incident-categories/`.
+* **Planificateur** : `run_scheduler` exécute l'étape `safety` (rappels J−7 et J−1, actions en retard, incidents non pris en charge dans leur délai, cycles en retard — une notification par semaine).
+
+## 15. Rapports, finances, planification, conformité, terminal (1.9)
+
+* **Second facteur.** Par port : *Ports › Second facteur accepté* (§1). Pour toute l'installation, deux variables d'environnement : `FLUXAA_MFA_EMAIL` (1 par défaut ; 0 retire le code par courriel partout) et `FLUXAA_MFA_REMEMBER_DAYS` (30 ; 0 retire « se souvenir de cet appareil »). Le code par courriel suppose un envoi de courriel configuré. Un compte d'intégration ne reçoit jamais de code par courriel.
+* **Accès aux rapports** : §6.2. Un abonnement (envoi chaque jour, semaine ou mois) est créé par chaque lecteur depuis la page du rapport ; il s'arrête de lui-même si le rôle perd la lecture.
+* **Barème du port** (*Paramétrage › Barème du port*, `TariffItem`) : code, section (*Droits de port*, *Pilotage*, *Remorquage*, *Lamanage*, *Marchandise et terminal*, *Honoraires d'agence*, *Équipage et intendance*, *Fournitures et services*, *Autre*), libellés français et anglais, assiette (par escale, par unité de jauge brute, par jauge brute et par jour au port, par mètre de longueur et par heure à quai, par tonne, par heure à quai, par mouvement, par unité), taux, minimum de perception, nombre pour une escale ordinaire (assiettes « par mouvement » et « par unité »), natures de cargaison et zones auxquelles la ligne s'applique (vide : toutes), référence du texte, ordre, *en vigueur*. Une ligne se retire en la décochant, jamais en la supprimant. Le barème est public aux comptes du port (*Port › Barème du port*) ; le pro forma et les faits de facturation en découlent. **Ce n'est pas la facturation du port** : la facture du port fait foi.
+* **Limites des postes** (*Postes et zones*) : limites de gabarit (longueur, largeur, tirant d'eau, port en lourd, déplacement, tirant d'air — elles déclenchent l'alerte à l'attribution) et **limites météo**, un objet JSON aux clés `wind_kn`, `gust_kn`, `swell_m`, `current_kn`, `visibility_nm` (par exemple `{"wind_kn": 25, "gust_kn": 35, "swell_m": 2.0, "current_kn": 2.5, "visibility_nm": 1}`) : sans limite de rafales, elles se lisent contre la limite de vent ; la visibilité est un minimum.
+* **Station de pilotage** (*Ports*, §1) : sans elle, pas d'heure d'arrivée calculée d'après l'AIS.
+* **Moyens nautiques** : tenus sur *Port › Mouvements du jour* par les services nautiques, la capitainerie ou l'autorité portuaire (pilotes, remorqueurs, équipes de lamanage, vedettes ; hors service du … au …), pas dans l'administration.
+* **Listes de contrôle** : tenues sur *Sécurité › Conformité des navires › Listes de contrôle* par la capitainerie, l'autorité portuaire ou la sûreté ; chaque terminal tient sa propre liste de navires non reçus. Les natures de certificat sont dans le code (`compliance.models.CERTIFICATE_KINDS`).
+* **Contrôles du terminal** : tenus par chaque terminal sur *Port › Contrôles du terminal*.
+* **Demandes complémentaires** : les sept types de la 1.9 sont installés par `bootstrap_ports` (rejoué à chaque démarrage du conteneur) et se règlent comme tout type de demande (§5) — décideurs, validité, délai, champs. Un type que le port a déjà créé sous le même code est laissé tel quel.
+* **Comptes d'intégration** (*Utilisateurs* : *compte d'intégration technique* et *périmètres d'intégration*) : `weather` (une station météo poste ses relevés), `atg` avec le rôle TER (le système de jaugeage d'un terminal poste les relevés de ses bacs), `billing` (un logiciel de facturation lit les faits de facturation), en plus de `ais`.
+* **Assistant** : *Ports › Assistance IA* — activation et référence de l'accord (exploitant), **plafond mensuel** (§1). Depuis la 1.9 il sert tous les rôles du port qui l'a activé.
+* **Planificateur** : `run_scheduler` joue quatre étapes de plus — `reports` (rapports programmés), `anchorages` (navire entendu hors de son cercle de mouillage), `certificates` (échéances, une fois par heure), `emergencies` (ordres d'urgence sans compte rendu après 24 h).
 
 ## 13. Commandes d'exploitation utiles
 

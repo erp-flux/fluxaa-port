@@ -90,14 +90,27 @@ def _authorization_lapsed(call, task, at) -> bool:
     return not any(a.is_valid(at) for a in Authorization.objects.filter(call=call, type_code=task.request_type_code))
 
 
-def evaluate(call, transition: str, at=None, *, stage=None) -> tuple[list, list[dict], list[str]]:
+# v1.9 (EXG-M-08) — the two hold points a movement inside the port waters passes: the pilot's boarding (a shift) and
+# the berthing. An emergency order of the harbour master stands there for the movement authorization, and for
+# nothing else: every other task of the hold point, the departure clearance and a detention stay asked.
+EMERGENCY_TRANSITIONS = (Transition.PILOT_BOARDING, Transition.BERTHING)
+EMERGENCY_STANDS_FOR = "MOVEMENT"  # the request type whose authorization the order replaces
+
+
+def evaluate(call, transition: str, at=None, *, stage=None, waived: list | None = None) -> tuple[list, list[dict], list[str]]:
     """Return (missing_tasks, missing_entries, invariant_reasons_fr_en) without side effects. *at* is the time of
     the act being checked (a milestone entered afterwards is judged at its declared time). *stage* is the stage
     of the call the act belongs to (the current one by default; the next one for a shift): the tasks tied to
-    another stage do not guard it."""
+    another stage do not guard it. *waived*, when given, receives ``(order, task)`` for each task an emergency
+    order of the harbour master stood for."""
     at = (at or timezone.now()).astimezone(dt_timezone.utc)
     missing_tasks = []
     reasons: list[tuple[str, str]] = []
+    emergency = None
+    if transition in EMERGENCY_TRANSITIONS:
+        from apps.planning.services import emergency_in_force
+
+        emergency = emergency_in_force(call, at)
     hold_point = HoldPoint.objects.filter(port=call.port, transition=transition).prefetch_related("requirements").first()
     if hold_point:
         required = {(r.template_code, r.task_number) for r in hold_point.requirements.all()}
@@ -107,6 +120,11 @@ def evaluate(call, transition: str, at=None, *, stage=None) -> tuple[list, list[
                 continue
             if task.stage_id is not None and task.stage_id != stage_id:
                 continue  # the tasks of another stage of the call do not guard this one
+            if emergency is not None and task.request_type_code == EMERGENCY_STANDS_FOR and (
+                    task.status == TaskStatus.PENDING or _authorization_lapsed(call, task, at)):
+                if waived is not None:
+                    waived.append((emergency, task))
+                continue  # the harbour master's emergency order stands for the movement authorization
             if task.status == TaskStatus.PENDING:
                 missing_tasks.append(task)
             elif _authorization_lapsed(call, task, at):
@@ -135,6 +153,15 @@ def evaluate(call, transition: str, at=None, *, stage=None) -> tuple[list, list[
                 "Aucun accord sur la quantité n'est enregistré (certificat de quantité, tâche 2.15).",
                 "No agreement on the quantity is recorded (certificate of quantity, task 2.15).",
             ))
+        # v1.9: where the operations of the call call for mate's receipts (dry bulk, general cargo, containers), the bill
+        # of lading is drawn up from them — it is not issued before the ship has issued hers. The port may turn the
+        # lock off (Port.mates_receipt_lock, EXG-M-09): the agreement on the quantity above is not a setting
+        if call.port.mates_receipt_lock and call.tasks.filter(document_type_code="MATES_RECEIPT").exists() and not call.documents.filter(
+                type__code="MATES_RECEIPT").exclude(status="CANCELLED").exists():
+            reasons.append((
+                "Le reçu de bord (mate's receipt) n'est pas encore émis par le navire : le connaissement s'établit d'après lui.",
+                "The mate's receipt is not issued by the ship yet: the bill of lading is drawn up from it.",
+            ))
         from ..models import Measurement
 
         if call.disputes.filter(status__in=UNRESOLVED_DISPUTES, target_kind="MEASUREMENT").exists() or any(
@@ -159,6 +186,14 @@ def evaluate(call, transition: str, at=None, *, stage=None) -> tuple[list, list[
                 "No valid vessel acceptance (vetting): the port does not assign a berth to a vessel that is not accepted or whose acceptance has expired.",
             ))
 
+    # v1.9: a vessel detained after an inspection on board does not get her departure clearance, nor leave
+    if transition in (Transition.DEPARTURE_CLEARANCE, Transition.PILOT_BOARDING_DEP, Transition.DEPARTURE):
+        from apps.compliance.services import detention_reason
+
+        held = detention_reason(call)
+        if held:
+            reasons.append(held)
+
     if transition == Transition.CLOSE:
         open_disputes = call.disputes.filter(status__in=UNRESOLVED_DISPUTES).count()
         if open_disputes:
@@ -167,6 +202,15 @@ def evaluate(call, transition: str, at=None, *, stage=None) -> tuple[list, list[
                 f"ont pas closes, avec ou sans accord.",
                 f"{open_disputes} dispute(s) not closed: closure is refused until the parties close them, with or "
                 f"without agreement.",
+            ))
+        from apps.planning.services import unregularised
+
+        pending_orders = unregularised(call)
+        if pending_orders:
+            when_fr = ", ".join(f"{m.planned_at:%d/%m %H:%M}" for m in pending_orders)
+            reasons.append((
+                f"Mouvement d'urgence non régularisé ({when_fr} UTC) : la capitainerie en écrit le compte rendu avant la clôture.",
+                f"Emergency movement not regularised ({when_fr} UTC): the harbour master writes its account before the closure.",
             ))
         incomplete = [m for m in call.measurements.all() if not m.is_complete]
         if incomplete:
@@ -180,9 +224,13 @@ def evaluate(call, transition: str, at=None, *, stage=None) -> tuple[list, list[
 
 
 def check(call, transition: str, at=None, *, stage=None) -> None:
-    """Raise HoldPointRefused (or LockRefused for the bill of lading) when the transition is not allowed."""
-    _tasks, entries, reasons = evaluate(call, transition, at, stage=stage)
+    """Raise HoldPointRefused (or LockRefused for the bill of lading) when the transition is not allowed. A hold
+    point passed under an emergency order of the harbour master says so in the journal of the call."""
+    waived: list = []
+    _tasks, entries, reasons = evaluate(call, transition, at, stage=stage, waived=waived)
     if not entries and not reasons:
+        if waived:
+            _record_emergency_passage(call, transition, waived, at)
         return
     reasons_fr = [fr for fr, _en in reasons]
     reasons_en = [en for _fr, en in reasons]
@@ -195,6 +243,29 @@ def check(call, transition: str, at=None, *, stage=None) -> None:
     exc.reasons_fr = reasons_fr
     exc.reasons_en = reasons_en
     raise exc
+
+
+def _record_emergency_passage(call, transition: str, waived: list, at) -> None:
+    """The trace of a hold point passed under an emergency order: which order, which task it stood for. Written by the
+    system — the fact itself is written by the person who records it, right after."""
+    from .context import system_actor
+
+    order = waived[0][0]
+    tasks = ", ".join(sorted({task.code for _order, task in waived}))
+    from django.utils import translation
+
+    with translation.override("fr"):
+        label_fr = str(Transition(transition).label)
+    with translation.override("en"):
+        label_en = str(Transition(transition).label)
+    when = (at or timezone.now()).astimezone(dt_timezone.utc)
+    journal.record(
+        port=call.port, call=call, actor=system_actor(call.port), action="holdpoint.emergency", obj=order, object_kind="movement",
+        summary_fr=f"Point d'arrêt « {label_fr} » franchi à {when:%d/%m %H:%M} UTC sous l'ordre d'urgence de la capitainerie du "
+                   f"{order.planned_at:%d/%m %H:%M} UTC, qui tient lieu de l'autorisation de mouvement (tâche {tasks}). À régulariser.",
+        summary_en=f"Hold point “{label_en}” passed at {when:%d/%m %H:%M} UTC under the harbour master's emergency order of "
+                   f"{order.planned_at:%d/%m %H:%M} UTC, which stands for the movement authorization (task {tasks}). To be regularised.",
+        payload={"transition": transition, "movement": order.pk, "tasks": sorted({task.code for _order, task in waived})})
 
 
 def record_refusal(call, actor, exc: HoldPointRefused, attempted: str) -> None:

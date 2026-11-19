@@ -19,6 +19,8 @@
     </section>
     {% endif %}
 
+    {% include "registry/_draughts.html" %}
+
     {% if green_lights %}
     <section class="section" aria-labelledby="green-title" id="feux-verts">
       <div class="section-head"><h2 id="green-title">{% trans "Green lights" %}</h2>
@@ -141,9 +143,9 @@
         <form method="post" action="{% url 'registry:call_action' call.pk 'stage_add' %}" class="form">{% csrf_token %}
           <div class="row">
             <div><label for="st_kind">{% trans "Operating area" %}</label><select id="st_kind" name="berth_kind">{% for k, lbl in berth_kinds %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}</select></div>
-            <div><label for="st_berth">{% trans "Berth / area (optional, assigned by the port)" %}</label><select id="st_berth" name="berth"><option value="">—</option>{% for b in berths %}<option value="{{ b.pk }}">{{ b.code }} — {{ b.name_fr }} ({{ b.get_kind_display }})</option>{% endfor %}</select></div>
+            <div><label for="st_berth">{% trans "Berth / area (optional, assigned by the port)" %}</label><select id="st_berth" name="berth"><option value="">—</option>{% for b in berths %}<option value="{{ b.pk }}">{{ b.code }} — {{ b.name }} ({{ b.get_kind_display }})</option>{% endfor %}</select></div>
           </div>
-          <div><span class="label">{% trans "Operations at this stage" %}</span>{% for t in operation_templates %}<label class="inline"><input type="checkbox" name="operations" value="{{ t.code }}"> <span class="code">{{ t.code }}</span> {{ t.name_fr }}</label> {% endfor %}</div>
+          <div><span class="label">{% trans "Operations at this stage" %}</span>{% for t in operation_templates %}<label class="inline"><input type="checkbox" name="operations" value="{{ t.code }}"> <span class="code">{{ t.code }}</span> {{ t.name }}</label> {% endfor %}</div>
           <div class="row">
             <div><label for="st_from">{% trans "Planned from" %}</label><input id="st_from" type="datetime-local" name="planned_from"></div>
             <div><label for="st_to">{% trans "Planned to" %}</label><input id="st_to" type="datetime-local" name="planned_to"></div>
@@ -161,7 +163,7 @@
       <h2>{% trans "Validity of the announcement" %}</h2>
       {% if call.valid_until %}
       <dl class="facts">
-        <div><dt>{% trans "Announced for" %}</dt><dd>{{ call.validity_days }} {% trans "days" %} — {% trans "until" %} <time>{{ call.valid_until|date:"d/m/Y H:i" }}</time> UTC</dd></div>
+        <div><dt>{% trans "Announced for" %}</dt><dd>{{ call.validity_days }} {% trans "days" %} — {% trans "until" %} <time>{{ call.valid_until|date:"d/m/Y H:i" }}</time></dd></div>
         {% if call.status == "EXPIRED" %}<div><dt>{% trans "State" %}</dt><dd><span class="chip contested">{% trans "obsolete" %}</span> {% trans "since" %} <time>{{ call.expired_at|date:"d/m H:i" }}</time></dd></div>
         {% elif call.validity_overrun %}<div><dt>{% trans "State" %}</dt><dd><span class="chip late">{% trans "overrun" %}</span> {% if validity.overrun_hours %}{{ validity.overrun_hours }} h{% endif %} — {% trans "counted for billing" %}</dd></div>
         {% elif call.validity_remaining and not call.is_terminal_state %}<div><dt>{% trans "Remaining" %}</dt><dd>{{ call.valid_until|timeuntil }}</dd></div>{% endif %}
@@ -271,6 +273,7 @@
     <section class="section">
       <h2>{% trans "Confidential security filing" %}</h2>
       <p class="small">{% trans "Armed guards, escorts, security incidents: filed straight into the security space, encrypted. Nothing about it will appear in this call, its journal or any export." %}</p>
+      {% if can_dos %}<p><a class="btn small" href="{% url 'registry:call_security' call.pk %}">{% trans "Declaration of security (ISPS)" %}</a></p>{% endif %}
       <details class="action"><summary>{% trans "File a security request" %}</summary><div>
         <form method="post" action="{% url 'registry:call_action' call.pk 'secure_deposit' %}" class="form" data-confirm="{% trans 'File this request in the security space?' %}">{% csrf_token %}
           <div><label for="s_kind">{% trans "Kind" %}</label><select id="s_kind" name="kind"><option value="ARMED_GUARDS">{% trans "Armed guards" %}</option><option value="ESCORT">{% trans "Naval escort" %}</option><option value="SECURITY_PLAN">{% trans "Security plan / declaration" %}</option><option value="INCIDENT">{% trans "Security incident" %}</option><option value="OTHER">{% trans "Other security matter" %}</option></select></div>

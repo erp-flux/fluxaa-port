@@ -4,10 +4,16 @@
     <div class="section-head"><h2>{% trans "Contradictory timeline" %}</h2>
       <span class="small muted">{% trans "One emitter per milestone; the other parties countersign or contest. Silence becomes a tacit countersignature after the port's delay — never an agreement." %}</span></div>
     {% if milestone_rows %}
-    <div class="tablewrap"><table class="grid">
+    <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#milestone-list" role="search" aria-label="{% trans 'Search among the milestones' %}">
+      <div class="grow"><label for="mfq">{% trans "Search" %}</label><input id="mfq" type="search" data-filter-text placeholder="{% trans 'Milestone, emitter, date (for example 14/11)' %}"></div>
+      <div><label for="mfr">{% trans "Emitter" %}</label><select id="mfr" data-filter-attr="role"><option value="">{% trans "all" %}</option>{% for r in milestone_roles %}<option value="{{ r }}">{{ r }} — {{ r|role_name }}</option>{% endfor %}</select></div>
+      <div><label for="mfs">{% trans "Countersignatures" %}</label><select id="mfs" data-filter-attr="status"><option value="">{% trans "all" context "feminine" %}</option>{% for value, label in milestone_states %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="go"><span class="small muted" data-filter-count aria-live="polite"></span> <button type="button" class="btn small secondary" data-filter-reset>{% trans "Clear" %}</button></div>
+    </div>
+    <div class="tablewrap" id="milestone-list"><table class="grid">
       <tr><th>{% trans "Declared time" %}</th><th>{% trans "Milestone" %}</th><th>{% trans "Emitter" %}</th><th>{% trans "Countersignatures" %}</th><th></th></tr>
       {% for row in milestone_rows %}{% with m=row.m %}
-      <tr id="m{{ m.pk }}">
+      <tr id="m{{ m.pk }}" data-row data-role="{{ m.emitter_role }}" data-status="{{ row.overall }}">
         <td><time>{{ m.declared_at|date:"d/m H:i" }}</time><div class="small muted" title="{% trans 'System time' %}">{% trans "sys." %} <time>{{ m.recorded_at|date:"d/m H:i" }}</time></div></td>
         <td><b>{{ m.type.label }}</b>
           {% if m.cause %}<div class="small">{{ m.cause.label }}{% if m.cause_reason %} — {{ m.cause_reason }}{% endif %}</div>{% endif %}

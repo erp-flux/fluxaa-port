@@ -18,8 +18,19 @@
   </section>
   <section class="section">
     <h2>{% trans "Two-factor authentication" %}</h2>
-    {% if user.mfa_enabled %}<p><span class="chip done">{% trans "Active" %}</span></p>{% else %}
-    <p><span class="chip pending">{% trans "Not active" %}</span></p><a class="btn secondary" href="{% url 'core:mfa_setup' %}">{% trans "Activate" %}</a>{% endif %}
+    <p><b>{% trans "Authenticator application" %}</b> — {% if user.mfa_enabled %}<span class="chip done">{% trans "Active" %}</span> <a href="{% url 'core:mfa_setup' %}">{% trans "Replace" %}</a>{% else %}<span class="chip pending">{% trans "Not active" %}</span>{% endif %}</p>
+    {% if not user.mfa_enabled %}<a class="btn secondary" href="{% url 'core:mfa_setup' %}">{% trans "Activate" %}</a>{% endif %}
+    <p><b>{% trans "Code by e-mail" %}</b> — {% if email_code %}<span class="chip done">{% trans "Accepted" %}</span> <span class="mono small">{{ masked_email }}</span>{% else %}<span class="chip pending">{% trans "Not accepted by your port" %}</span>{% endif %}</p>
+    <p class="hint">{% trans "The authenticator application works without network and does not depend on your mailbox: it is the safer of the two." %}</p>
+    <h3>{% trans "Remembered devices" %}</h3>
+    {% if devices %}
+    <ul class="plain small">{% for d in devices %}<li>
+      <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="device_forget"><input type="hidden" name="device" value="{{ d.pk }}">
+        <b>{{ d.label|default:_("Browser") }}</b> — {% trans "remembered on" %} <time>{{ d.created_at|date:"d/m/Y" }}</time>, {% trans "until" %} <time>{{ d.expires_at|date:"d/m/Y" }}</time>{% if d.last_used_at %}, {% trans "last used on" %} <time>{{ d.last_used_at|date:"d/m/Y H:i" }}</time>{% endif %}
+        <button class="btn small secondary">{% trans "Forget" %}</button></form></li>{% endfor %}</ul>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="device_forget"><button class="btn small danger" data-confirm="{% trans 'Forget every remembered device?' %}">{% trans "Forget them all" %}</button></form>
+    {% else %}<p class="small muted">{% trans "No device is remembered: every sign-in asks for a code." %}</p>{% endif %}
+    <p class="hint">{% trans "A remembered device spares the code at sign-in only. Before a decision, the platform always asks for a code." %}</p>
   </section>
   <section class="section">
     <h2>{% trans "API token" %}</h2>

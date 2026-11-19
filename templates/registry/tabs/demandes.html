@@ -3,8 +3,14 @@
   <section class="section">
     <div class="section-head"><h2>{% trans "Requests and authorizations" %}</h2>
       <span class="small muted">{% trans "The requesting role never decides. Every approval produces an authorization with an expiry and a public verification code." %}</span></div>
+    {% if requests %}<div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#request-list" role="search" aria-label="{% trans 'Search among the requests' %}">
+      <div class="grow"><label for="rfq">{% trans "Search" %}</label><input id="rfq" type="search" data-filter-text placeholder="{% trans 'Kind of request, reference' %}"></div>
+      <div><label for="rfs">{% trans "State" %}</label><select id="rfs" data-filter-attr="status"><option value="">{% trans "all" %}</option>{% for value, label in request_statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="go"><span class="small muted" data-filter-count aria-live="polite"></span> <button type="button" class="btn small secondary" data-filter-reset>{% trans "Clear" %}</button></div>
+    </div>{% endif %}
+    <div id="request-list">
     {% for r in requests %}
-    <article id="r{{ r.pk }}" style="border-top:1px solid var(--line);padding:12px 0">
+    <article id="r{{ r.pk }}" data-row data-status="{{ r.status }}" style="border-top:1px solid var(--line);padding:12px 0">
       <div class="section-head" style="margin:0">
         <div><b>{{ r.type.label }}</b> <span class="code">{{ r.reference }}</span> <span class="conf">{{ r.confidentiality }}</span>
           <div class="small muted">{% trans "Requested by" %} <span class="role">{{ r.requester_role }}</span>{% if r.submitted_at %} — <time>{{ r.submitted_at|date:"d/m H:i" }}</time>{% endif %}
@@ -49,6 +55,7 @@
       </div>
     </article>
     {% empty %}<p class="empty">{% trans "No request visible to your roles." %}</p>{% endfor %}
+    </div>
   </section>
   <aside>
     {% if creatable %}

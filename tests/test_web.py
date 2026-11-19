@@ -54,6 +54,11 @@ def test_pages_render_for_every_role(client, world):
 def test_mfa_is_enforced_for_harbour_master(client, world):
     client.force_login(world.users["CAP"])
     response = client.get("/")
+    # no page without a second factor: the code by e-mail when the port accepts it (v1.9), else the enrolment
+    assert response.status_code == 302 and "/compte/mfa/verifier/" in response["Location"]
+    world.port.second_factor = "TOTP_ONLY"
+    world.port.save()
+    response = client.get("/")
     assert response.status_code == 302 and "/compte/mfa/activer/" in response["Location"]
 
 

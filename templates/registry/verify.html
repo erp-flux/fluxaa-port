@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load i18n %}
+{% extends "base.html" %}{% load i18n tz %}
 {% block title %}{% trans "Verify an authorization" %}{% endblock %}
 {% block content %}
 <div class="loginbox" style="max-width:560px">
@@ -16,7 +16,7 @@
         <dt class="label">{% trans "Port" %}</dt><dd>{{ info.port }}</dd>
         <dt class="label">{% trans "Vessel" %}</dt><dd>{{ info.vessel }} — IMO {{ info.imo }}</dd>
         <dt class="label">{% trans "Issued by" %}</dt><dd>{{ info.issuer_role }}</dd>
-        <dt class="label">{% trans "Validity" %}</dt><dd><time>{{ info.valid_from|date:"d/m/Y H:i" }}</time> → <time>{{ info.valid_until|date:"d/m/Y H:i" }}</time> UTC</dd>
+        <dt class="label">{% trans "Validity" %}</dt><dd>{% timezone "UTC" %}<time>{{ info.valid_from|date:"d/m/Y H:i" }}</time> → <time>{{ info.valid_until|date:"d/m/Y H:i" }}</time>{% endtimezone %} UTC</dd>
       </dl>
     </div>
     {% else %}<div class="flash error" style="margin-top:16px">{% trans "No authorization matches this code." %}</div>{% endif %}

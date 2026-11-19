@@ -20,6 +20,10 @@
       {% if full %}<a class="btn secondary small" href="{% url 'registry:statement_preview' call.pk %}" target="_blank" rel="noopener">{% trans "Statement of facts" %}</a>{% endif %}
       <a class="btn secondary small" href="{% url 'registry:form_list' call.pk %}">{% trans "Forms" %}</a>
       {% if "COM" in actor.roles or "DIR" in actor.roles %}<a class="btn secondary small" href="{% url 'registry:export_call' call.pk %}">{% trans "Export" %}</a>{% endif %}
+      {% if full %}<a class="btn secondary small" href="{% url 'terminal:parcels' call.pk %}">{% trans "Parcels" %}{% if parcel_count %} <span class="count">{{ parcel_count }}</span>{% endif %}</a>{% endif %}
+      {% if finance.proforma %}<a class="btn secondary small" href="{% url 'finance:proforma' call.pk %}">{% trans "Port dues" %}</a>{% endif %}
+      {% if finance.account %}<a class="btn secondary small" href="{% url 'finance:account' call.pk %}">{% trans "Port account" %}{% if finance.account_waiting %} <span class="count">1</span>{% endif %}</a>{% endif %}
+      {% if finance.laytime %}<a class="btn secondary small" href="{% url 'finance:laytime' call.pk %}">{% trans "Laytime" %}</a>{% endif %}
     </div>
   </div>
 
@@ -50,6 +54,9 @@
     <div><dt>T1</dt><dd>{{ call.t1|date:"d/m H:i"|default:"—" }}</dd></div>
     <div><dt>{% if call.atd %}{% trans "Departure" %}{% else %}ETD{% endif %}</dt><dd class="{% if not call.atd and call.etd %}estimate{% endif %}">{% if call.atd %}{{ call.atd|date:"d/m H:i" }}{% else %}{{ call.etd|date:"d/m H:i"|default:"—" }}{% endif %}</dd></div>
   </dl>
+
+  {% include "planning/_call.html" %}
+  {% include "compliance/_call.html" %}
 
   <nav class="tabs" aria-label="{% trans 'Sections of the call' %}">
     {% for key, label in tabs %}<a href="?tab={{ key }}" {% if tab == key %}aria-current="page"{% endif %}>{{ label }}{% if key == "taches" and counts.taches %}<span class="count">{{ counts.taches }}</span>{% endif %}{% if key == "contestations" and counts.contestations %}<span class="count">{{ counts.contestations }}</span>{% endif %}</a>{% endfor %}

@@ -211,3 +211,103 @@ def port_digest(port, actor, *, visible_calls, now=None) -> tuple[dict, list[str
     digest["indicators_90_days"] = {k["code"]: {"label": k["label_en"], "value": k["value"]} for k in indicators["kpis"]}
     inventory.append("indicators:90d")
     return digest, inventory
+
+
+# ============================================================================ v1.9 — the port as one party reads it
+def role_digest(port, actor, *, visible_calls, now=None) -> tuple[dict, list[str]]:
+    """The calls of a party as the registry shows them to its role: every object goes through the rights of the
+    screens (requests, tasks, milestones, alerts, cargo). Nothing of another organisation's calls; no person; no N4."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.registry.models import ACTIVE_STATUSES, Alert, CallStatus, RequestStatus
+    from apps.registry.services.context import actor_for_call
+    from apps.registry.services.errors import NotVisible
+
+    now = now or timezone.now()
+    inventory = [f"port:{port.code}"]
+    calls = (visible_calls.exclude(status=CallStatus.DRAFT).filter(status__in=ACTIVE_STATUSES)
+             | visible_calls.filter(status=CallStatus.DEPARTED, atd__gte=now - timedelta(hours=24)))
+    rows, alerts = [], []
+    for call in calls.select_related("vessel", "berth").order_by("eta")[:60]:
+        try:
+            reader = actor_for_call(call, user=actor.user)
+        except NotVisible:
+            continue
+        inventory.append(f"call:{call.pk}")
+        full = rights.can_see_full_call(reader)
+        mine = [{"code": t.code, "title": t.title_en, "blocking": t.is_blocking, "due_at": _iso(t.due_at), "alert": t.alert_level}
+                for t in rights.visible_tasks(reader, call).filter(status=TaskStatus.PENDING).order_by("due_at")
+                if set(t.all_roles) & set(reader.roles)][:12]
+        pending = [{"type": r.type.code, "label": r.type.label_en, "status": r.status, "submitted_at": _iso(r.submitted_at)}
+                   for r in rights.visible_requests(reader, call)
+                   if r.status in (RequestStatus.SUBMITTED, RequestStatus.UNDER_REVIEW, RequestStatus.INFO_REQUIRED) and _not_n4(r)]
+        last = next(iter(sorted((m for m in rights.visible_milestones(reader, call) if not m.is_conflict),
+                                key=lambda m: m.declared_at, reverse=True)), None)
+        rows.append({
+            "reference": call.reference, "status": call.status, "vessel": call.vessel.name, "imo": call.vessel.imo,
+            "your_roles_on_this_call": sorted(reader.roles), "operating_area": call.requested_berth_kind,
+            "berth": call.berth.code if call.berth else None, "operations": list(call.template_codes),
+            "product": call.product if full else None,
+            "declared_quantity": str(call.quantity) if full and call.quantity is not None else None,
+            "unit": call.quantity_unit if full else None,
+            "eta": _iso(call.eta), "etb": _iso(call.etb), "etd": _iso(call.etd), "ata": _iso(call.ata), "atb": _iso(call.atb),
+            "atd": _iso(call.atd),
+            "last_milestone": {"type": last.type.code, "label": last.type.label_en, "declared_at": _iso(last.declared_at)} if last else None,
+            "your_open_tasks": mine, "requests_waiting_you_may_read": pending,
+        })
+        for a in Alert.objects.filter(call=call, emitted_at__gte=now - timedelta(hours=24)).order_by("-emitted_at")[:10]:
+            if rights.alert_visible(reader, a):
+                alerts.append({"call": call.reference, "kind": a.kind, "blocking": a.blocking, "message": a.message_en,
+                               "emitted_at": _iso(a.emitted_at)})
+    digest = {"port": {"code": port.code, "name": port.name, "time_zone": port.timezone, "now": _iso(now)},
+              "your_roles": sorted(actor.roles), "your_calls": rows, "alerts_24h": alerts[:40]}
+    return digest, inventory
+
+
+def incident_digest(incident) -> tuple[dict, list[str]]:
+    """The file of a safety incident (security incidents live in the N4 space and never come here): roles, no person."""
+    from apps.safety import catalog
+
+    inventory = [f"incident:{incident.pk}"]
+    entries = [{"kind": e.kind, "at": _iso(e.at), "by_role": e.by_role or None, "text": e.text} for e in incident.entries.all()]
+    actions = [{"kind": a.kind, "description": a.description, "status": a.status, "due_date": a.due_date.isoformat() if a.due_date else None}
+               for a in incident.actions.all()]
+    digest = {
+        "reference": incident.reference, "category": catalog.CATEGORY.get(incident.category, (incident.category, "", incident.category))[2],
+        "severity": incident.get_severity_label("en"), "title": incident.title, "occurred_at": _iso(incident.occurred_at),
+        "reported_at": _iso(incident.reported_at), "place": incident.location or None,
+        "vessel": incident.vessel_label or (incident.vessel.name if incident.vessel_id else None),
+        "call": incident.call.reference if incident.call_id else None, "description": incident.description,
+        "details": {k: v for k, v in (incident.details or {}).items() if v not in ("", None, [])},
+        "file": entries, "follow_up_actions": actions,
+    }
+    return digest, inventory + [f"incident_entry:{e.pk}" for e in incident.entries.all()]
+
+
+def activity_digest(activity) -> tuple[dict, list[str]]:
+    digest = {
+        "reference": activity.reference, "kind": activity.type.name_en, "family": activity.type.family, "title": activity.title,
+        "held_at": _iso(activity.held_at or activity.starts_at), "place": activity.location or None,
+        "objectives": activity.objectives or None, "scenario": activity.scenario or None,
+        "agenda": [{"item": a.get("title", ""), "notes": a.get("notes", "")} for a in (activity.agenda or [])],
+        "organisations_present": [a.get("org") for a in (activity.attendance or []) if a.get("present") and a.get("org")],
+        "evaluation": {"result": (activity.evaluation or {}).get("result"), "summary": (activity.evaluation or {}).get("summary")},
+        "notes_already_written": activity.minutes or None,
+    }
+    return digest, [f"activity:{activity.pk}"]
+
+
+def report_digest(report: dict) -> tuple[dict, list[str]]:
+    """A report of the centre as its reader has it: figures and tables, without the links."""
+    sections = []
+    for s in report["sections"]:
+        if s["kind"] == "kpis":
+            sections.append({"title": s["title"], "figures": [{"label": k["label"], "value": k["value"], "note": k["hint"]} for k in s["kpis"]]})
+        elif s["kind"] == "table":
+            sections.append({"title": s["title"], "columns": [c["label"] for c in s["columns"]], "rows": s["rows"][:80],
+                             "total": s["total"] or None, "rows_not_sent": max(len(s["rows"]) - 80, 0)})
+    digest = {"title": report["title"], "selection": report["subtitle"], "filters": report["filters"], "scope": report["scope"],
+              "computed_at": report["generated_at"], "port": report["port"], "sections": sections}
+    return digest, [f"report:{report['code']}:{report['sha256'][:16]}"]

@@ -19,6 +19,7 @@ from .core import (  # noqa: F401
     for_call,
     grouped,
     issue,
+    keyed_sections,
     offered,
     qr,
     render,

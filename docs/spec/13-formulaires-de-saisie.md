@@ -39,17 +39,21 @@ Tous les formulaires par lesquels une personne écrit dans le registre : pour ch
 
 | Champ | Libellé FR / EN | Type | Obligatoire | Valeurs, validation | Source / défaut |
 | --- | --- | --- | --- | --- | --- |
-| `code` | Code à six chiffres / Six-digit code | text `inputmode=numeric` | oui | TOTP RFC 6238, 6 chiffres (espaces tolérés), fenêtre de tolérance d'un pas | application d'authentification |
+| `code` | Code à six chiffres / Six-digit code | text `inputmode=numeric`, `autocomplete=one-time-code` | oui | 6 chiffres (espaces tolérés) : TOTP RFC 6238 avec une fenêtre de tolérance d'un pas, ou — vérification seulement, 1.9 — le code envoyé par courriel, valable 10 minutes, une fois | application d'authentification ou courriel |
+| `method` (1.9, vérification) | — | hidden, ou `?method=` | non | `totp` ou `email` ; une méthode que le compte n'a pas ou que le port refuse est ramenée à la première disponible | l'application si elle est activée, sinon le courriel |
+| `remember` (1.9, vérification) | Se souvenir de cet appareil pendant 30 jours / Remember this device for 30 days | checkbox | non | `on` ; proposé seulement si `FLUXAA_MFA_REMEMBER_DAYS` > 0 | décoché |
+| `action` (1.9, vérification) | Envoyer un nouveau code / Send a new code | bouton | non | `resend` : nouvel envoi par courriel (un par minute, six par heure) | — |
 | `current_code` | Code de l'application actuelle / Code of your current application | text | oui si remplacement | code de l'ancienne application (`mfa.verify_user`) | — |
 | `next` | — | hidden | non | retour | `/` |
 
-**Activation** : le secret en attente est généré en session (`mfa_pending_secret`) et montré en QR (`otpauth://`) et en clair ; au bon code, il est chiffré (`FLUXAA_SIGNING_KEY`) et enregistré, la session est marquée vérifiée (`mfa.mark_session`), écriture d'audit `mfa.enabled` ou `mfa.changed`, courriel à la personne (*une nouvelle application vient d'être enregistrée…*). **Vérification** : au bon code, session marquée vérifiée (`mfa_verified_at`, clé régénérée) et retour à `next`. **Refus** : *Le code n'est pas valide* ; 5 codes faux → *Trop de codes incorrects…* (429) pendant 15 min, le bon code compris ; un remplacement sans le code de l'ancienne application est refusé (un mot de passe seul ne suffit jamais à prendre le second facteur).
+**Activation** : le secret en attente est généré en session (`mfa_pending_secret`) et montré en QR (`otpauth://`) et en clair ; au bon code, il est chiffré (`FLUXAA_SIGNING_KEY`) et enregistré, la session est marquée vérifiée (`mfa.mark_session`), écriture d'audit `mfa.enabled` ou `mfa.changed`, courriel à la personne (*une nouvelle application vient d'être enregistrée…*). **Vérification** : au bon code, session marquée vérifiée (`fluxaa_mfa_verified_at`, méthode, clé régénérée), appareil mémorisé si la case est cochée (cookie `fluxaa_device`), écriture d'audit `mfa.verified`, retour à `next` ; en méthode courriel, l'ouverture de la page envoie le code s'il n'y en a pas un valable en attente. **Refus** : *Le code n'est pas valide* (application) ou *Le code n'est pas valide, ou il a expiré. Demandez-en un nouveau si besoin* (courriel) ; 5 codes faux → *Trop de codes incorrects…* (429) pendant 15 min, le bon code compris ; *Un code a été envoyé il y a moins d'une minute : vérifiez votre boîte de réception…* ; *Trop de codes demandés. Patientez jusqu'à une heure, ou utilisez une autre méthode* (429) ; un remplacement sans le code de l'ancienne application est refusé (un mot de passe seul ne suffit jamais à prendre le second facteur).
 
 ### Mon compte — `POST /compte/` (`core.profile`)
 
 | Champ | Libellé FR / EN | Type | Obligatoire | Valeurs, validation | Source / défaut |
 | --- | --- | --- | --- | --- | --- |
-| `action` | — | hidden | oui | `digest` (préférence de notification), `token` (créer ou remplacer le jeton d'API), `revoke` (révoquer le jeton) | bouton pressé |
+| `action` | — | hidden | oui | `digest` (préférence de notification), `token` (créer ou remplacer le jeton d'API), `revoke` (révoquer le jeton), `device_forget` (1.9 : oublier un appareil mémorisé) | bouton pressé |
+| `device` (1.9) | — | hidden | non | identifiant de l'appareil à oublier ; absent : tous les appareils de la personne | ligne de l'appareil |
 | `notify_digest_only` | Récapitulatif quotidien pour les tâches normales / Daily digest for normal tasks | checkbox | non | `on` ; les tâches bloquantes et les escalades partent toujours immédiatement | `User.notify_digest_only` |
 
 **Effets** : `digest` enregistre la préférence ; `token` supprime l'ancien jeton, en crée un nouveau affiché une seule fois, écriture d'audit `api_token.created` ; `revoke` supprime le jeton. **Refus** : un rôle soumis au second facteur sans session forte est renvoyé vers la vérification avant de créer un jeton.
@@ -304,12 +308,15 @@ Depuis la 1.5, chaque tâche en attente de la personne porte sur sa ligne de l'o
 
 **Qui** : pour une décision, une demande ou une tâche attendue par un point d'arrêt, seul le rôle affecté (jamais un corôle ni le demandeur) ; pour une tâche conjointe, seule la capitainerie avec second facteur ; sinon le rôle, ses corôles et la capitainerie. **Effets** : statut `NA`, `na_reason`, journal `task.not_applicable`. **Refus** : *Un motif est requis* ; *Cette tâche est déjà close* ; *Cette tâche ne peut être déclarée sans objet* ; escale close.
 
-### Contresigner ou contester une tâche — `task_countersign` (`tasks.countersign_task`) — corôle d'une tâche faite (API `POST …/tasks/<id>/countersign/`, non exposé dans la fiche)
+### Contresigner ou contester une tâche — `task_countersign` (`tasks.countersign_task`) — corôle d'une tâche faite, autre que celui qui l'a faite (onglet Tâches, *Contresigner*, depuis la 1.8 ; API `POST …/tasks/<id>/countersign/`)
 
-| `task_id` | `contest` = `1` pour contester | `comment` (obligatoire pour une contestation) |
-| --- | --- | --- |
+| Champ | Libellé | Type | Obligatoire | Valeurs |
+| --- | --- | --- | --- | --- |
+| `task_id` | — | hidden | oui | tâche faite, non conjointe, visible du rôle |
+| `comment` | Commentaire (facultatif pour contresigner, obligatoire pour contester) / Comment (optional to countersign, required to contest) | text | pour contester | libre |
+| `contest` | boutons *Contresigner* (`0`) / *Contester* (`1`, confirmation) | submit | oui | `0` ou `1` |
 
-**Effets** : `TaskSignature` `COUNTERSIGNED` ou `CONTESTED`, journal `task.countersigned`. **Refus** : *Les tâches conjointes se signent, ne se contresignent pas* ; *Seule une tâche faite peut être contresignée* ; *Votre rôle a déjà répondu*.
+Offert sur la ligne d'une tâche **faite**, non conjointe, à un co-rôle autre que celui qui l'a faite et qui n'a pas encore répondu, escale non close. **Effets** : `TaskSignature` `COUNTERSIGNED` ou `CONTESTED`, journal `task.countersigned` ; une contestation ouvre un différend (`TASK`) avec le rôle qui a fait la tâche ; l'état de la ligne affiche *contresignée par : …* / *contestée par : …*. **Refus** : *Les tâches conjointes se signent, ne se contresignent pas* ; *Seule une tâche faite peut être contresignée* ; *Votre rôle a déjà répondu* ; escale close.
 
 ### Ajouter une tâche ad hoc — `task_adhoc` (`tasks.create_ad_hoc_task`) — AGE, CAP
 
@@ -436,9 +443,9 @@ Sans formulaire : une autorisation échue passe la demande à `EXPIRED` (journal
 | `document_id` | — | hidden | oui | document `ISSUED` visible, dont `required_signers` contient un rôle de la personne non encore signé | — |
 | `signature_image` | Signature manuscrite (facultative) / Hand-drawn signature | hidden (canvas `sigpad`, bouton *Effacer*) | non | data URL `data:image/png;base64,` de 400 000 caractères au plus | vide |
 
-**Effets** : `DocumentSignature` (rôle, libellé du signataire, `signed_at`, `document_sha256` de la version exacte, image, sceau), journal `document.signed` ; quand tous les rôles requis ont signé : statut `SIGNED` (document figé : plus de nouvelle version), journal `document.fully_signed`, tâche liée close. **Refus** : *Seul un document émis en attente de signatures peut être signé* ; *Image de signature invalide* ; aucun rôle signataire en attente ; escale close.
+**Effets** : `DocumentSignature` (rôle, libellé du signataire, `signed_at`, `document_sha256` de la version exacte, image, sceau), journal `document.signed` ; quand tous les rôles requis ont signé : statut `SIGNED` (cette version est figée ; un changement crée une nouvelle version), journal `document.fully_signed` ; si le port exige des signatures pour ce type, la tâche liée — ou, à défaut, la seule tâche en attente de ce type assignée à l'émetteur (rôle ou co-rôle) — est close (1.8 : jamais la tâche d'une autre partie). **Refus** : *Seul un document émis en attente de signatures peut être signé* ; *Image de signature invalide* ; aucun rôle signataire en attente ; escale close.
 
-### Annuler — `document_cancel` (`documents.cancel_document`) — l'émetteur (même organisation)
+### Annuler — `document_cancel` (`documents.cancel_document`) — l'émetteur (même organisation) — onglet Documents, *Annuler* sur la ligne du document (depuis la 1.8), confirmation
 
 | Champ | Libellé | Type | Obligatoire | Valeurs, validation | Défaut |
 | --- | --- | --- | --- | --- | --- |
@@ -617,10 +624,24 @@ Sans formulaire. Chaque consultation est inscrite au journal d'accès (`download
 
 | Champ | Libellé | Type | Obligatoire | Valeurs, validation | Défaut |
 | --- | --- | --- | --- | --- | --- |
-| `code` | — | hidden (bouton *Émettre et déposer* de la ligne) | oui | code d'un des 94 formulaires offert à l'escale (`forms.offered` : rôles, opérations, **nature de cargaison** et gabarits du formulaire) et émis par un rôle de la personne | — |
+| `code` | — | hidden (bouton *Déposer tel quel* de la ligne ; *Émettre et déposer* avant la 1.8) | oui | code d'un des 94 formulaires offert à l'escale (`forms.offered` : rôles, opérations, **nature de cargaison** et gabarits du formulaire) et émis par un rôle de la personne | — |
 | `as_role` (API) | — | — | non | quand la personne tient plusieurs rôles du formulaire | premier rôle tenu (ordre alphabétique) |
 
-**Effets** : rendu HTML du formulaire prérempli (`forms.render`), déposé par `documents.upload_document` comme document généré du type du formulaire, nom `<référence>_<code>.html`, titre `<titre FR> / <titre EN> — <référence>`, numéro `CODE-RÉFÉRENCE-nn`, version n + 1 du document de même titre encore émis ou signé, confidentialité du type, signataires du type ; journal `document.issued`. L'aperçu (`/escales/<id>/formulaires/<code>/`) est libre et ne dépose rien. Le formulaire *Connaissement — données d'émission* passe par le verrou `BL_ISSUE`. Les dépôts automatiques (acte de chaque décision, NOR, time sheet) sont décrits en 4.2. **Refus** : *Formulaire inconnu* ; *Ce formulaire n'est pas généré par votre rôle* ; *Ce formulaire ne s'applique pas aux opérations de cette escale* (ni à sa nature de cargaison) ; refus du verrou du connaissement ; escale close ; accès sans droit d'agir sur les documents (1.5).
+**Effets** : rendu HTML du formulaire prérempli (`forms.render`), déposé par `documents.upload_document` comme document généré du type du formulaire, nom `<référence>_<code>.html`, titre `<titre FR> / <titre EN> — <référence>`, numéro `CODE-RÉFÉRENCE-nn`, version n + 1 du document de même titre encore émis ou signé **déposé par la même partie** (1.8 ; une autre partie dépose le sien, version 1), confidentialité du type, signataires du type ; journal `document.issued`. L'aperçu (`/escales/<id>/formulaires/<code>/`) est libre et ne dépose rien. Le formulaire *Connaissement — données d'émission* passe par le verrou `BL_ISSUE`. Les dépôts automatiques (acte de chaque décision, NOR, time sheet) sont décrits en 4.2. **Refus** : *Formulaire inconnu* ; *Ce formulaire n'est pas généré par votre rôle* ; *Ce formulaire ne s'applique pas aux opérations de cette escale* (ni à sa nature de cargaison) ; refus du verrou du connaissement ; escale close ; accès sans droit d'agir sur les documents (1.5).
+
+### Remplir un formulaire en ligne — `form_fill` (`/escales/<id>/formulaires/<code>/remplir/`, `fill.save`, `fill.submit`, `fill.discard`) — rôles du formulaire (1.8)
+
+| Champ | Libellé | Type | Obligatoire | Valeurs, validation | Défaut |
+| --- | --- | --- | --- | --- | --- |
+| `v_f-…` | libellé du champ | text (textarea pour un champ large) | non | 2 000 caractères au plus | la valeur du registre, sinon la dernière édition de la partie |
+| `v_t-…` | colonne du tableau | text | non | cellule vide d'une ligne du registre, ou ligne vierge ; 2 000 caractères | — |
+| `v_c-…` | point de contrôle — colonne | select | non | vide (☐), `YES` (✔), `NO` (✘), `NA` (n/a) | la réponse du registre (alors non modifiable) |
+| `v_c-…` (remarque) | Remarques | text | non | 2 000 caractères | — |
+| `as_role` | Agir en tant que | select | si plusieurs rôles du formulaire | un rôle du formulaire tenu par la personne | premier rôle tenu |
+| `signature_image` | Signature manuscrite (facultative) | canvas → PNG en base64 | non | `data:image/png;base64,…`, 400 000 caractères au plus | — |
+| `do` | *Enregistrer le brouillon* (`save`, aussi Entrée) / *Soumettre* (`submit`) / *Soumettre et signer* (`submit_sign`) / *Abandonner le brouillon* (`discard`) | submit | oui | — | `save` |
+
+**Effets** : `save` met à jour le brouillon (`FormEntry` `DRAFT`, de l'organisation ou du lien d'accès), créé à la première saisie à partir de la dernière édition de la même partie ; `submit` dépose le formulaire rempli (`forms.issue` avec les valeurs et les signataires de `fill.signers_for`), passe l'entrée à `SUBMITTED` liée au document, journal `form.submitted` (plus `document.issued`), notification de signature aux rôles signataires ; `submit_sign` signe en plus (`document.signed`) ; `discard` passe l'entrée à `DISCARDED`. Un refus rend la page telle que saisie, avec le message. **Refus** : *Votre accès à cette escale est en lecture seule* ; *Ce formulaire n'est pas généré par votre rôle* (et 404 en lecture) ; *Une case du formulaire prend l'un des états proposés* ; *Rien à déposer : le formulaire est vide* ; *Votre rôle ne signe pas ce formulaire* ; *Ce brouillon appartient à une autre personne* ; *Cette saisie n'est plus un brouillon* ; *Image de signature invalide* ; signature sur une escale close. Les listes de contrôle navire/terre renvoient à leur page.
 
 ### Assistant — actions `ai.*` — port dont `ai_assistance_enabled` est vrai ; jamais par un lien d'accès ; l'assistant propose, une personne valide
 
@@ -685,3 +706,220 @@ Les écrans de réglage n'ont pas de connexion propre : celle de la plateforme s
 | Abonnements webhook | `WebhookSubscription` | `name`, `url`, `actions` (vide = toutes les actions N1), `is_active`, `secret` (lecture) | publication signée des événements du journal (API) |
 
 Les catalogues livrés pour chaque port (gabarits M0–M9, MA2 et MA3 — le module A1 de sûreté vit dans l'espace sûreté, jalons, demandes, documents, causes, points d'arrêt, parties) sont dans l'onglet *Catalogues* ; la commande `bootstrap_ports` les installe et `load_demo` charge le jeu de démonstration.
+
+## 13.9 Fiche navire, tirants d'eau, sûreté de l'escale et sécurité du port (1.7)
+
+Les dates et heures de ces formulaires suivent la règle de leur écran : la déclaration de sûreté et le niveau de sûreté sont saisis à l'heure du port (`parse_local`) ; depuis la 1.9 les incidents et les activités le sont aussi, comme le disent leurs libellés (*Survenu le (heure du port)*, *Début (heure du port)*, *Tenue le (heure du port)*) — jusqu'à la 1.8 ces heures étaient lues en UTC alors que les pages les affichaient à l'heure du port, sans effet à Freetown et à Lomé (UTC), fausses ailleurs.
+
+### Fiche navire — `/navires/<id>/` (`vessels.update`) — CAP, APO ; l'agence pour les navires de ses escales (ou un navire qu'elle a annoncé et qui n'a pas encore d'escale)
+
+| Champ | Type | Validation |
+| --- | --- | --- |
+| `flag`, `vessel_type`, `call_sign`, `mmsi`, `class_society`, `pi_club`, `owner_name`, `manager_name`, `company_imo`, `cso_name`, `cso_phone`, `issc_issuer` | text | 160 caractères |
+| `built_year`, `gt`, `nt`, `dwt`, `displacement_t`, `light_displacement_t` | entier | positif ; année de 1900 à l'année + 3 |
+| `loa_m`, `lbp_m`, `beam_m`, `depth_m`, `draft_m`, `tpc`, `manifold_height_m`, `air_draft_m`, `crane_swl_t` | décimal (point ou virgule) | positif |
+| `issc_valid_until` | date | AAAA-MM-JJ |
+
+Un champ vidé exprès efface la valeur ; un champ absent n'est pas touché. **Refus** : bau ≥ LHT ; longueur entre perpendiculaires > LHT ; jauge nette > jauge brute ; déplacement lège ≥ déplacement ; tirant d'eau d'été ≥ creux ; année invraisemblable. **Remarques** (enregistré, à confirmer) : déplacement − lège ≠ port en lourd (écart > 10 % ou 500 t) ; rapport LHT / bau hors de 3 à 9,5 ; tirant d'eau d'été > LHT / 6 ; TPC supérieur au rectangle LHT × bau. Journal `vessel.updated` avec les champs changés. Les mêmes champs, préfixés, figurent à l'annonce d'un navire nouveau.
+
+### Déclarer un tirant d'eau — `draught_declare` (`draughts.declare`) — AGE, NAV (déclaré), SVC (pilote), CAP (pilote, mesuré), APO et TER (mesuré), INS (expertise) ; onglet Aperçu
+
+| Champ | Type | Obligatoire | Valeurs |
+| --- | --- | --- | --- |
+| `condition` | select | oui | `ARRIVAL`, `OPERATION`, `DEPARTURE` |
+| `fwd`, `aft` | décimal (m) | oui | — |
+| `mid` | décimal (m) | non | moyenne des moyennes avec le milieu |
+| `displacement` | entier (t) | non | — |
+| `density` | décimal | non | densité de l'eau, 0,990 à 1,060 t/m³ (1,025 eau de mer, 1,000 eau douce) |
+| `source` | select | non | une source permise au rôle (défaut : la première) |
+| `note` | text | non | 300 caractères |
+
+**Effets** : une ligne `CallDraught` en ajout seul (la dernière de chaque phase fait foi), journal `draught.stated` ; un dépassement de limite (poste, pied de pilote) avertit la capitainerie et l'agence. **Refus** : rôle ou source non permis ; avant ou arrière manquant ; nombre illisible ; escale close.
+
+### Déclaration de sûreté — `/escales/<id>/surete/` (côté navire : AGE, NAV) et `/surete/<référence>/` (côté installation : SUR, CAP)
+
+Côté navire, `action` = `open` (demander), `amend` (modifier, `reference`), `sign` (signer pour le navire, `reference`, `signatory`). Champs (`dos_…`) : `interface` (`SHIP_FACILITY` / `SHIP_SHIP`), `ship_name`, `imo`, `flag`, `facility` ou `other_ship_name`, `other_ship_imo`, `other_ship_signatory`, `place`, `activities` (cases, liste du Code), `activity_note`, `reasons` (cases, A/5.2 et B/5.2–5.3), `reason_note`, `ship_level` et `facility_level` (1 à 3), `valid_from`, `valid_until`, `continuous`, `measure_<tâche>` pour chacune des onze tâches de l'appendice 1 (`FACILITY`, `SHIP`, `BOTH`), les contacts (`pfso_name`, `pfso_phone`, `facility_contact`, `master_name`, `sso_name`, `sso_phone`, `cso_name`, `cso_phone`, `company`), `annex`. Préremplis de l'escale et de la fiche navire (activités selon les opérations : M1 et M2 cargaison liquide, M3 cargaison liquide et navire à navire, M4 soutage, M6 déchets, M7 réparations, M8 personnes et provisions, M9 accostage à couple, vrac et marchandises diverses, conteneurs et rouliers). Côté installation, `action` = `dos_ack`, `dos_amend`, `dos_sign` (second facteur), `dos_refuse` (`reason`), `dos_close`, `attach` (`file`). **Refus** : navire et installation (ou autre navire) non nommés ; aucune activité ; aucun motif ; niveau hors de 1 à 3 ; fin avant le début ; pour signer : une tâche de sûreté sans réponse, les agents qui signent non nommés ou sans téléphone ni canal radio ; déclaration continue à deux niveaux différents ; durée d'une déclaration continue au-delà du plafond du port. **Remarques** : niveaux différents, niveau de l'installation différent de celui du port. Toute modification après signature rend les deux signatures caduques. Rien de la déclaration n'apparaît dans le registre opérationnel.
+
+### Niveau de sûreté du port — `/surete/niveau/` (`security_level.set_level`) — SUR, CAP, APO ; second facteur
+
+| Champ | Type | Obligatoire | Valeurs |
+| --- | --- | --- | --- |
+| `level` | select | oui | 1, 2, 3 |
+| `reason` | text | oui | 400 caractères |
+| `until` | datetime-local (heure du port) | non | dans le futur |
+
+**Effets** : `SecurityLevelChange` (ajout seul) avec l'ancien et le nouveau niveau, le motif, l'auteur et la fin prévue ; niveau du port changé ; journal `security.level_changed` lisible de tous ; chaque escale en cours en est avertie en temps réel. La fin prévue est affichée ; une fois passée, le niveau reste en vigueur et ceux qui le fixent sont rappelés une fois (étape `security_level` du planificateur) — la plateforme ne baisse jamais le niveau d'elle-même. **Refus** : rôle ; second facteur ; niveau hors de 1 à 3 ; motif vide ; fin passée ; date illisible. API : `POST /api/v1/security-level/` (`level`, `reason`, `valid_until` ISO 8601, en-tête `X-MFA-Code`).
+
+### Déclarer un incident — `/securite/incidents/nouveau/?category=<code>` (`incidents.report`) — toute personne d'un compte du port
+
+| Champ | Type | Obligatoire | Valeurs |
+| --- | --- | --- | --- |
+| `category` | caché (choisie sur la page précédente) | oui | une des 30 catégories |
+| `severity` | select | oui | `NEAR_MISS`, `MARINE_INCIDENT`, `LESS_SERIOUS`, `SERIOUS`, `VERY_SERIOUS` |
+| `occurred_at` | datetime-local (heure du port) | oui | pas dans le futur (5 min de tolérance) |
+| `title` | text | oui | 4 à 200 caractères |
+| `description` | textarea | oui | — |
+| `call` | select | non | une escale visible de la personne |
+| `vessel_label`, `location` | text | non | 160 / 200 caractères |
+| `f_<rubrique>` | selon la rubrique | non | texte, nombre, entier, date-heure, oui/non, liste ou cases ; une valeur hors liste ou un nombre invalide est refusé |
+
+**Effets** : catégorie d'exploitation → `Incident` `INC-<port>-<année>-<n>`, historique en ajout seul, journal `incident.reported` (CAP, APO, DIR), avis en temps réel à la capitainerie, l'autorité portuaire et la direction (*URGENT* si grave), et à l'agence et au terminal de l'escale ; catégorie de sûreté → dépôt chiffré dans l'espace sûreté, sans aucune trace dans le registre, la personne reçoit le numéro du dépôt. **Refus** : catégorie ou gravité absente ; titre trop court ; récit vide ; date future ; escale inconnue ou invisible ; dépôt par un lien d'accès.
+
+### Conduire un incident — `/securite/incidents/<id>/`, champ `do`
+
+| `do` | Qui | Champs | Effet |
+| --- | --- | --- | --- |
+| `ack` | CAP, APO, DIR | — | pris en charge ; le déclarant est averti |
+| `investigate` | idem | — | enquête |
+| `complement` | l'organisation déclarante ou CAP, APO, DIR | `text`, `f_<rubrique>` | ligne d'historique avec les rubriques changées ; la capitainerie est avertie |
+| `note` | CAP, APO, DIR | `text` | note interne |
+| `reclassify` | idem | `severity`, `reason` | gravité changée, motif tracé |
+| `share` | idem | `organization` | l'organisation lit et complète ; ses membres sont avertis |
+| `action` | idem | `description`, `owner_org` ou `owner_label`, `due_date`, `kind` | action de suivi ; l'incident passe en *actions* ; le responsable est averti |
+| `action_done` / `action_cancel` | le responsable / CAP, APO, DIR | `action`, `note` (obligatoire pour faire) | action close |
+| `close` | CAP, APO, DIR | `root_cause` (obligatoire si grave), `lessons` (obligatoire) | clos ; refusé tant qu'une action est ouverte |
+| `debrief` / `crisis` | organisateurs du type | — | retour d'expérience préparé (jour ouvré, 9 h) ou cellule de crise convoquée dans 30 minutes, rattachés à l'incident |
+
+### Activités — `/securite/activites/nouvelle/` et `/securite/activites/<id>/`
+
+Planifier (`activities.schedule`, rôles organisateurs du type, CAP, APO, DIR) : `type`, `title` (défaut : nom du type), `starts_at` (heure du port, pas plus d'une heure dans le passé), `ends_at` (défaut : durée du type), `location`, `call`, `objectives`, `scenario` (lu des seuls organisateur, SUR, CAP, APO pour un type confidentiel), `invited` (défaut : organisations des rôles invités du type) ; `do=programme` + `year` ébauche le programme de l'année (CAP, APO, DIR). Sur la fiche, `do` : `update` (mêmes champs, `agenda_title` / `agenda_notes`), `convene` (au moins un invité, début futur), `postpone` (`new_start`, `reason`), `cancel` (`reason`), `held` (`held_at`, présence `att_<organisation>`, `others` une personne par ligne, ordre du jour, `minutes`, notes `ev_<critère>` de 0 à 3, `summary` ; au moins un présent), `close` (compte rendu obligatoire ; évaluation obligatoire pour un exercice), `action`, `action_done`, `action_cancel`. Fréquences (`/securite/activites/types/`, CAP, APO, DIR) : `type`, `interval_days` et `max_gap_days` (1 à 3 650, vide = sans cycle), `is_active`.
+
+### Recherche et filtres des listes (GET)
+
+Incidents : `q`, `category`, `severity`, `status` (`open`, `CLOSED`), `date_from`, `date_to` (AAAA-MM-JJ), `late=1`. Activités : `q`, `type`, `status`, `family`, `date_from`, `date_to`, `show` (`planned`, `past`, `all`). Actions : `status`, `q`, `owner`, `origin` (`incident`, `activity`), `overdue=1`. Une valeur inconnue est ignorée.
+
+
+## 13.10 Formulaires de la version 1.9
+
+Chaque page de la 1.9 poste vers elle-même avec un champ caché `do` (ou `action` pour les rapports) qui nomme l'acte ; un refus est affiché en bandeau et rien n'est écrit. Les heures se tapent à l'heure du port (`datetime-local`), les nombres dans la forme de la langue (`1 250,50` ou `1,250.50`), une date impossible est refusée avec un message. Après l'écriture : bandeau *Enregistré.* et retour à la page.
+
+### Rapport — `GET` et `POST /rapports/<slug>/` (`reporting.views.report`)
+
+| Champ | Type | Valeurs, validation |
+| --- | --- | --- |
+| `from`, `to` | date | période ; défaut : les 30 derniers jours ; trois ans au plus ; une fin future ou une valeur illisible reviennent au défaut |
+| `day` | date | jour des *Mouvements du jour* ; défaut : aujourd'hui (heure du port) |
+| `call` | text | référence de l'escale (ou son identifiant) du *Dossier d'escale* |
+| `berth`, `terminal`, `agency` | select | un poste, un terminal, une agence du port ; une valeur d'un autre port est ignorée |
+| `cargo` | select | nature de cargaison (`CargoKind`) |
+| `format` | lien | `pdf` ou `xlsx` : le fichier au lieu de la page |
+| `action` (POST) | bouton | `archive` (conserver) ; `subscribe` avec `frequency` (`DAILY`, `WEEKLY`, `MONTHLY`) et `hour` (0 à 23, heure du port) ; `unsubscribe` ; `comment` (commentaire de l'assistant) |
+
+**Rapports conservés** — `GET /rapports/conserves/` : `report` (code), `q` (référence, titre, sélection, auteur) ; `GET /rapports/conserves/<référence>/?format=pdf|xlsx`.
+
+### Compte d'escale — `POST /escales/<pk>/compte/` (`finance.views.account`)
+
+| `do` | Qui | Champs | Refus |
+| --- | --- | --- | --- |
+| `open` | l'agent principal | `currency` (défaut : devise du barème du port) | *Le compte de cette escale est déjà ouvert* |
+| `add` | l'agent principal | `section` (une section du barème), `label`, `estimated`, `final`, `supplier`, `invoice_number`, `invoice_date`, `note`, `voucher` (fichier) | *Nommez la ligne du compte* ; *Choisissez la rubrique de la ligne* ; *Le prévisionnel est envoyé : une nouvelle ligne ne porte qu'un montant définitif* ; *Donnez un montant à la ligne, ou joignez sa pièce justificative* ; montant illisible ou négatif ; fichier vide ou trop gros |
+| `line` | l'agent principal | `line` et les mêmes champs | *Cette ligne a été retirée* ; *Le prévisionnel est envoyé au mandant : il n'est plus modifié. Saisissez le montant définitif* |
+| `withdraw` | l'agent principal | `line` | *Une ligne du prévisionnel envoyé reste au compte : donnez-lui un montant définitif de 0 et dites pourquoi dans sa note* |
+| `read` | l'agent principal, assistant activé | `line` (qui porte une pièce) | assistant indisponible |
+| `send_estimate` | l'agent principal | `advance` (provision demandée) | *Le prévisionnel est déjà envoyé* ; *Le prévisionnel n'a encore aucune ligne* ; *Aucun armateur ou affréteur n'est partie à cette escale : ajoutez d'abord le mandant aux parties* |
+| `advance` | l'agent principal | `amount`, `received_on` | *Le compte est approuvé : il n'est plus modifié* |
+| `send_final` | l'agent principal | — | *Le compte définitif est déjà envoyé* ; *Ces lignes n'ont pas encore de montant définitif (0 si rien n'a été dépensé) : …* |
+| `approve` | le mandant | — | *Aucun compte définitif n'attend votre réponse* |
+| `query` | le mandant | `text` | *Dites ce que vous contestez : la ligne, le montant, la pièce manquante* |
+
+Tout autre lecteur reçoit 404. `GET ?paper=pda|fda` : le papier du prévisionnel ou du définitif (`&format=pdf|xlsx`) ; `GET …/compte/piece/<line_id>/` : la pièce (`?inline=1` pour un type affichable).
+
+### Staries — `POST /escales/<pk>/staries/` (`finance.views.laytime_view`)
+
+| Champ | Type | Valeurs, validation | Défaut |
+| --- | --- | --- | --- |
+| `allowed_hours` | nombre | staries allouées en heures ; sinon `quantity` et `rate_per_day` (allouées = quantité ÷ cadence × 24) | — |
+| `notice_hours` | nombre | délai de préavis après la NOR | 6 |
+| `start_rule` | select | `NOR_NOTICE`, `ALL_FAST`, `START` | `NOR_NOTICE` |
+| `after_hours` | nombre | temps compté après la fin du transfert | 0 |
+| `demurrage_per_day`, `despatch_per_day`, `currency` | nombre, nombre, texte (3 lettres) | taux journaliers et devise | devise USD |
+| `count_SHIP`, `count_SHORE`, `count_WEATHER`, `count_THIRD`, `count_` | cases (avec le champ caché `counts`) | un arrêt imputé à ce côté compte-t-il dans les staries ? | navire : non ; terre, météo, tiers, non précisé : oui |
+| `do` | bouton | `compute` (défaut), `save` avec `name` (garder le scénario), `forget` avec `scenario`, `clauses` avec `clauses` (texte lu par l'assistant), `propose` | — |
+
+**Refus** : *Indiquez les staries allouées, en heures — ou la quantité et la cadence par jour dont elles se calculent* ; *Le registre n'a pas encore d'heure à partir de laquelle les staries peuvent courir (NOR, amarrage ou début du transfert)* ; chiffre illisible ou négatif ; *Nommez le scénario pour le conserver* ; `propose` : *Un décompte se propose une fois le transfert terminé*, *Personne ne tient le rôle « … » sur cette escale*, escale clôturée. `GET ?scenario=<id>` reprend un scénario ; `?paper=1` rend le décompte imprimable.
+
+### Plan des postes — `POST /port/planification/` (`planning.views.plan`) — CAP, APO
+
+| `do` | Champs | Refus |
+| --- | --- | --- |
+| `close` | `berth`, `starts_at`, `ends_at`, `kind` (`MAINTENANCE`, `WORKS`, `DREDGING`, `WEATHER`, `OTHER`), `reason` (3 caractères au moins) | *Choisissez le poste* ; *L'indisponibilité se termine après son début* ; *Dites pourquoi le poste est indisponible* |
+| `reopen` | `closure`, `reason` | — |
+
+`GET` : `day` (premier jour affiché), `days` (`3`, `7` ou `14`).
+
+### Planification d'une escale — `POST /escales/<pk>/planification/` (`planning.views.call_action`)
+
+| `do` | Qui | Champs | Refus |
+| --- | --- | --- | --- |
+| `rta` | CAP | `rta`, `reason` (3 caractères au moins) | *Le navire est arrivé* ; *L'heure d'arrivée demandée est dans le futur* ; *Dites pourquoi cette heure est demandée* |
+| `rta_ack` | l'agent principal, le capitaine | `request` | *Cette demande a été remplacée* |
+| `rta_cancel` | CAP | `request` | — |
+| `anchor` | CAP | `latitude`, `longitude` (degrés décimaux), `radius_m` (50 à 5 000, défaut 300), `berth` (zone de mouillage, facultatif) | coordonnée illisible ou hors limites ; *Rayon : entre 50 et 5 000 mètres* ; escale clôturée |
+| `anchor_release` | CAP | `position` | — |
+| `emergency` | CAP, second facteur | `kind` (`BERTHING`, `SHIFTING`, `UNBERTHING`), `reason` (10 caractères au moins), `place_from` (défaut : le poste tenu), `place_to`, `ordered_at` (vide : maintenant) | *Un mouvement d'urgence est ordonné par la capitainerie* ; *Un mouvement d'urgence s'ordonne pour une escale en cours* ; *En urgence, un navire est accosté, déhalé ou appareillé de son poste. Un départ du port garde son autorisation de sortie* ; *Dites ce qui rend le mouvement urgent* ; ordre futur ; ordre de plus d'un jour ; *Un ordre d'urgence est déjà en vigueur pour cette escale* |
+| `emergency_regularise` | CAP, APO | `movement`, `account` (30 caractères au moins) | *Ce mouvement d'urgence est déjà régularisé* ; *Rédigez le compte rendu : ce qui s'est passé, ce qui a été fait, comment cela s'est terminé* |
+
+### Mouvements — `POST /port/mouvements/?day=` (`planning.views.movements`) — SVC, CAP, APO
+
+| `do` | Champs | Refus |
+| --- | --- | --- |
+| `plan` | `call` (référence), `kind` (`ARRIVAL`, `BERTHING`, `SHIFTING`, `UNBERTHING`, `DEPARTURE`), `planned_at`, `place_from`, `place_to`, `note` | *Référence d'escale inconnue* ; *Choisissez une escale en cours ou attendue* ; *Indiquez l'heure du mouvement* |
+| `propose` | — | — (crée les mouvements que les heures estimées du jour impliquent et qui n'existent pas) |
+| `assign`, `confirm` | `movement`, `planned_at`, `resources` (plusieurs), `note` | *Ce mouvement est terminé* ; les conflits de moyens sont des avertissements, pas des refus |
+| `done`, `cancel` | `movement`, `reason` (annulation : 3 caractères au moins) | *Dites pourquoi le mouvement est annulé* |
+| `resource` | `resource` (modification), `kind` (`PILOT`, `TUG`, `MOORING`, `LAUNCH`), `name`, `detail`, `is_active`, `unavailable_from`, `unavailable_until`, `unavailable_reason` | nom manquant |
+
+### Main courante — `POST /port/main-courante/` (`planning.views.watch`) — CAP, APO
+
+`category` (`EVENT`, `INSTRUCTION`, `INFO`, `HANDOVER` ; une valeur inconnue devient `EVENT`), `text` (3 caractères au moins : *Rédigez la mention*), `call` (référence, facultative : *Référence d'escale inconnue*). `GET` : `q`, `category`, `date_from`, `date_to`.
+
+### Météo — `POST /port/meteo/` (`planning.views.weather`) — CAP, APO, TER, SVC
+
+| Champ | Type | Validation |
+| --- | --- | --- |
+| `berth` | select | un poste, ou vide : relevé du port, qui vaut pour chaque poste sans relevé propre plus récent |
+| `observed_at` | datetime-local | vide : maintenant |
+| `wind_kn`, `gust_kn` | nombre | 0 à 200, 0 à 250 nœuds |
+| `wind_dir_deg` | nombre | 0 à 360 |
+| `swell_m`, `current_kn`, `visibility_nm` | nombre | 0 à 30 m, 0 à 20 nœuds, 0 à 50 NM |
+| `note` | text | 200 caractères |
+
+**Refus** : *Donnez au moins un relevé : vent, rafales, houle, courant ou visibilité* ; valeur illisible ou hors limites ; *Un relevé est saisi par la capitainerie, un terminal ou les services nautiques*.
+
+### Certificat d'un navire — `POST /navires/<pk>/certificats/` (`compliance.views.certificate`) — AGE, CAP, APO
+
+`kind` (une des vingt natures, chapitre 4 § 4.11.3), `name` (obligatoire pour `OTHER`), `number`, `issued_by`, `issued_on`, `expires_on` ; `do=supersede` avec `certificate` retire un certificat du registre courant (il est gardé, marqué remplacé). **Refus** : *Choisissez le certificat* ; *Nommez le certificat* ; *Un certificat expire après sa délivrance*.
+
+### Listes de contrôle — `POST /conformite/listes/` et `/conformite/listes/<pk>/` (`compliance.views.lists`, `list_detail`)
+
+| Acte | Qui | Champs | Refus |
+| --- | --- | --- | --- |
+| créer une liste | CAP, APO, SUR ; TER avec `own=1` | `name` (3 caractères au moins, unique dans le port), `kind` (`SANCTIONS`, `EXCLUSION` ; une liste de terminal : `EXCLUSION` seulement), `source` | *Nommez la liste* ; *Choisissez la nature de la liste* ; *Une liste porte déjà ce nom* |
+| `do=add` | qui tient la liste | `imo` (7 chiffres), `vessel_name`, `company`, `reason`, `reference`, `listed_on` | *Indiquez le numéro OMI, le nom du navire ou la société — ou l'inscription figure déjà sur la liste* |
+| `do=import` | qui tient la liste | `lines` : une inscription par ligne, `OMI ; navire ; société ; motif ; référence ; date`, séparées par des points-virgules, des virgules ou des tabulations, avec ou sans ligne d'en-tête ; 5 000 lignes au plus | *Collez les lignes de la liste* |
+| `do=delist` | qui tient la liste | `entry` | — |
+| `do=active` | qui tient la liste | `is_active` (`1` / `0`) | *Cette liste est tenue par son propriétaire* |
+
+Chaque ajout relance le contrôle des escales en cours. `GET` d'une liste : `q`, `state` (`listed`, `delisted`, `all`).
+
+### Conformité d'une escale — `POST /escales/<pk>/conformite/` (`compliance.views.call_action`)
+
+| `do` | Qui | Champs | Refus |
+| --- | --- | --- | --- |
+| `screen` | CAP, APO, SUR, l'agent principal | — | *Le port ne tient encore aucune liste de contrôle* (information) |
+| `review` | CAP, APO, SUR | `screening`, `outcome` (`CLEARED`, `CONFIRMED`), `note` (5 caractères au moins) | *Ce contrôle n'a rien trouvé* ; *Dites ce que vous concluez* ; *Dites sur quoi vous concluez : le numéro vérifié, le document vu* |
+| `inspect` | CAP, APO, ADM, SUR ; TER pour sa propre inspection de sécurité | `kind`, `authority` (2 caractères au moins), `inspector`, `outcome` (`PENDING`, `CLEAR`, `DEFICIENCY`, `DETENTION`), `deficiencies` (entier), `findings`, `actions` | *L'escale est clôturée* ; *Nommez l'autorité ou l'organisme qui a inspecté* ; *Un terminal n'enregistre que sa propre inspection de sécurité* ; *Une retenue est ordonnée par une autorité du port* ; *Une retenue énonce ses motifs* |
+| `lift` | CAP, APO, ADM, SUR | `inspection`, `note` (5 caractères au moins) | *Aucune retenue n'est en vigueur sur cette inspection* ; *Dites sur quoi la retenue est levée* |
+
+### Contrôles du terminal — `POST /terminal/controles/` (`terminal.views.checks`) — TER
+
+`text_fr`, `text_en` (l'un des deux au moins), `side` (`SHIP`, `SHORE`, `BOTH`), `is_value` (`1` : valeur à saisir), `repetitive` (`1` : répété pendant le transfert), `check` (modification), `is_active`. **Refus** : *Rédigez le contrôle, en français ou en anglais* ; *Dites qui répond au contrôle* ; *Une valeur saisie est convenue une fois, avant le transfert : un contrôle répété pendant le transfert se répond par oui ou par non. Gardez l'une des deux cases.*
+
+### Parcelles — `POST /escales/<pk>/parcelles/` (`terminal.views.parcels`) — l'agent principal, le terminal de l'escale
+
+`product` (obligatoire), `quantity`, `unit` (une unité de quantité du registre), `shipper`, `consignee`, `bl_number`, `bl_quantity`, `outturn_quantity`, `stowage`, `note`, `parcel` (modification) ; `do=withdraw` avec `parcel`. **Refus** : *Nommez le produit de la parcelle* ; *Unité inconnue* ; quantité illisible ou négative ; *Cette parcelle a été retirée* ; escale clôturée.
+
+### Filtres (GET)
+
+Les paramètres des barres de filtres sont au chapitre 8, § 8.11 *Filtres ajoutés aux écrans existants* ; un paramètre inconnu ou une valeur hors liste sont ignorés, jamais refusés.
+

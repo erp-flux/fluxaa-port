@@ -98,13 +98,16 @@ class PortAdmin(admin.ModelAdmin):
                                                  "ais_divergence_minutes", "digest_hour_local")}),
         (_("Master access"), {"fields": ("master_link_grace_hours", "master_link_max_days")}),
         (_("Announcements and call board (v1.5)"), {"fields": ("default_validity_days", "max_validity_days", "board_shows_cargo")}),
-        (_("Retention and security"), {"fields": ("retention_years", "security_authority_email")}),
+        (_("Retention and security"), {"fields": ("retention_years", "security_authority_email", "second_factor")}),
+        (_("Port tariff"), {"fields": ("tariff_currency",)}),
+        (_("Cargo documents"), {"fields": ("mates_receipt_lock",)}),
+        (_("Pilot station"), {"fields": ("pilot_station_lat", "pilot_station_lon")}),
         (_("Port waters — AIS board"), {
             "description": _("The box drawn on the AIS board (the four limits, decimal degrees) and, if wished, a chart "
                              "excerpt covering exactly that box. Without the box the board is a list."),
             "fields": (("map_lat_min", "map_lat_max"), ("map_lon_min", "map_lon_max"), "map_image", "ais_retention_days"),
         }),
-        (_("AI assistance (EF-17)"), {"fields": ("ai_assistance_enabled", "ai_agreement_reference")}),
+        (_("AI assistance (EF-17)"), {"fields": ("ai_assistance_enabled", "ai_agreement_reference", "ai_monthly_cap")}),
     )
 
     def get_queryset(self, request):
@@ -219,8 +222,12 @@ class UserAdmin(BaseUserAdmin):
         if change:  # the notice goes to the address on record before the change, never only to a new one
             request._fluxaa_previous_email = User.objects.filter(pk=obj.pk).values_list("email", flat=True).first()
         if change and "mfa_enabled" in form.changed_data and not obj.mfa_enabled:
-            # reset after a lost phone: the person registers a new application at the next sign-in
+            # reset after a lost phone: the person registers a new application at the next sign-in, and the
+            # browsers remembered under the old second factor are forgotten with it (v1.9)
             obj.mfa_secret_encrypted = ""
+            from . import mfa
+
+            mfa.revoke_devices(obj)
         if obj.mfa_enabled and not obj.mfa_secret_encrypted:
             obj.mfa_enabled = False
             messages.warning(request, _("Two-factor authentication is activated by the person, from their own "

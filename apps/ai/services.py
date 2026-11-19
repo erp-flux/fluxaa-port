@@ -123,9 +123,26 @@ def _fields_schema(fields) -> dict:
 
 
 # ============================================================================ plumbing
+def usage(port, now=None) -> dict:
+    """Requests of the current month (port time) against the port's allowance (0 = no limit)."""
+    import zoneinfo
+
+    from django.utils import timezone
+
+    now = now or timezone.now()
+    local = now.astimezone(zoneinfo.ZoneInfo(port.timezone))
+    start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    used = AssistantRun.objects.filter(port=port, created_at__gte=start).count()
+    cap = port.ai_monthly_cap or 0
+    return {"used": used, "cap": cap, "left": max(cap - used, 0) if cap else None, "reached": bool(cap and used >= cap)}
+
+
 def _require_enabled(call=None, port=None) -> None:
-    if not client.enabled_for(port or call.port):
+    port = port or call.port
+    if not client.enabled_for(port):
         raise RuleViolation(_("AI assistance is not enabled for this port."))
+    if usage(port)["reached"]:
+        raise RuleViolation(_("The port has used its allowance of assistant requests for this month (%(n)s).") % {"n": port.ai_monthly_cap})
 
 
 def _role(actor, allowed) -> str:
@@ -265,6 +282,9 @@ def validate_extraction(review: ExtractionReview, actor, accepted: dict | list) 
                     raise RuleViolation(_("Expiry dates are written YYYY-MM-DD."))
             certificates.append({"name": name, "number": _text(row.get("number")), "expiry_date": expiry})
         validated = {"certificates": certificates}
+        from apps.compliance.services import register_from_validated  # the register of the vessel's certificates (v1.9)
+
+        register_from_validated(review.call.vessel, [{**c, "issued_by": ""} for c in certificates], doc, actor)
         journal.record(
             port=review.call.port, call=review.call, actor=actor, role=role, action="document.data_validated",
             obj=doc, visible_roles=["AGE", "NAV", "CAP", "APO", "ADM", doc.issuer_role],
@@ -445,21 +465,215 @@ def port_brief(port, actor, *, visible_calls) -> AssistantRun:
 
 
 def ask_port(port, actor, question: str, *, visible_calls) -> AssistantRun:
-    """A question on the registry of the port, answered from the digest the asker may see."""
+    """A question on the registry, answered from what the asker may read: the picture of the port for those who run
+    it, the calls of their organisation — within the rights of their role — for every other party (v1.9)."""
     _require_enabled(port=port)
-    role = _role(actor, PORT_ROLES)
+    role = _role(actor, set(actor.roles))
     question = (question or "").strip()
     if not question:
         raise RuleViolation(_("Write the question."))
     if len(question) > QUESTION_MAX_CHARS:
         raise RuleViolation(_("The question is too long (%(n)d characters at most).") % {"n": QUESTION_MAX_CHARS})
-    digest, inventory = payloads.port_digest(port, actor, visible_calls=visible_calls)
-    system = (PORT_RULES + " Answer the question of the reader from the registry only, at most 200 words, in "
+    if actor.has(*PORT_ROLES):
+        digest, inventory = payloads.port_digest(port, actor, visible_calls=visible_calls)
+        rules = PORT_RULES
+    else:
+        digest, inventory = payloads.role_digest(port, actor, visible_calls=visible_calls)
+        rules = PARTY_RULES
+    system = (rules + " Answer the question of the reader from the registry only, at most 200 words, in "
               f"{_language_name()}. If the question asks for an opinion, an authorization or a decision, say that "
               "the registry does not decide and give the facts the reader needs instead. If the question concerns "
-              "a period the JSON does not cover, say so and point to the statistics page of the platform.")
+              "a period or a call the JSON does not cover, say so.")
     content = [{"type": "text", "text": json.dumps(digest, ensure_ascii=False)},
                {"type": "text", "text": "Question: " + question}]
-    run = _run(None, actor, role, AssistantRun.Feature.QUESTION, system=system, port=port, content=content,
-               schema=TEXT_SCHEMA, inventory=inventory, max_tokens=1500)
-    return run
+    return _run(None, actor, role, AssistantRun.Feature.QUESTION, system=system, port=port, content=content,
+                schema=TEXT_SCHEMA, inventory=inventory, max_tokens=1500)
+
+
+# ============================================================================ v1.9 — every role, drafts, translation
+PARTY_RULES = (
+    "You assist a party of a port community (an agency, a terminal, a surveyor, an administration, a service provider…) "
+    "with a copy of what the operational registry of the port shows to its role, given as JSON. Roles stand for "
+    "organisations; no person is named and none may be. Use only what the JSON contains: when something is not in it, "
+    "say that the registry does not show it to this role. Never guess times, quantities or causes, never attribute "
+    "responsibility beyond what the registry records, never recommend approving, refusing, signing or closing anything: "
+    "people decide. Cite the call references next to every fact. Times are ISO 8601 in UTC unless stated; the port's "
+    "time zone is given."
+)
+TRANSLATION_MAX_CHARS = 4000
+DRAFT_SCHEMA = {"type": "object", "properties": {"root_cause": {"type": "string"}, "lessons": {"type": "string"}},
+                "required": ["root_cause", "lessons"], "additionalProperties": False}
+
+
+def my_brief(port, actor, *, visible_calls) -> AssistantRun:
+    """The brief of a party: where its calls stand and what its role still has to do."""
+    _require_enabled(port=port)
+    role = _role(actor, set(actor.roles))
+    digest, inventory = payloads.role_digest(port, actor, visible_calls=visible_calls)
+    system = (PARTY_RULES + " Write the brief of this party for this moment: 1) its calls alongside or in operation and "
+              "where they stand; 2) its calls expected, with their next step; 3) what its own role still has to do, by "
+              "call, the late and the blocking tasks first, with their due time; 4) requests waiting for a decision that it "
+              "may read, and alerts of the last 24 hours. Short paragraphs, plain words, at most 250 words, in "
+              f"{_language_name()}. Omit a section that has nothing to report.")
+    return _run(None, actor, role, AssistantRun.Feature.MYCALLS, system=system, port=port,
+                content=[{"type": "text", "text": json.dumps(digest, ensure_ascii=False)}],
+                schema=TEXT_SCHEMA, inventory=inventory, max_tokens=2000)
+
+
+def translate(port, actor, text: str, target: str) -> AssistantRun:
+    """A text between French and English, for people who work in both: a message, a remark, a description. The text
+    is the person's own; nothing of the registry is sent with it."""
+    _require_enabled(port=port)
+    role = _role(actor, set(actor.roles))
+    text = (text or "").strip()
+    if not text:
+        raise RuleViolation(_("Paste the text to translate."))
+    if len(text) > TRANSLATION_MAX_CHARS:
+        raise RuleViolation(_("The text is too long (%(n)d characters at most).") % {"n": TRANSLATION_MAX_CHARS})
+    if target not in ("fr", "en"):
+        raise RuleViolation(_("Choose the language to translate into."))
+    language = "French" if target == "fr" else "English"
+    system = (f"Translate the text into {language} for people working on ship calls in a port. Be faithful: add nothing, "
+              "omit nothing, do not answer or comment the text. Keep names, references, figures, units, dates and times "
+              "exactly as written. Use the terms of the trade (notice of readiness / avis de mise à disposition (NOR), "
+              "all fast / amarré, statement of facts / relevé des faits, laytime / staries, demurrage / surestaries, "
+              "bill of lading / connaissement, berth / poste, roads / rade). If the text is already in that language, "
+              "return it unchanged.")
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return _run(None, actor, role, AssistantRun.Feature.TRANSL, system=system, port=port,
+                content=[{"type": "text", "text": text}], schema=TEXT_SCHEMA, inventory=[f"text:{digest}", f"into:{target}"],
+                max_tokens=3000)
+
+
+def draft_incident_review(incident, actor) -> AssistantRun:
+    """A first draft of the cause and of the lessons of an incident, from its file, for the person who closes it.
+    The draft is shown in the closing form: the harbour master rewrites and signs."""
+    from apps.safety import incidents as inc
+
+    _require_enabled(port=incident.port)
+    if not inc.is_manager(actor):
+        raise PermissionRefused(_("The harbour master closes an incident."))
+    role = _role(actor, set(inc.MANAGERS))
+    digest, inventory = payloads.incident_digest(incident)
+    system = ("You help a harbour master close the file of a safety or environmental incident in a port. From the file "
+              "given as JSON — report, complements, notes, follow-up actions — draft: 'root_cause', the cause as the file "
+              "establishes it (say plainly when the file does not establish it, and what is missing); and 'lessons', what "
+              "the port community should retain, as two to four short sentences. Facts of the file only: no blame, no name "
+              f"of a person, no legal qualification. In {_language_name()}. The harbour master will rewrite and sign.")
+    return _run(incident.call, actor, role, AssistantRun.Feature.DRAFT, system=system, port=incident.port,
+                content=[{"type": "text", "text": json.dumps(digest, ensure_ascii=False)}],
+                schema=DRAFT_SCHEMA, inventory=inventory, max_tokens=1500)
+
+
+def draft_minutes(activity, actor) -> AssistantRun:
+    """A first draft of the minutes of an exercise or a meeting from its agenda and the notes taken, for the organiser."""
+    from apps.safety import activities as act
+
+    _require_enabled(port=activity.port)
+    if not act.is_organiser(actor, activity):
+        raise PermissionRefused(_("Only the organiser records the activity."))
+    if activity.type.confidential:
+        raise RuleViolation(_("A confidential activity is never sent to the assistant."))
+    role = _role(actor, set(actor.roles))
+    digest, inventory = payloads.activity_digest(activity)
+    system = ("You help the organiser of a port safety activity (exercise, training, audit, meeting) write its minutes. "
+              "From the JSON — kind, objectives, scenario, agenda with the notes taken — write minutes in plain words: what "
+              "was done or discussed item by item, what was observed, what was decided. Use only what the notes contain; "
+              "where an item has no note, write that nothing was recorded for it. No name of a person. At most 300 words, "
+              f"in {_language_name()}. The organiser will review, complete and sign.")
+    return _run(activity.call, actor, role, AssistantRun.Feature.DRAFT, system=system, port=activity.port,
+                content=[{"type": "text", "text": json.dumps(digest, ensure_ascii=False)}],
+                schema=TEXT_SCHEMA, inventory=inventory, max_tokens=2000)
+
+
+def comment_report(port, actor, report: dict) -> AssistantRun:
+    """A commentary of a report of the centre, from the very figures the reader has on the screen."""
+    _require_enabled(port=port)
+    role = _role(actor, set(actor.roles))
+    digest, inventory = payloads.report_digest(report)
+    system = ("You comment a report of a port's operational registry for its reader. The report is given as JSON: its "
+              "title, period, scope and sections (figures and tables). Say what stands out — the largest items, what is "
+              "late or beyond a tolerance, what changed along the period when the tables show it — citing the figures "
+              "as written. Do not explain causes the report does not show, do not judge people or organisations, do not "
+              f"recommend a decision. At most 180 words, in {_language_name()}.")
+    return _run(None, actor, role, AssistantRun.Feature.COMMENT, system=system, port=port,
+                content=[{"type": "text", "text": json.dumps(digest, ensure_ascii=False)}],
+                schema=TEXT_SCHEMA, inventory=inventory, max_tokens=1200)
+
+
+# ============================================================================ v1.9 — money: vouchers and laytime clauses
+_NULLABLE = {"type": ["string", "null"]}
+INVOICE_SCHEMA = {
+    "type": "object",
+    "properties": {"supplier": _NULLABLE, "invoice_number": _NULLABLE, "invoice_date": _NULLABLE, "currency": _NULLABLE,
+                   "total_amount": _NULLABLE, "description": _NULLABLE, "evidence": _NULLABLE},
+    "required": ["supplier", "invoice_number", "invoice_date", "currency", "total_amount", "description", "evidence"],
+    "additionalProperties": False,
+}
+CLAUSE_SCHEMA = {
+    "type": "object",
+    "properties": {"allowed_hours": _NULLABLE, "quantity": _NULLABLE, "rate_per_day": _NULLABLE, "notice_hours": _NULLABLE,
+                   "demurrage_per_day": _NULLABLE, "despatch_per_day": _NULLABLE, "currency": _NULLABLE,
+                   "weather_time_counts": {"type": ["boolean", "null"]}, "evidence": _NULLABLE},
+    "required": ["allowed_hours", "quantity", "rate_per_day", "notice_hours", "demurrage_per_day", "despatch_per_day", "currency",
+                 "weather_time_counts", "evidence"],
+    "additionalProperties": False,
+}
+CLAUSE_MAX_CHARS = 6000
+VOUCHER_TYPES = {"application/pdf", "image/png", "image/jpeg", "image/webp"}
+
+
+def read_invoice(line, actor) -> AssistantRun:
+    """What a voucher of the port account says — supplier, number, date, amount — proposed to the agent who keeps the
+    account, for the line the voucher is attached to. The agent checks and saves; nothing is written by the assistant."""
+    import base64
+
+    from apps.finance import services as finance
+
+    account = line.account
+    call = account.call
+    _require_enabled(call)
+    if finance.account_side(actor, call) != "AGENT":
+        raise PermissionRefused(_("The port account is kept by the agency of the call."))
+    role = _role(actor, {"AGE"})
+    if not line.voucher:
+        raise RuleViolation(_("Attach the voucher to the line first."))
+    if line.voucher_type not in VOUCHER_TYPES:
+        raise RuleViolation(_("Only PDF files and images can be read by the assistant."))
+    with line.voucher.open("rb") as handle:
+        data = handle.read()
+    if len(data) > payloads.MAX_DOCUMENT_BYTES:
+        raise RuleViolation(_("This file is too large for the assistant (20 MB maximum)."))
+    block = "document" if line.voucher_type == "application/pdf" else "image"
+    content = [{"type": block, "source": {"type": "base64", "media_type": line.voucher_type,
+                                          "data": base64.standard_b64encode(data).decode("ascii")}}]
+    system = ("You read an invoice or a receipt paid by a ship's agent during a port call. Copy exactly what the document "
+              "shows: the supplier's name, the invoice number, its date as YYYY-MM-DD, the currency as an ISO code, the "
+              "total amount due including taxes written with a point as decimal separator and no thousands separator, and "
+              "a description of at most 12 words. Never guess or compute: return null for what the document does not show. "
+              "As evidence quote the line carrying the total. The agent will check every value against the voucher.")
+    return _run(call, actor, role, AssistantRun.Feature.INVOICE, system=system, content=content, schema=INVOICE_SCHEMA,
+                inventory=[f"voucher:{line.voucher_sha256[:16]}", f"account_line:{line.pk}"], max_tokens=1000)
+
+
+def read_clauses(call, actor, text: str) -> AssistantRun:
+    """The laytime terms of a charter-party, read from the clauses a person pastes, to fill the laytime simulator.
+    The person checks every figure against the contract; the simulation stays private to its organisation."""
+    _require_enabled(call)
+    role = _role(actor, {"AGE", "COM"})
+    text = (text or "").strip()
+    if len(text) < 20:
+        raise RuleViolation(_("Paste the laytime and demurrage clauses of the charter-party."))
+    if len(text) > CLAUSE_MAX_CHARS:
+        raise RuleViolation(_("The text is too long (%(n)d characters at most).") % {"n": CLAUSE_MAX_CHARS})
+    system = ("You read the laytime and demurrage clauses of a tanker or bulk charter-party pasted by one of its parties. "
+              "Return what the clauses state, as plain figures written with a point as decimal separator: 'allowed_hours' "
+              "(total laytime in running hours, when stated as such), or else 'quantity' and 'rate_per_day' (when laytime "
+              "is a quantity loaded or discharged per day); 'notice_hours' (notice time after the notice of readiness, "
+              "often 6); 'demurrage_per_day' and 'despatch_per_day' with their 'currency' as an ISO code; and "
+              "'weather_time_counts' — false when time lost to weather does not count as laytime, true when it counts, "
+              "null when the clauses do not say. Never guess: null for what is not stated. As evidence, quote the sentence "
+              "that fixes the laytime. The person will check every figure against the contract.")
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return _run(call, actor, role, AssistantRun.Feature.CLAUSE, system=system, content=[{"type": "text", "text": text}],
+                schema=CLAUSE_SCHEMA, inventory=[f"text:{digest}"], max_tokens=1000)

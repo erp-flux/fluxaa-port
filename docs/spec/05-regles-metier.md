@@ -164,10 +164,11 @@ Plusieurs organisations peuvent tenir le même rôle sur une escale (deux presta
 
 | Situation | Règle |
 | --- | --- |
-| Connexion de CAP, APO, SUR, et de tout administrateur du port | mot de passe puis code TOTP, dès la connexion (`FLUXAA_MFA_REQUIRED_ROLES`) ; sans second facteur, ni les pages ni l'API ne s'ouvrent |
+| Connexion de CAP, APO, SUR, et de tout administrateur du port | mot de passe puis second facteur, dès la connexion (`FLUXAA_MFA_REQUIRED_ROLES`) : code de l'application d'authentification (TOTP) ou, depuis la 1.9, code à six chiffres envoyé au courriel du compte quand le port l'accepte ; sans second facteur, ni les pages ni l'API ne s'ouvrent |
+| Appareil mémorisé (1.9) | la personne peut demander que le navigateur soit mémorisé (30 jours par défaut) : ses connexions suivantes ne redemandent pas de code ; **une décision en redemande toujours un** (`mfa.session_is_strong` ne reconnaît qu'un code tapé) ; la personne oublie ses appareils depuis *Mon compte* |
 | Toute décision, clôture, révocation, acte d'administration | second facteur de moins de `FLUXAA_MFA_STEPUP_SECONDS` (8 h) : redemandé sinon ; par l'API, en-tête `X-MFA-Code` |
 | Remplacement de l'application d'authentification | exige un code de l'ancienne ; téléphone perdu : réinitialisation par l'administrateur, journalisée, personne prévenue par courriel |
-| Tentatives | limitées par compte et par adresse (mot de passe, TOTP, code d'accès) ; suspension jusqu'à quinze minutes ; une seule page de connexion, l'administration comprise |
+| Tentatives | limitées par compte et par adresse (mot de passe, second facteur, code d'accès) ; suspension jusqu'à quinze minutes ; le compteur des codes faux est commun à l'application et au courriel ; six envois de code par courriel au plus par heure ; une seule page de connexion, l'administration comprise |
 | Lien ou code sans compte | rôles NAV, TER, INS, COM, PRE, SVC seulement ; portée une escale ; nom complet exigé ; jamais `strong_auth` ; ni tableau de bord, ni assistant, ni export, ni espace sûreté ; l'API l'accepte avec `Authorization: Master <jeton>` |
 | Comptes d'intégration | jeton d'API créé après second facteur, un seul actif par personne, révocable ; un compte de périmètre `ais` ne peut qu'écrire des observations et des positions AIS |
 
@@ -210,10 +211,12 @@ Une tâche déclarée « sans objet » par le rôle qui en répond ne manque plu
 | --- | --- | --- |
 | Connaissement | impossible sans l'instruction documentaire écrite du mandant (M2:2.16 faite), sans accord sur la quantité (certificat de quantité M2:2.15 fait), avec une contestation de mesure non close (OPEN ou ANSWERED) ou un écart bord/terre final hors tolérance | personne — ni rôle, ni paramétrage, ni administrateur |
 | Poste et feu vert | impossibles sans une acceptation de navire (vetting) valide et non expirée quand l'escale en a demandé une | personne |
-| Clôture | impossible tant qu'une contestation n'est pas close (une réponse ne suffit pas) ou qu'une mesure est incomplète (valeur bord ou terre absente) | la capitainerie peut clore une contestation sans accord, jamais la trancher |
+| Clôture | impossible tant qu'une contestation n'est pas close (une réponse ne suffit pas), qu'une mesure est incomplète (valeur bord ou terre absente) ou, depuis la 1.9, qu'un mouvement d'urgence n'est pas régularisé par son compte rendu | la capitainerie peut clore une contestation sans accord, jamais la trancher ; elle écrit le compte rendu |
+| Retenue (1.9) | un navire retenu après une inspection à bord n'obtient ni congé de départ, ni pilote au départ, ni départ (`DEPARTURE_CLEARANCE`, `PILOT_BOARDING_DEP`, `DEPARTURE`) tant que la retenue n'est pas levée | une autorité du port (CAP, APO, ADM, SUR), par un acte motivé |
+| Reçu de bord (1.9) | là où les opérations de l'escale prévoient un reçu de bord, le connaissement n'est pas émis avant lui | le port, par son réglage `Port.mates_receipt_lock` — l'accord sur la quantité, lui, n'est pas un réglage |
 | Autorisation périmée | une tâche de décision faite n'ouvre un point d'arrêt que si son autorisation est en vigueur à l'heure du fait | une nouvelle demande décidée |
 | Décision sans objet | une tâche de décision ne se fait pas à la main et ne se déclare sans objet que par son décideur | — |
-| Escale close | aucune écriture sur une escale CLOSED ou ARCHIVED (document généré compris) | — |
+| Escale close | aucune écriture sur une escale close, archivée, rejetée, annulée ou expirée (`PortCall.is_terminal_state`, `errors.ensure_open`) : ni document, ni formulaire, ni parcelle, ni inspection, ni proposition de décompte ; seul l'acte écrit de la décision qui l'a close ou rejetée y est encore déposé (1.9 : un formulaire pouvait encore y être déposé à la main depuis la 1.4) | — |
 
 **Message de refus (O).** Format, en français et en anglais, affiché dans un encadré dédié et renvoyé par l'API (`409 hold_point_refused`, `missing[]`, `reasons[]`) : « Refusé : « *transition* » n'est pas encore possible. Tâche manquante `M0:25` « *intitulé* » — responsable : *rôle* — action attendue : *nature*. » puis les motifs d'invariant. Le même texte est journalisé et devient une alerte bloquante adressée à CAP, AGE et au rôle qui a tenté l'acte. Depuis la 1.4, l'encadré nomme pour chaque tâche manquante **qui en répond** (les organisations tenant le rôle, avec leur moyen d'agir : compte, lien d'accès, ou rien) et offre à qui le regarde ses propres moyens d'agir (fournir le document, confirmer, relancer la partie, remettre son accès au capitaine) — §5.5.6.
 
@@ -378,3 +381,178 @@ Les informations opérationnelles d'une escale (parties, tâches, demandes, docu
 | Déclaration | l'obligation de nommer le partenaire avant de déclarer (modèles `requires_linked_call`) est satisfaite aussi quand une autre escale déclarée désigne déjà celle-ci |
 | Lien après l'annonce | l'action *Relier une escale partenaire* de l'aperçu suit la même règle : escale de l'agence → lien réciproque ; escale d'une autre agence vue sur la conférence → lien à sens unique et notification ; sinon *introuvable* |
 | Limite connue | sur le dossier du navire-mère, le rapprochement des journaux de pompage se fait avec son premier partenaire seulement ; celui des autres navires-filles se lit sur leurs dossiers (la capitainerie et l'inspecteur invité sur chacun les voient tous) |
+
+## 5.8 Fiche navire, tirants d'eau, déclaration de sûreté, sécurité du port (version 1.7, FLX-CDC-002 §6.14, EXG-R-12 à EXG-R-15)
+
+### Fiche navire et tirants d'eau (EXG-R-12)
+
+| Règle | Énoncé |
+| --- | --- |
+| Chiffres impossibles | refusés à la saisie (annonce, page du navire, API) : bau ≥ LHT ; longueur entre perpendiculaires > LHT ; jauge nette > jauge brute ; déplacement lège ≥ déplacement ; tirant d'eau d'été ≥ creux ; année de construction hors 1900 – année + 3. Les chiffres inhabituels (rapport LHT / bau hors 3 – 9,5, tirant d'eau d'été > LHT / 6, TPC au-delà d'un rectangle LHT × bau, DWT incohérent avec déplacement − lège) sont rendus comme remarques à confirmer |
+| Qui modifie | la capitainerie et l'autorité portuaire pour tout navire ; une agence pour les navires de ses escales, ou ceux qu'elle a enregistrés et qu'aucune escale n'utilise encore ; chaque changement est inscrit au journal (`vessel.updated`) avec les champs modifiés |
+| Tirants d'eau | trois phases (`ARRIVAL`, `OPERATION`, `DEPARTURE`) ; chaque déclaration est une ligne **en ajout seul** (déclencheur de base de données) ; la dernière de chaque phase fait foi ; la source dépend du rôle (agence et capitaine : déclaré ; inspecteur : draft survey ; marine : pilote ; capitainerie : pilote ou mesuré ; autorité portuaire et terminal : mesuré) ; bornes 0,5 – 30 m, densité 0,990 – 1,060 |
+| Calculs | tirant d'eau moyen = (AV + AR) / 2, ou (AV + AR + 6 × milieu) / 8 avec la lecture au milieu ; assiette = AR − AV ; tolérance d'eau peu salée = Δ / (4 × TPC) × (1,025 − densité) / 0,025 ; pied de pilote = profondeur du poste − tirant d'eau le plus fort (au zéro des cartes, sans marée) |
+| Constats | `ok`, `info`, `warn`, `stop` : ligne de charge d'été (+ tolérance), limite de tirant d'eau du poste, pied de pilote contre `min_ukc_m`, assiette au-delà de 1 % de la LHT (indicatif), cohérence entre le changement de tirant d'eau (déplacements, ou TPC) et la quantité déclarée (écart > 25 %, omis pour un prestataire). **Un constat n'est jamais un refus** : un `stop` avertit la capitainerie et l'agence, l'autorisation reste la décision de la capitainerie |
+
+### Déclaration de sûreté et niveau de sûreté (EXG-R-13)
+
+| Règle | Énoncé |
+| --- | --- |
+| Lieu | `SecureItem` de nature `DOS`, base `secure`, contenu chiffré ; aucune trace dans l'escale, son journal, les alertes ou les exports |
+| Contenu | motifs (partie A §5.2 : huit), activités (douze), niveaux du navire et de l'installation, période de validité ou déclaration continue, onze tâches de l'appendice 1 assurées par l'installation, le navire ou les deux, annexe, contacts, signataires |
+| Préremplissage (`dos.prefill`, `dos.hints`) | navire, pavillon, OMI, poste, lieu, niveaux (celui du port), période (de l'accostage, réel ou prévu — à défaut de l'arrivée prévue — jusqu'au départ prévu), compagnie et CSO de la fiche navire ; activités d'après les opérations de l'escale (M1, M2 liquide ; M3 liquide et navire à navire ; M4 soutage ; M6 déchets ; M7 travaux ; M8 personnes et provisions ; M9 à couple ; vrac, marchandises diverses, conteneurs, rouliers) et son jumelage (partenaire de transfert, navire à couple) ; parmi les motifs, seul le **niveau élevé du port**, qui est un fait. Le registre ne sait pas si l'autre navire d'une opération navire à navire ou à couple a un plan approuvé : le motif A/5.2.5 n'est pas coché, la question est posée par une alerte (*à envisager*), comme l'ISSC absent ou expiré |
+| Contrôles | la fin suit le début ; niveaux 1 à 3 ; déclaration continue : un seul niveau, durée ≤ `Port.dos_continuous_max_days` (valeur du port, pas une règle du Code) ; plus de deux semaines → continue ; « navire à un niveau supérieur » exige un niveau navire > installation ; niveau de l'installation égal à celui du port ; **toutes les tâches renseignées avant une signature** ; officiers nommés et joignables |
+| Étapes | demandée (agence, capitaine, autorité) → accusée par l'autorité de sûreté → signée pour le navire (agence ; capitaine par son lien) → signée pour l'installation (SUR, second facteur) → en vigueur sur sa période → clôturée ; refusée avec motif |
+| Modification | possible tant que non clôturée ; **après signature, elle rend les deux signatures caduques** et ramène la déclaration en instruction ; seuls les champs modifiés sont conservés dans les révisions |
+| Accès | côté navire : agence et capitaine (lien) ; côté installation : SUR (signe), CAP (lit) ; accès nominatif au journal N4, sans courriel d'autorité pour les accès `DOS_*` du côté navire |
+| Conservation | `Port.retention_years` après la fin (partie A §5.6, SOLAS XI-2/9.2.3) |
+| Niveau du port | `Port.security_level` ; changé par SUR, CAP ou APO avec second facteur, motif obligatoire, échéance facultative ; historique en ajout seul ; les escales en cours (statuts actifs) en sont notifiées |
+
+### Incidents (EXG-R-14)
+
+| Règle | Énoncé |
+| --- | --- |
+| Catégories et rubriques | 30 catégories — 19 d'exploitation, 11 de sûreté — ; les rubriques demandées sont celles des sections applicables à la catégorie (conditions, navire, manœuvre, incendie, pollution, cargaison, personnes, santé, équipement, dommages, intervention, avis, preuves, enquête ; sûreté et piraterie pour les catégories de sûreté) ; une valeur hors choix ou un nombre invalide est refusé ; une rubrique vide est ignorée |
+| Gravité | classification de l'OMI (très grave, grave, peu grave, incident maritime) plus le presque-accident (ISM §9) ; reclassement par la capitainerie avec motif, tracé |
+| Délai d'avis | propre à la catégorie (0 à 24 h) depuis l'événement ; une déclaration plus tardive est marquée, jamais refusée |
+| Sûreté | une catégorie `SEC_*` est déposée dans N4 (`deposit_incident`), par tout compte du port, avec ou sans escale ; **aucune ligne, aucun journal, aucune notification dans le registre** ; récépissé rendu |
+| Visibilité | capitainerie, autorité portuaire, direction, sûreté : tous ; sinon l'organisation déclarante, les organisations avec lesquelles il est partagé, les parties de l'escale liée ; autrement 404 |
+| Conduite | `REPORTED` → `ACKNOWLEDGED` (capitainerie) → `INVESTIGATING` → `ACTIONS` → `CLOSED` ; la première déclaration n'est jamais modifiée : un complément (déclarant ou capitainerie) est une ligne d'historique qui liste les rubriques changées ; l'historique est en ajout seul |
+| Actions | décidées par la capitainerie (ou l'organisateur d'une activité), avec responsable et échéance non passée ; closes par leur responsable ou la capitainerie (annulation : capitainerie) ; une action ouverte empêche la clôture de l'incident |
+| Clôture | capitainerie ; **cause racine obligatoire pour un incident grave ou très grave ; enseignements toujours obligatoires** |
+| Statistiques | total, ouverts, par catégorie et gravité, presque-accidents par événement avec conséquences, délai moyen de prise en charge, déclarations tardives, actions en retard |
+
+### Activités : exercices, formations, audits, inspections, réunions (EXG-R-15)
+
+| Règle | Énoncé |
+| --- | --- |
+| Catalogue | 25 types par port, installés au premier usage et jamais écrasés ; chaque type : famille, domaine, texte de référence, intervalle et écart maximal (ajustables), durée, confidentialité, rôles organisateurs, rôles invités, ordre du jour, critères d'évaluation. Valeurs de départ : exercice de sûreté tous les 90 j (ISPS B/18.5), exercice en vraie grandeur 365 j avec 548 j au plus entre deux (B/18.6) — **valeurs de départ, que le port ajuste à son autorité désignée** |
+| Cycle | pour chaque type à intervalle : dernière tenue, prochaine prévue, jours écoulés, état `OK` (< 85 % de l'intervalle), `DUE_SOON`, `OVERDUE` (> intervalle), `GAP_BREACH` (> écart maximal), `NEVER` |
+| Programme | la capitainerie ou l'autorité portuaire ébauche l'année : pour chaque type qu'elle peut organiser, les occurrences manquantes (jours ouvrés, sans doublon) |
+| États | `DRAFT` (visible de l'organisateur seul) → `CONVENED` (invités avertis) → `HELD` → `CLOSED` ; `POSTPONED` et `CANCELLED` avec motif, invités avertis |
+| Tenue et clôture | présents obligatoires ; la tenue ne précède pas le début ; **clôture : compte rendu obligatoire ; évaluation obligatoire pour un exercice** (notes 0 à 3 par critère ; résultat : ≥ 2,5 satisfaisant, ≥ 1,5 à améliorer, sinon insuffisant) ; les décisions deviennent des actions |
+| Confidentialité | scénario et évaluation d'un type confidentiel (exercices de sûreté, audit du plan, comité de sûreté) : organisateur, SUR, CAP, APO ; l'invitation ne contient jamais le scénario |
+| Rattachements | une activité peut se rattacher à une escale (réunion de pré-opération / SIMOPS) et à un incident (cellule de crise, retour d'expérience) |
+
+
+## 5.9 Documents remplis en ligne, et la main de chaque rôle sur ses tâches (version 1.8, FLX-CDC-002 §6.15, EXG-R-16)
+
+### Formulaires remplis en ligne (`services/forms/fill.py`, `FormEntry`, `forms.issue`)
+
+| Règle | Contenu |
+|---|---|
+| Qui remplit | les rôles du formulaire (`Form.roles`) offerts sur l'escale (`forms.available`) ; agir exige le droit d'agir sur les documents (`can_act_in(…, "documents")`) ; sinon lecture seule |
+| Ce qui se saisit | tout champ (prérempli ou non) ; dans un tableau, les cellules vides des lignes tenues du registre et les lignes vierges — **jamais une valeur que le registre a donnée à une ligne** ; dans une liste de contrôle, les cases et remarques que le registre n'a pas renseignées ; une case prend ☐, `YES`, `NO` ou `NA` (autre état refusé) ; 2 000 caractères au plus par zone |
+| Clés | tirées de ce qu'est la zone (section, libellé, valeurs de la ligne, colonne), jamais de sa position : un changement du registre entre brouillon et dépôt n'envoie jamais une valeur sur une autre ligne ; une valeur dont la place a disparu est écartée |
+| Brouillon | un par organisation (partagé par ses membres) ou par lien d'accès (capitaine, partie sans compte) ; abandon possible ; la consultation de la page ne crée rien |
+| Dépôt | document généré (empreinte SHA-256) sous le rôle de la personne ; version suivante du document de **la même partie** (`rights.is_document_issuer`) s'il existe, l'ancienne passe à *Remplacé* et reste lisible ; une autre partie dépose son propre document ; un formulaire sans aucune valeur (ni registre ni saisie) est refusé ; journal `form.submitted` |
+| Signatures demandées (`signers_for`) | les signataires que le port exige pour ce type de document (`DocumentType.signer_roles`), puis les rôles du bloc de signature du formulaire **présents sur l'escale** (parties en vigueur, et toujours le navire) ; un rôle absent n'est pas attendu ; *Soumettre et signer* signe aussitôt sous un rôle signataire de la personne |
+| Tâche | la tâche « fournir un document » de ce type est faite **au dépôt** si le port n'exige pas de signatures pour ce type ; sinon à la **dernière signature** ; à la dernière signature, seule la tâche de l'émetteur (rôle ou co-rôle) peut être achevée — jamais celle d'une autre partie attendant un document du même type |
+| Document déposé | un champ corrigé montre la valeur corrigée et, à côté, « corrigé — registre : … » |
+| Listes de contrôle navire/terre | remplies sur leur page, chaque bord pour lui-même (EXG-Q-10) ; le formulaire y renvoie |
+
+### La main de chaque rôle sur ses tâches (`views._tab_tasks`, `views._execution`, `tasks.countersign_task`)
+
+| Règle | Contenu |
+|---|---|
+| Une seule action proposée : celle que le serveur accepte | *Marquer faite* au rôle de la tâche, et à ses co-rôles pour une confirmation (C) seulement ; dépôt d'un fichier au rôle qui émet le type (jamais pour un type généré) ; dépôt ou décision d'une demande aux rôles du type ; enregistrement d'un jalon à son émetteur ; *Signer* une tâche conjointe sans jalon, jamais par COM |
+| Qui exécute | un rôle de la tâche qui ne l'exécute pas lit qui l'exécute (*Fourni par*, *Exécutée par*, *Enregistré par*) et ce qui lui revient : signer le document une fois déposé (s'il en est signataire), contresigner le jalon (s'il en est contresignataire), ou, s'il est co-rôle de la tâche, la contresigner une fois faite ; une partie qui voit une tâche ouverte à toutes (`ANY`) sans en être co-rôle lit seulement qui la fournit — aucune promesse d'un contreseing que le serveur refuserait |
+| Contreseing d'une tâche faite | un co-rôle autre que celui qui l'a faite, une fois ; *Contresigner* ou *Contester* (commentaire, différend ouvert avec le rôle qui l'a faite) ; tâche non conjointe, escale non close |
+| Reconnaissance de la NOR (M0:24) | tâche conjointe liée au jalon `NOR_TENDERED` : faite quand le terminal et l'armateur ont **contresigné le jalon** |
+| Ordres de service | l'exécutant (services nautiques pour M0:18) exécute les ordres qui lui sont adressés ; leur exécution achève la tâche |
+| Catalogue | pour chaque tâche de chaque gabarit, le rôle assigné dispose de l'acte qui l'achève (vérifié par `tests/test_task_actions.py`) ; le propriétaire/affréteur émet le dossier STS (mandat du POAC, M3:3.04), la capitainerie le dossier d'accostage à couple (plan de déhalage d'urgence, M9:9.08) |
+
+### Documents : annulation par l'émetteur (`documents.cancel_document`)
+
+Un document *Émis*, *Signé* ou brouillon est annulé par son émetteur seulement, avec un motif obligatoire, tracé au journal et affiché ; il reste lisible ; escale non close.
+
+
+## 5.10 Connexion, rapports, finances, planification, conformité, terminal (version 1.9, FLX-CDC-002 §6.16, EXG-R-17 à EXG-R-24)
+
+Les règles ci-dessous sont celles que le code applique ; les écrans sont au chapitre 8 § 8.11, les formulaires de saisie au chapitre 13 § 13.10, les catalogues et les délais au chapitre 4 § 4.11, les groupes de rôles au chapitre 3 § 3.4.
+
+### Connexion et second facteur (`core/mfa.py`, EXG-R-17)
+
+| Règle | Détail |
+| --- | --- |
+| Deux méthodes | `mfa.methods(user)` : l'application d'authentification si le compte l'a activée, le code par courriel si `mfa.email_allowed(user)` — l'installation l'autorise (`FLUXAA_MFA_EMAIL`), le port l'accepte (`Port.second_factor` ≠ `TOTP_ONLY`), le compte a une adresse et n'est pas un compte d'intégration ; l'application est proposée d'abord |
+| Code par courriel | six chiffres tirés au hasard (`secrets`), valable 10 minutes, utilisable une fois ; seule son empreinte HMAC-SHA-256 à clé est gardée (`EmailCode`) ; un nouveau code annule le précédent ; ouvrir la page ne renvoie rien tant qu'un code valable attend ; un envoi par minute au plus, six par heure ; le courriel est écrit dans la langue de la personne et rappelle de ne jamais donner le code |
+| Codes faux | comptés par compte, application et courriel confondus : cinq en quinze minutes suspendent toute vérification jusqu'à la fin de la fenêtre, le bon code compris |
+| Appareil mémorisé | `TrustedDevice` : un jeton aléatoire dans le cookie `fluxaa_device` (httpOnly, sécurisé), son empreinte en base, une échéance (`FLUXAA_MFA_REMEMBER_DAYS`, 0 = fonction retirée), un libellé navigateur / système ; il vaut second facteur **pour la connexion** (`mfa.session_verified`), jamais pour une décision (`mfa.session_is_strong`) ; il est oublié par la personne, et par toute réinitialisation du second facteur |
+| Traces | `mfa.verified` (méthode, appareil mémorisé ou non), `mfa.device_forgotten`, au journal d'audit |
+| Force des deux méthodes | le code par courriel ne vaut que ce que vaut la boîte aux lettres : le port qui veut l'application pour tous ceux qui décident choisit `TOTP_ONLY` ; l'API garde l'en-tête `X-MFA-Code` de l'application |
+
+### Centre de rapports (`apps/reporting`, EXG-R-18)
+
+| Règle | Détail |
+| --- | --- |
+| Qui lit | `reporting.core.can_read` : l'administrateur du port toujours ; les autres selon `ReportAccess` (un code par rapport) ; un rapport fermé répond 404 |
+| Ce qu'il lit | `calls_in_scope(actor)` : toutes les escales déclarées pour l'administrateur du port ; pour tout autre lecteur celles où son organisation tient un rôle (`rights.call_queryset_for_user`) ; jamais un brouillon ; chaque donnée garde ses droits (mesures, demandes, contestations) ; les tableaux de conduite du port sont réservés à `MANAGEMENT_ROLES` |
+| Calcul | à l'ouverture, depuis le registre : `core.build(code, actor, params)` rend des données simples (titre, sous-titre, choix, périmètre, sections `kpis` / `table` / `text`, heure de calcul, auteur) et leur empreinte SHA-256 ; l'écran, l'impression, le PDF et le classeur rendent ces mêmes données |
+| Conserver | `services.archive` : numéro `RPT-<port>-<année>-<n° à cinq chiffres>`, contenu et empreinte écrits une fois (`ReportRun`, sans modification ni suppression) ; relu par son auteur et par ses collègues de la même organisation qui tiennent tous ses rôles (`can_read_run`) ; l'empreinte est recalculée à chaque ouverture |
+| Envoi programmé | `ReportSubscription` : chaque jour, chaque lundi ou chaque 1er du mois, à partir d'une heure du port ; l'étape `reports` du planificateur calcule le rapport **pour son lecteur**, le conserve et lui notifie un **lien** — jamais un chiffre dans le courriel ; un abonnement dont le lecteur a perdu le droit de lire ne part plus |
+| Papiers hors catalogue | le pro forma, le compte d'escale et le décompte de staries prennent la même forme (`core.paper`) : même page, mêmes fichiers, même empreinte |
+
+### Finances de l'escale (`apps/finance`, EXG-R-20, EXG-M-05, EXG-M-11)
+
+| Règle | Détail |
+| --- | --- |
+| Barème | `TariffItem` par port (section, assiette, taux, minimum de perception, natures de cargaison et zones auxquelles la ligne s'applique) ; public à tout compte du port ; tenu par l'administrateur |
+| Pro forma | `services.proforma(call)` : chaque ligne applicable × la quantité lue sur l'escale (jauge brute, longueur, jours au port, heures à quai, tonnes, nombre de mouvements) ; heures réelles quand elles existent, estimées sinon — le papier le dit ; minimum appliqué quand le calcul est en dessous ; ce qui manque est nommé au lieu d'être compté pour zéro ; lu par AGE, COM, CAP, APO, DIR ; **ce n'est pas une facture** |
+| Compte d'escale | un par escale, tenu par l'agent principal (`PortAccount`) ; lu par lui et par son mandant (COM partie à l'escale) seulement, le port compris (404) ; états `DRAFT` → `PDA_SENT` → `FDA_SENT` (ou directement depuis `DRAFT` quand aucun prévisionnel n'a été envoyé), puis `APPROVED`, ou `QUERIED` — l'agence corrige et renvoie le définitif ; le mandant ne voit rien avant l'envoi du prévisionnel, et aucun montant définitif avant l'envoi du compte définitif |
+| Lignes | une ligne a un montant ou une pièce ; après l'envoi du prévisionnel, une ligne prévue ne change plus de montant prévu et ne se retire plus (définitif à 0 et raison en note), une ligne nouvelle ne porte qu'un définitif ; le compte définitif ne part que si chaque ligne a son définitif ; un compte approuvé ne change plus ; une pièce (25 Mo par défaut) garde son nom, son type et son empreinte et n'est servie qu'aux deux lecteurs |
+| Provision | l'avance de fonds, dite *provision* à l'écran : demandée à l'envoi du prévisionnel, constatée reçue par l'agence (montant, date) ; le solde (définitif − provision) est calculé |
+| Chaque acte | écrit dans l'historique du compte (`AccountEvent`, avec les totaux du moment) ; l'envoi du prévisionnel et celui du définitif sont notifiés au mandant, l'approbation et la contestation à l'agence |
+| Staries | `laytime.compute` : staries allouées (heures, ou quantité ÷ cadence × 24) contre temps utilisé du début (NOR + préavis ou début du transfert s'il est antérieur ; amarré ; début du transfert) à la fin du transfert (plus un délai convenu), moins les arrêts que les clauses excluent selon leur imputation ; surestaries ou dépêche au taux journalier ; chaque étape du calcul est listée ; rien n'est écrit sur l'escale |
+| Scénarios | gardés par organisation (`LaytimeScenario`) ; lus par elle seule |
+| Décompte proposé | une fois le transfert terminé et l'escale non clôturée : PDF déposé sous les documents de l'escale (`LAYTIME_STATEMENT`, N3), lu par les deux parties, signature demandée à l'autre ; une nouvelle proposition remplace celle qui n'est pas encore signée ; la plateforme ne tranche jamais entre deux décomptes |
+| Faits de facturation | par escale partie : navire, temps, cargaison, mouvements faits et moyens, services exécutés, droits au barème — même contenu au centre de rapports et par `GET /api/v1/billing-facts/` |
+| Ce que la plateforme ne fait pas | aucune facture émise, aucun paiement détenu, aucun arbitrage |
+
+### Planification du port (`apps/planning`, EXG-R-21, EXG-M-01, M-02, M-03, M-08, M-12, M-14)
+
+| Règle | Détail |
+| --- | --- |
+| Lecture | plan, mouvements, météo : `ReportAccess` `PORT_PLAN` ; main courante : `WATCH_LOG` |
+| Séjour d'une escale | `services.window(call)` : de l'accostage (réel, sinon estimé, sinon ETA) au départ (réel, sinon estimé, sinon 36 h après le début) |
+| Alerte à l'attribution | à l'autorisation d'accostage (`requests` → `alert_on_assignment`) : limites du poste dépassées (longueur, largeur, tirant d'eau, port en lourd, déplacement, tirant d'air), autre navire au poste dans la même fenêtre, poste indisponible ; alerte `BERTH` à CAP, AGE, TER ; **l'attribution tient** : la capitainerie décide |
+| Indisponibilité | posée et levée par CAP ou APO (poste, début, fin après le début, nature, motif) ; écrite au journal du port ; les escales dont le séjour la recoupe sont prévenues (AGE, TER, CAP) |
+| Heure d'arrivée | calculée d'après l'AIS (`ais_eta` : distance à la station de pilotage du port ÷ vitesse ; position de moins de 2 h, vitesse d'au moins 3 nœuds), affichée **à côté** de l'ETA de l'agence, jamais à sa place ; **demandée** par la capitainerie (heure future, motif), accusée par l'agence ou le capitaine, levée par la capitainerie ; alerte `ARRIVAL` |
+| Mouillage | position donnée par la capitainerie (degrés décimaux, rayon 50–5 000 m) ; l'étape `anchorages` compare la dernière position AIS (moins de 45 min) : hors du cercle → alerte `ANCHOR` à CAP, AGE, NAV, SVC, au plus une fois par heure |
+| Mouvements | planifiés, proposés (depuis les heures estimées), affectés, confirmés, faits ou annulés par SVC, CAP, APO ; un moyen hors service ou déjà pris à moins de 90 min est **signalé**, l'affectation est enregistrée ; la confirmation prévient AGE, TER, CAP |
+| Mouvement d'urgence | ordonné par CAP seule, second facteur, pour une escale en cours ; accostage, déhalage ou appareillage du quai (un départ du port garde son congé) ; motif d'au moins 10 caractères ; heure de l'ordre ni future ni vieille de plus de 24 h ; un seul ordre en vigueur par escale ; il tient lieu de l'autorisation de mouvement (`MOVEMENT`) aux transitions `PILOT_BOARDING` et `BERTHING` pendant 12 h, et de rien d'autre ; annoncé à toutes les parties (alerte bloquante `EMERGENCY`), écrit au journal de l'escale et, comme consigne, à la main courante |
+| Régularisation | compte rendu écrit une fois par CAP ou APO (30 caractères au moins) ; il clôt l'ordre ; sans lui après 24 h, rappel à CAP et DIR ; la clôture de l'escale est refusée tant qu'il manque |
+| Main courante | écrite par CAP ou APO, jamais corrigée ni supprimée ; une relève de quart garde la situation du port à l'instant |
+| Météo | relevés saisis (CAP, APO, TER, SVC) ou reçus d'une station (`POST /api/v1/weather/`) ; un relevé de moins de 2 h au-delà d'une limite du poste alerte l'escale à quai (`WEATHER` : TER, NAV, CAP, AGE), au plus une fois toutes les trois heures par escale ; la plateforme n'arrête rien : elle dit ce qui a été lu |
+
+### Conformité des navires (`apps/compliance`, EXG-R-22, EXG-M-04, M-06, M-13)
+
+| Règle | Détail |
+| --- | --- |
+| Certificats | registre par navire ; entrés par AGE, CAP, APO, ou issus d'un document lu par l'assistant **et validé par une personne** ; un renouvellement garde l'ancien, marqué remplacé ; états : expiré, expire avant le départ, expire sous 30 jours, en vigueur, sans échéance ; l'étape `certificates` signale une fois par escale un certificat expiré ou expirant avant le départ (alerte `CERT` à AGE, CAP, TER ; notification à AGE et CAP) |
+| Listes | de sanctions ou de navires non reçus ; celles du port tenues par CAP, APO, SUR ; un terminal tient la sienne (non reçus seulement) ; une inscription se retire sans s'effacer |
+| Contrôle | à la déclaration de l'escale, à chaque changement d'une liste, à la demande : n° OMI, puis nom (quand l'inscription n'a pas d'OMI), puis propriétaire et gérant ; résultat gardé (`Screening`) ; une correspondance alerte (`SCREEN`) ceux qui l'examinent et, pour une liste du port, l'agence ; **rien n'est refusé** : un nom seul est une homonymie tant qu'une personne n'a pas conclu |
+| Examen | par CAP, APO ou SUR : écarté ou confirmé, avec la note de ce qui a été vérifié ; tracé au journal ; une confirmation prévient AGE, TER, CAP, APO |
+| Inspection | enregistrée par une autorité (CAP, APO, ADM, SUR) ou, pour sa propre inspection de sécurité, par le terminal ; résultat : en cours, aucune déficience, déficiences à lever, retenue |
+| Retenue | ordonnée par une autorité seulement, motifs obligatoires ; alerte bloquante `DETENTION` ; refuse le congé de départ, le pilote au départ et le départ ; levée par une autorité avec sa note |
+| Fiche du navire | elle rassemble les escales du navire dans le port, ses inspections et retenues et son registre de certificats, d'une escale à l'autre ; les incidents, contestations, protêts, refus de point d'arrêt et acceptations de vetting se lisent encore escale par escale (EXG-M-13, à compléter) |
+
+### Terminal (`apps/terminal`, EXG-R-23, EXG-M-09, M-10)
+
+| Règle | Détail |
+| --- | --- |
+| Contrôles propres | par organisation de terminal ; copiés dans la liste navire/terre à son ouverture (partie T) : une liste ouverte ou signée ne change plus quand le terminal modifie ses contrôles ; un contrôle « valeur » se convient une fois avant le transfert, un contrôle « répété » se répond par oui ou non : les deux à la fois sont refusés |
+| Parcelles | déclarées par l'agent principal, complétées par le terminal de l'escale ; lues par qui voit toute l'escale ; une parcelle retirée reste au registre ; les totaux se font dans l'unité de l'escale, l'écart avec la quantité déclarée n'est donné que si toutes les parcelles sont dans cette unité |
+| Jaugeage automatique | `POST /api/v1/atg/` : compte d'intégration du terminal (portée `atg`, rôle TER) ; les relevés entrent comme relevés de la terre et attendent la validation de l'inspecteur, comme une saisie à la main |
+| Reçu de bord | voir § 5.4.2 |
+
+### Règles transverses de la 1.9
+
+| Règle | Détail |
+| --- | --- |
+| Heures tapées | toute heure tapée sur un écran est à l'heure du port (pages de la sécurité du port comprises depuis la 1.9) ; seuls les papiers et la vérification publique sont en UTC, et le disent |
+| Dates tapées | une date impossible (31 février) est ignorée dans un filtre, refusée avec un message dans un formulaire ou par l'API (`core/dates.py`) |
+| Textes gardés en deux langues | le journal, les alertes et les notifications gardent un texte français et un texte anglais : chacun est écrit dans sa langue (`core/bilingual.py`), jamais dans celle de la personne qui agit |
+| Libellés | un libellé construit une fois au chargement du code suit la langue de chaque lecteur (`gettext_lazy`) |
+| Filtres | un filtre ne donne jamais accès à une ligne que la liste ne montrerait pas sans lui ; une valeur inconnue est ignorée |
+| Sept demandes complémentaires | prolongation de séjour en rade ou changement de mouillage, opération au mouillage, travaux sous-marins, essais machine (décidées par CAP), accès des personnes et des véhicules (SUR, N3), avitaillement, assistance médicale ou évacuation sanitaire (ADM ; N3 pour la seconde) : chacune avec son formulaire, sa validité, son délai de traitement et son acte écrit `AUTH_<code>` (chapitre 4 § 4.5, chapitre 6) |

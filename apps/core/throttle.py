@@ -25,6 +25,7 @@ LIMITS = {
                                     # so that a single address cannot lock a person out of the platform
     "mfa": (5, 900),                # one account's two-factor code (the password is already known at this step)
     "master-ip": (10, 900),         # master access codes typed from one address
+    "mfa-email-send": (6, 3600),    # codes sent by e-mail to one account (each sending counts, not only failures)
 }
 
 

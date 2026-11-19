@@ -109,6 +109,48 @@ def watch_validity(now=None) -> dict:
     return {"reminded": reminded, "expired": expired, "overrun": overrun}
 
 
+def _safety_tick(now):
+    from apps.safety import activities
+
+    return activities.tick(now)
+
+
+def _security_level_tick(now):
+    from .security_level import remind_planned_ends
+
+    return remind_planned_ends(now)
+
+
+def _certificate_tick(now):
+    """Certificates expired or expiring before the departure of a call under way (v1.9): once an hour is enough."""
+    if now.minute >= 5:
+        return 0
+    from apps.compliance.services import watch_certificates
+
+    return watch_certificates(now)
+
+
+def _anchorage_tick(now):
+    """Vessels at anchor heard outside the circle they were given (v1.9)."""
+    from apps.planning.services import watch_anchorages
+
+    return watch_anchorages(now)
+
+
+def _emergency_tick(now):
+    """Emergency movements left without their written account after a day (v1.9): recalled once."""
+    from apps.planning.services import watch_emergencies
+
+    return watch_emergencies(now)
+
+
+def _reports_tick(now):
+    """Reports sent on a schedule (v1.9): computed for their reader, kept, announced by a link."""
+    from apps.reporting.services import send_due
+
+    return send_due(now)
+
+
 def tick(now=None) -> dict:
     now = now or timezone.now()
     summary = {}
@@ -120,6 +162,12 @@ def tick(now=None) -> dict:
         ("digests", send_daily_digests),
         ("webhooks", deliver_webhooks),
         ("ais_purge", _purge_ais_positions),
+        ("safety", _safety_tick),
+        ("security_level", _security_level_tick),
+        ("reports", _reports_tick),
+        ("anchorages", _anchorage_tick),
+        ("certificates", _certificate_tick),
+        ("emergencies", _emergency_tick),
     ):
         try:
             with transaction.atomic():

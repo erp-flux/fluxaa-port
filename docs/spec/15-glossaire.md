@@ -73,4 +73,26 @@
 | Code BLU | le code OMI de bonnes pratiques pour le chargement et le déchargement sûrs des vraquiers ; sa liste de contrôle navire / terminal et son accord de chargement ou de déchargement |
 | Draft survey | la détermination de la quantité d'un vrac sec par la différence des déplacements (tirants d'eau) avant et après l'opération ; mesure et rapport |
 | Pointage (tally) | le comptage des unités, colis ou boîtes à la réception ou à la livraison ; feuille de pointage et constat de réception (out-turn) |
+| Appareil mémorisé (1.9) | navigateur que la personne a demandé de retenir à la vérification du second facteur : il la dispense du code à la connexion pendant 30 jours, jamais avant une décision (`TrustedDevice`) |
+| Code par courriel (1.9) | second facteur à six chiffres envoyé à l'adresse du compte, valable 10 minutes, utilisable une fois ; accepté ou non par chaque port |
+| Rapport conservé (1.9) | rapport gardé tel qu'il a été lu, numéroté `RPT-<port>-<année>-<n°>`, avec l'empreinte SHA-256 de son contenu ; relu à l'identique |
+| Périmètre d'un rapport (1.9) | les escales d'où un rapport est calculé pour son lecteur : celles où son organisation tient un rôle ; toutes les escales déclarées pour l'administrateur du port |
+| Barème du port (1.9) | les lignes de droits et de redevances que le port publie sur la plateforme (section, assiette, taux, minimum de perception) |
+| Pro forma des droits de port (1.9) | l'estimation des droits de port d'une escale, calculée au barème sur les chiffres du registre ; ce n'est pas une facture |
+| Compte d'escale (1.9) | le compte que l'agence tient pour son mandant : prévisionnel (PDA, *pro forma disbursement account*), provision, compte définitif (FDA, *final disbursement account*) avec ses pièces, approuvé ou contesté par le mandant |
+| Mandant | l'armateur ou l'affréteur (rôle COM) pour le compte duquel l'agence agit et dépense |
+| Provision | l'avance de fonds que l'agence demande à son mandant avec le prévisionnel |
+| Staries, surestaries, dépêche | le temps alloué par la charte-partie pour charger ou décharger (*laytime*) ; l'indemnité due quand il est dépassé (*demurrage*) ; la prime quand il n'est pas épuisé (*despatch*) |
+| Décompte de staries (1.9) | le calcul du temps utilisé contre le temps alloué, fait sur les heures du registre avec les clauses d'une partie ; proposé à l'autre, signé par elle ou non, jamais arbitré par la plateforme |
+| Indisponibilité d'un poste (1.9) | période pendant laquelle un poste n'est pas attribuable (maintenance, travaux, dragage, météo), posée par la capitainerie ou l'autorité portuaire avec son motif |
+| Heure d'arrivée demandée (1.9) | l'heure à laquelle la capitainerie demande au navire d'arriver à la station de pilotage (*requested time of arrival*, arrivée juste à temps), accusée par l'agence ou le capitaine |
+| Cercle de mouillage (1.9) | la position de mouillage donnée par la capitainerie et son rayon ; une position AIS au-delà déclenche une alerte |
+| Moyens nautiques (1.9) | pilotes, remorqueurs, équipes de lamanage et vedettes que les services nautiques affectent aux mouvements |
+| Mouvement d'urgence, régularisation (1.9) | accostage, déhalage ou appareillage du quai ordonné sur-le-champ par la capitainerie ; l'ordre tient lieu d'autorisation de mouvement pendant douze heures et se régularise par un compte rendu écrit, sans lequel l'escale ne se clôture pas |
+| Main courante, relève de quart (1.9) | le registre chronologique de la capitainerie, écrit une fois ; l'entrée de relève garde la situation du port à l'instant où un quart la passe au suivant |
+| Liste de contrôle des navires (1.9) | liste de sanctions suivie par le port, ou liste des navires qu'un port ou un terminal ne reçoit pas ; à ne pas confondre avec la liste de contrôle navire/terre (ISGOTT) |
+| Correspondance (1.9) | le fait qu'un navire déclaré ressemble à une inscription d'une liste (n° OMI, nom, propriétaire ou gérant) ; elle demande l'examen d'une personne et ne refuse rien |
+| Retenue (1.9) | l'interdiction de partir prononcée par une autorité après une inspection à bord (*detention*) ; aucun congé de départ tant qu'elle n'est pas levée |
+| Parcelle (1.9) | une partie de la cargaison distinguée par sa qualité, son destinataire ou son connaissement ; quantité reconnue (*outturn*) : celle que le terminal constate à la réception |
+| Contrôle propre du terminal (1.9) | point que le terminal ajoute à la liste de contrôle navire/terre de ses escales (partie T) |
 

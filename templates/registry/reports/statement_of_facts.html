@@ -1,4 +1,4 @@
-{% load tz %}<!doctype html>
+{% load tz fluxaa %}<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -91,7 +91,7 @@
   {% for r in interruptions %}
   <tr><td class="num">{{ r.start.declared_at|date:"d/m/Y H:i" }}</td><td class="num">{{ r.end.declared_at|date:"d/m/Y H:i"|default:"en cours / ongoing" }}</td>
       <td class="num">{{ r.duration_h|default:"—" }}</td><td>{{ r.cause.label_fr }} <span class="en">/ {{ r.cause.label_en }}</span></td>
-      <td>{{ r.attribution|default:"—" }}</td><td>{% if r.established %}oui / yes{% elif r.state == "TACIT" %}<span class="tacit">tacite / tacit</span>{% elif r.state == "CONTESTED" %}<span class="contested">contestée / contested</span>{% else %}non / no{% endif %}</td></tr>
+      <td>{{ r.attribution|stop_side_paper }}</td><td>{% if r.established %}oui / yes{% elif r.state == "TACIT" %}<span class="tacit">tacite / tacit</span>{% elif r.state == "CONTESTED" %}<span class="contested">contestée / contested</span>{% else %}non / no{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6">Aucune / None</td></tr>{% endfor %}
 </table>
 

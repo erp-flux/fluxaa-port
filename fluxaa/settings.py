@@ -93,9 +93,15 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.registry",
     "apps.secure",
+    "apps.safety",
     "apps.api",
     "apps.ai",
     "apps.ais",
+    "apps.reporting",
+    "apps.finance",
+    "apps.planning",
+    "apps.compliance",
+    "apps.terminal",
 ]
 
 MIDDLEWARE = [
@@ -281,6 +287,10 @@ FLUXAA_TSA_URL = env("FLUXAA_TSA_URL", "")
 FLUXAA_MFA_REQUIRED_ROLES = {"CAP", "APO", "SUR"}
 FLUXAA_MFA_STEPUP_SECONDS = int(env("FLUXAA_MFA_STEPUP_SECONDS", str(8 * 3600)))
 FLUXAA_MFA_ENFORCED = env_bool("FLUXAA_MFA_ENFORCED", True)
+# v1.9 — a code sent by e-mail may stand for the authenticator application (each port may refuse it: Port.second_factor),
+# and a browser may be remembered at sign-in for this many days (0: never). A decision always asks for a code.
+FLUXAA_MFA_EMAIL = env_bool("FLUXAA_MFA_EMAIL", True)
+FLUXAA_MFA_REMEMBER_DAYS = int(env("FLUXAA_MFA_REMEMBER_DAYS", "30"))
 # Offline entries synchronised later than this are flagged "saisie différée" (CDC EF-14.3)
 FLUXAA_DEFERRED_THRESHOLD_SECONDS = int(env("FLUXAA_DEFERRED_THRESHOLD_SECONDS", "120"))
 # An online entry declared for a time this much earlier than its recording is also marked "deferred entry"

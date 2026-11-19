@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% trans "Incidents" %}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>{% trans "Incidents" %}</h1></div><div class="actions"><a class="btn" href="{% url 'safety:incident_new' %}">{% trans "Declare an incident" %}</a></div></div>
+<form method="get" class="listfilter" role="search">
+ <div class="grow"><label for="q">{% trans "Search" %}</label><input id="q" type="search" name="q" value="{{ f.q }}" placeholder="{% trans 'Reference, title, vessel, place, text' %}"></div>
+ <div><label for="st">{% trans "State" %}</label><select id="st" name="status"><option value="">{% trans "all" %}</option><option value="open" {% if f.status == 'open' %}selected{% endif %}>{% trans "open" %}</option><option value="CLOSED" {% if f.status == 'CLOSED' %}selected{% endif %}>{% trans "closed" %}</option></select></div>
+ <div><label for="ct">{% trans "Category" %}</label><select id="ct" name="category"><option value="">{% trans "all" context "feminine" %}</option>{% for c in categories %}<option value="{{ c.0 }}" {% if f.category == c.0 %}selected{% endif %}>{{ c.1 }}</option>{% endfor %}</select></div>
+ <div><label for="sv">{% trans "Severity" %}</label><select id="sv" name="severity"><option value="">{% trans "all" context "feminine" %}</option>{% for c in severities %}<option value="{{ c.0 }}" {% if f.severity == c.0 %}selected{% endif %}>{{ c.1 }}</option>{% endfor %}</select></div>
+ <div><label for="df">{% trans "From" %}</label><input id="df" type="date" name="date_from" value="{{ f.date_from }}"></div>
+ <div><label for="dt">{% trans "To" %}</label><input id="dt" type="date" name="date_to" value="{{ f.date_to }}"></div>
+ <div class="tick"><label class="check"><input type="checkbox" name="late" value="1" {% if f.late %}checked{% endif %}> {% trans "late notice only" %}</label></div>
+ <div class="go"><button class="btn secondary">{% trans "Filter" %}</button> <a class="btn secondary" href="{% url 'safety:incident_list' %}">{% trans "Clear" %}</a></div></form>
+<p class="small muted">{{ incidents|length }} {% trans "result(s)" %}</p>
+<div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Reference" %}</th><th>{% trans "Category" %}</th><th>{% trans "Title" %}</th><th>{% trans "Severity" %}</th><th>{% trans "Occurred" %}</th><th>{% trans "State" %}</th></tr></thead>
+{% for i in incidents %}<tr><td><a class="code" href="{% url 'safety:incident_detail' i.pk %}">{{ i.reference }}</a></td><td>{{ i.category_label }}</td><td>{{ i.title }}{% if i.late_notice %} <span class="chip late">{% trans "declared after the delay" %}</span>{% endif %}</td><td>{{ i.severity_label }}</td><td><time>{{ i.occurred_at|date:"d/m/Y H:i" }}</time></td><td><span class="chip {% if i.status == 'CLOSED' %}done{% elif i.status == 'REPORTED' %}pending{% else %}status{% endif %}">{{ i.get_status_display }}</span></td></tr>
+{% empty %}<tr><td colspan="6" class="muted">{% trans "No incident." %}</td></tr>{% endfor %}</table></div>
+{% endblock %}

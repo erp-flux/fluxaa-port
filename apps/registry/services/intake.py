@@ -11,9 +11,9 @@ from datetime import datetime
 from decimal import InvalidOperation
 
 from django.utils import formats, timezone
-from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext as _
 
+from apps.core.dates import parse_datetime
 from apps.core.models import pick
 from apps.core.numbers import parse_decimal
 

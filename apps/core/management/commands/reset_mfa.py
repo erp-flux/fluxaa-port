@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.core.management.base import BaseCommand, CommandError
 
+from apps.core import mfa
 from apps.core.models import User
 
 
@@ -26,6 +27,7 @@ class Command(BaseCommand):
         user.mfa_enabled = False
         user.mfa_secret_encrypted = ""
         user.save(update_fields=["mfa_enabled", "mfa_secret_encrypted"])
+        mfa.revoke_devices(user)  # the browsers remembered under the old second factor are forgotten with it
         if user.port is not None:
             from apps.registry.services import journal
 

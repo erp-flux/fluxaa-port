@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -47,6 +48,15 @@ class FakeProvider:
                 {"name": "IOPP", "number": "L-123", "issued_by": "Liberia", "expiry_date": "2027-01-31", "evidence": "IOPP"},
                 {"name": "P&I blue card", "number": None, "issued_by": None,
                  "expiry_date": timezone.now().date().isoformat(), "evidence": "valid until"}]}
+        elif "total_amount" in props:
+            answer = {"supplier": "Lome Towage SA", "invoice_number": "LT-2026-0457", "invoice_date": "2026-11-14", "currency": "USD",
+                      "total_amount": "4180.50", "description": "Towage in and out", "evidence": "TOTAL DUE USD 4,180.50"}
+        elif "allowed_hours" in props:
+            answer = {"allowed_hours": "36", "quantity": None, "rate_per_day": None, "notice_hours": "6", "demurrage_per_day": "18500",
+                      "despatch_per_day": None, "currency": "USD", "weather_time_counts": False,
+                      "evidence": "Laytime allowed: 36 running hours SHINC"}
+        elif "root_cause" in props:
+            answer = {"root_cause": "The file does not establish the cause.", "lessons": "Inspect the hoses before each transfer."}
         elif "findings" in props:
             answer = {"findings": [{"severity": "high", "title": "NOR before arrival?", "detail": "Check the order.",
                                     "references": ["milestone NOR_TENDERED"]}]}
@@ -338,5 +348,155 @@ def test_port_assistant_page(client, world, provider, settings):
     session.save()
     assert "Draft written" not in client.get("/assistant/").content.decode()
     client.logout()
-    client.force_login(world.users["TER"])
-    assert client.get("/assistant/").status_code == 404
+    client.force_login(world.users["TER"])  # since 1.9 the assistant serves every role, each within what it reads
+    html = client.get("/assistant/").content.decode()
+    assert "Brief of my calls" in html and "Brief of the port" not in html and "Translate a text" in html
+
+
+# ============================================================================ v1.9 — every role, drafts, translation, allowance
+@pytest.mark.django_db(databases=["default", "secure"])
+def test_every_role_asks_within_what_it_may_read(ai_on, provider):
+    from apps.core.models import Organization, User
+    from apps.registry.models import Vessel
+    from apps.registry.services import rights
+    from apps.registry.services.context import port_actor
+    from apps.secure import services as n4
+
+    world = ai_on
+    call = declared(world)
+    n4.deposit(call, act(world, call, "AGE"), kind="ESCORT", payload={"escort": N4_MARKER, "details": N4_MARKER})
+    # a call of another agency, on which the terminal and the provider hold no role
+    other_org = Organization.objects.create(port=world.port, name="Other Agency", allowed_roles=["AGE"], email="o@org.test")
+    other = User.objects.create_user(email="age2@test.local", password="pw-test-123456", full_name="User AGE2", organization=other_org, roles=["AGE"])
+    ship = Vessel.objects.create(port=world.port, imo="9999981", name="MT NOT YOURS", flag="Malta")
+    foreign = call_svc.create_call(other, vessel=ship, eta=call.eta, requested_berth_kind="JETTY", operations=["M1"], modules=[], parties=[],
+                                   product="Secret grade", quantity=12345)
+    ter = port_actor(world.users["TER"])
+    run = ai.ask_port(world.port, ter, "What do we still have to do?", visible_calls=rights.call_queryset_for_user(world.users["TER"]))
+    assert run.feature == "QUESTION" and run.requested_role == "TER"
+    request = provider.requests[-1]
+    digest = json.loads(request["messages"][0]["content"][0]["text"])
+    assert [c["reference"] for c in digest["your_calls"]] == [call.reference] and "calls" not in digest  # not the port's picture
+    assert digest["your_calls"][0]["your_roles_on_this_call"] == ["TER"]
+    listed = {t["code"] for t in digest["your_calls"][0]["your_open_tasks"]}
+    own = {t.code for t in call.tasks.filter(status="PENDING") if "TER" in t.all_roles}
+    assert listed and listed <= own  # its own tasks only
+    sent = json.dumps(request, default=str)
+    assert foreign.reference not in sent and "MT NOT YOURS" not in sent and "Secret grade" not in sent
+    assert N4_MARKER not in sent and "party of a port community" in request["system"]
+    for user in world.users.values():
+        assert user.full_name not in sent and user.email not in sent
+    # a provider reads its calls without the cargo
+    pre = port_actor(world.users["PRE"])
+    ai.my_brief(world.port, pre, visible_calls=rights.call_queryset_for_user(world.users["PRE"]))
+    digest = json.loads(provider.requests[-1]["messages"][0]["content"][0]["text"])
+    assert digest["your_calls"][0]["product"] is None and digest["your_calls"][0]["declared_quantity"] is None
+    assert AssistantRun.objects.filter(feature="MYCALLS", requested_role="PRE").count() == 1
+    # the picture of the port stays with those who run it
+    with pytest.raises(PermissionRefused):
+        ai.port_brief(world.port, ter, visible_calls=rights.call_queryset_for_user(world.users["TER"]))
+
+
+@pytest.mark.django_db
+def test_translation_sends_the_text_and_nothing_of_the_registry(client, ai_on, provider):
+    from apps.registry.services.context import port_actor
+
+    world = ai_on
+    declared(world)
+    actor = port_actor(world.users["AGE"])
+    run = ai.translate(world.port, actor, "Le navire est amarré à 14 h 05.", "en")
+    request = provider.requests[-1]
+    assert run.feature == "TRANSL" and request["messages"][0]["content"] == [{"type": "text", "text": "Le navire est amarré à 14 h 05."}]
+    assert "into English" in request["system"] and run.input_inventory[1] == "into:en" and run.input_inventory[0].startswith("text:")
+    assert "amarré" not in json.dumps(run.input_inventory)  # the trace keeps a fingerprint, not the text
+    for bad in (("", "en"), ("x" * (ai.TRANSLATION_MAX_CHARS + 1), "en"), ("Bonjour", "de")):
+        with pytest.raises(RuleViolation):
+            ai.translate(world.port, actor, *bad)
+    assert len(provider.requests) == 1
+    client.force_login(world.users["AGE"])
+    assert client.post("/assistant/", {"action": "translate", "text": "Bonjour capitaine", "target": "en"}).status_code == 302
+    html = client.get("/assistant/").content.decode()
+    assert "Draft written from the registry." in html and "Bonjour capitaine" in html and 'lang="en"' in html
+
+
+@pytest.mark.django_db
+def test_the_monthly_allowance_of_the_port_stops_the_assistant(ai_on, provider):
+    from apps.registry.services import rights
+    from apps.registry.services.context import port_actor
+
+    world = ai_on
+    world.port.ai_monthly_cap = 2
+    world.port.save()
+    actor = port_actor(world.users["AGE"])
+    visible = rights.call_queryset_for_user(world.users["AGE"])
+    ai.translate(world.port, actor, "Bonjour", "en")
+    ai.ask_port(world.port, actor, "What is expected?", visible_calls=visible)
+    assert ai.usage(world.port) == {"used": 2, "cap": 2, "left": 0, "reached": True}
+    with pytest.raises(RuleViolation) as refused:
+        ai.translate(world.port, actor, "Encore", "en")
+    assert "allowance" in refused.value.message and len(provider.requests) == 2  # nothing left the platform
+    world.port.ai_monthly_cap = 0  # no limit
+    world.port.save()
+    ai.translate(world.port, actor, "Encore", "en")
+    assert ai.usage(world.port)["left"] is None and len(provider.requests) == 3
+
+
+@pytest.mark.django_db
+def test_drafts_of_an_incident_review_and_of_minutes_stay_proposals(client, ai_on, provider):
+    from apps.registry.services.context import port_actor
+    from apps.safety import activities as act_svc
+    from apps.safety import incidents as inc
+    from apps.safety.models import ActivityType
+
+    from .test_web import login
+
+    world = ai_on
+    _kind, incident = inc.report(port_actor(world.users["TER"]), category="EQUIPMENT", severity="LESS_SERIOUS", title="Hose leak at the manifold",
+                                 description="Drip seen at the flange during the transfer.", occurred_at=timezone.now() - timedelta(hours=5))
+    with pytest.raises(PermissionRefused):  # the one who closes asks for the draft
+        ai.draft_incident_review(incident, port_actor(world.users["TER"]))
+    login(client, world, "CAP")
+    assert client.post(f"/securite/incidents/{incident.pk}/", {"do": "assistant_draft"}).status_code == 302
+    sent = json.loads(provider.requests[-1]["messages"][0]["content"][0]["text"])
+    assert sent["title"] == "Hose leak at the manifold" and sent["file"][0]["by_role"] == "TER"
+    assert "User TER" not in json.dumps(provider.requests[-1], default=str)  # roles, never a person
+    html = client.get(f"/securite/incidents/{incident.pk}/").content.decode()
+    assert "Inspect the hoses before each transfer." in html and "Draft written by the assistant" in html
+    incident.refresh_from_db()
+    assert incident.lessons == "" and incident.status != "CLOSED"  # a proposal: nothing recorded
+    assert AssistantRun.objects.filter(feature="DRAFT").count() == 1
+    # minutes of a meeting, for its organiser; a confidential activity never reaches the assistant
+    cap = port_actor(world.users["CAP"])
+    act_svc.ensure_types(world.port)
+    kinds = {t.confidential: t for t in ActivityType.objects.filter(port=world.port) if act_svc.can_organise(cap, t)}
+    meeting = act_svc.schedule(cap, type_id=kinds[False].pk, title="Port safety committee", starts_at=timezone.now() + timedelta(minutes=10))
+    assert client.post(f"/securite/activites/{meeting.pk}/", {"do": "assistant_minutes"}).status_code == 302
+    assert "Draft written from the registry." in client.get(f"/securite/activites/{meeting.pk}/").content.decode()
+    meeting.refresh_from_db()
+    assert meeting.minutes == ""
+    if True in kinds:
+        secret = act_svc.schedule(cap, type_id=kinds[True].pk, title="Security drill", starts_at=timezone.now() + timedelta(minutes=10))
+        with pytest.raises(RuleViolation):
+            ai.draft_minutes(secret, cap)
+
+
+@pytest.mark.django_db
+def test_the_commentary_of_a_report_is_not_part_of_the_report(client, ai_on, provider):
+    from apps.reporting.models import ReportRun
+
+    from .test_web import login
+
+    world = ai_on
+    declared(world)
+    login(client, world, "DIR")
+    assert "Commentary by the assistant" in client.get("/rapports/activite/").content.decode()
+    assert client.post("/rapports/activite/", {"action": "comment"}).status_code == 302
+    sent = json.loads(provider.requests[-1]["messages"][0]["content"][0]["text"])
+    assert sent["title"] == "Port activity" and sent["sections"][0]["figures"][0]["label"] == "Calls"
+    assert "links" not in json.dumps(sent)
+    html = client.get("/rapports/activite/").content.decode()
+    assert "Draft written from the registry." in html and "It is not part of the report" in html
+    client.post("/rapports/activite/", {"action": "archive"})
+    assert "Draft written" not in json.dumps(ReportRun.objects.get().payload)
+    # another selection: the commentary written for the first one is not shown
+    assert "Draft written from the registry." not in client.get("/rapports/activite/?cargo=LIQUID").content.decode()

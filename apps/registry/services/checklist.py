@@ -60,6 +60,13 @@ def current(call) -> SafetyChecklist | None:
     return (call.safety_checklists.exclude(status=SafetyChecklist.Status.CANCELLED).order_by("-version").first())
 
 
+def terminal_items(call) -> list[dict]:
+    """The checks the terminal of the call requires beyond the standard list (v1.9)."""
+    from apps.terminal.services import items_for
+
+    return items_for(call)
+
+
 def open_checklist(call, actor, *, repeat_interval_h=None) -> SafetyChecklist:
     """Either side opens the checklist of the call (one open at a time); a signed one is kept and a new version
     is opened for a new stage or a renewed conference."""
@@ -73,7 +80,7 @@ def open_checklist(call, actor, *, repeat_interval_h=None) -> SafetyChecklist:
     standard = checklists.standard_for(call.cargo_kind)  # ISGOTT, BLU Code or the cargo operations list (v1.5)
     with transaction.atomic():
         checklist = SafetyChecklist.objects.create(
-            call=call, stage=stage, version=version, standard=standard, items=checklists.catalogue(standard),
+            call=call, stage=stage, version=version, standard=standard, items=checklists.catalogue(standard) + terminal_items(call),
             repeat_interval_h=interval, opened_role=role, opened_by=actor.user, opened_master=actor.master,
             opened_label=actor.label,
         )

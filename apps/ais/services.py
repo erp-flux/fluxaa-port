@@ -15,10 +15,10 @@ from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from django.utils.formats import number_format
 from django.utils.translation import gettext_lazy as _
 
+from apps.core.dates import parse_datetime
 from apps.core.models import Berth, Port
 from apps.registry.models import ACTIVE_STATUSES, CallStatus, PortCall, Vessel
 

@@ -1,10 +1,14 @@
 """JSON representations, always filtered by what the actor may see (EF-12.2)."""
 from __future__ import annotations
 
+from decimal import Decimal
+
 from apps.core.models import pick
 from apps.registry.models import Task
 from apps.registry.services import calls as call_svc
+from apps.registry.services import draughts as draught_svc
 from apps.registry.services import holdpoints, intake, rights
+from apps.registry.services import vessels as vessel_svc
 from apps.registry.services.milestones import overall_state, state_by_role
 
 
@@ -49,6 +53,7 @@ def call_detail(call, actor) -> dict:
                     "operations": s.operations, "status": s.status, "atb": dt(s.atb), "atd": dt(s.atd)}
                    for s in call.stages.select_related("berth").order_by("order")],
     })
+    data["draughts"] = draughts_view(call, actor)
     if rights.can_see_full_call(actor):
         data.update({"product": call.product, "quantity": str(call.quantity) if call.quantity is not None else None,
                      "quantity_unit": call.quantity_unit})
@@ -62,6 +67,32 @@ def call_detail(call, actor) -> dict:
             _tasks, missing, reasons = holdpoints.evaluate(call, transition)
             data["hold_points"][transition] = {"ready": not missing and not reasons, "missing": [m["task"] for m in missing]}
     return data
+
+
+def vessel_dict(v) -> dict:
+    out = {"id": v.pk, "imo": v.imo, "name": v.name, "flag": v.flag, "kind": v.vessel_kind}
+    for name, _kind, _group in vessel_svc.FIELDS:
+        value = getattr(v, name)
+        out[name] = value.isoformat() if hasattr(value, "isoformat") else (str(value) if isinstance(value, Decimal) else value)
+    return out
+
+
+def draughts_view(call, actor) -> dict:
+    """The statements in force, the history and the findings; the displacement and the cargo cross-check only for
+    the readers who see the quantity of the call."""
+    summary = draught_svc.summary_for(call, actor)
+
+    def row(d):
+        out = {"id": d.pk, "condition": d.condition, "fwd_m": str(d.fwd_m), "aft_m": str(d.aft_m),
+               "mid_m": str(d.mid_m) if d.mid_m is not None else None, "mean_m": str(d.mean_m), "trim_m": str(d.trim_m),
+               "water_density": str(d.water_density) if d.water_density is not None else None, "source": d.source,
+               "recorded_by": d.recorded_by_label, "recorded_at": dt(d.recorded_at), "note": d.note}
+        if summary["full"]:
+            out["displacement_t"] = d.displacement_t
+        return out
+
+    return {"current": [row(d) for d in summary["current"]], "history": [row(d) for d in summary["history"]],
+            "findings": [{"level": f["level"], "phase": f["phase"], "fr": f["fr"], "en": f["en"]} for f in summary["findings"]]}
 
 
 def task_dict(task: Task) -> dict:

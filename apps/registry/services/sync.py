@@ -11,8 +11,9 @@ import uuid
 from datetime import datetime
 
 from django.core.files.base import ContentFile
-from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext as _
+
+from apps.core.dates import parse_datetime
 
 from ..models import EntrySource, Measurement, Milestone, Task
 from .documents import upload_document

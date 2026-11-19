@@ -1,6 +1,8 @@
 """Account views: sign-in, two-factor authentication, profile, language, API token."""
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
@@ -57,16 +59,17 @@ class LoginView(auth_views.LoginView):
     def form_valid(self, form):
         response = super().form_valid(form)
         user = form.get_user()
+        # a browser the person asked to be remembered stands for the second factor at sign-in (v1.9)
+        remembered = mfa.adopt_device(self.request, user)
         if user.port:
-            journal.audit(port=user.port, user=user, action="login", request=self.request)
+            journal.audit(port=user.port, user=user, action="login", request=self.request,
+                          detail="remembered device" if remembered else "")
         return response
 
 
 def admin_login(request):
     """The settings screens have no sign-in page of their own: the platform's applies (attempt limits, second
     factor), then the administrator comes back to the page asked for."""
-    from urllib.parse import quote
-
     target = request.GET.get("next", "/admin/")
     if not url_has_allowed_host_and_scheme(target, {request.get_host()}):
         target = "/admin/"
@@ -146,6 +149,7 @@ def mfa_setup(request):
             user.mfa_enabled = True
             user.save(update_fields=["mfa_secret_encrypted", "mfa_enabled"])
             request.session.pop("mfa_pending_secret", None)
+            mfa.revoke_devices(user)  # a new second factor: the browsers remembered under the old one are forgotten
             mfa.mark_session(request)
             _second_factor_changed(request, user, replaced=replacing)
             messages.success(request, _("Two-factor authentication is active."))
@@ -161,21 +165,53 @@ def mfa_setup(request):
 
 @login_required
 def mfa_verify(request):
+    """Second factor, at sign-in and before a decision: the code of the authenticator application, or — when the
+    port accepts it — a code sent to the person's e-mail address (v1.9). The person may ask for this browser to be
+    remembered: the next sign-ins from it will not ask again, a decision always will."""
     user = request.user
-    if not user.mfa_enabled:
-        return redirect(f"/compte/mfa/activer/?next={_safe_next(request)}")
-    status = 200
-    if request.method == "POST":
+    available = mfa.methods(user)
+    target = _safe_next(request, "/")
+    if not available:
+        return redirect(f"{reverse('core:mfa_setup')}?next={quote(target)}")
+    method = request.POST.get("method") or request.GET.get("method") or available[0]
+    if method not in available:
+        method = available[0]
+    status, sent = 200, ""
+    if request.method == "POST" and request.POST.get("action") == "resend":
+        sent = mfa.send_email_code(user, force=True) if method == "email" else ""
+        if sent == "sent":
+            messages.success(request, _("A new code has been sent."))
+        elif sent == "recent":
+            messages.info(request, _("A code was sent less than a minute ago: check your mailbox, then ask again if it has not arrived."))
+        elif sent == "limit":
+            messages.error(request, _("Too many codes asked for. Wait up to an hour, or use another method."))
+            status = 429
+    elif request.method == "POST":
+        code = request.POST.get("code", "")
         if mfa.attempts_exhausted(user):
             messages.error(request, _("Too many incorrect codes. Wait up to fifteen minutes before trying again."))
             status = 429
-        elif mfa.verify_user(user, request.POST.get("code", "")):
-            mfa.mark_session(request)
-            return redirect(_safe_next(request, "/"))
+        elif (mfa.verify_user(user, code) if method == "totp" else mfa.verify_email_code(user, code)):
+            mfa.mark_session(request, method)
+            response = redirect(target)
+            if request.POST.get("remember") == "on" and mfa.remember_days():
+                mfa.remember_device(request, response, user)
+            if user.port:
+                journal.audit(port=user.port, user=user, action="mfa.verified", request=request,
+                              detail=method + (", device remembered" if request.POST.get("remember") == "on" and mfa.remember_days() else ""))
+            return response
         else:
-            messages.error(request, _("The code is not valid."))
-    return render(request, "core/mfa_verify.html", {"next": request.GET.get("next", request.POST.get("next", "/"))},
-                  status=status)
+            messages.error(request, _("The code is not valid.") if method == "totp"
+                           else _("The code is not valid, or it has expired. Ask for a new one if needed."))
+    elif method == "email":
+        sent = mfa.send_email_code(user)
+        if sent == "limit":
+            messages.error(request, _("Too many codes asked for. Wait up to an hour, or use another method."))
+    others = [m for m in available if m != method]
+    return render(request, "core/mfa_verify.html", {
+        "next": target, "method": method, "other": others[0] if others else "", "masked_email": mfa.mask_email(user.email),
+        "can_enrol": not user.mfa_enabled, "remember_days": mfa.remember_days(), "minutes": mfa.EMAIL_CODE_MINUTES,
+        "auth_page": True}, status=status)
 
 
 @login_required
@@ -199,4 +235,14 @@ def profile(request):
         elif action == "revoke":
             Token.objects.filter(user=user).delete()
             messages.success(request, _("API token revoked."))
-    return render(request, "core/profile.html", {"token": token, "has_token": Token.objects.filter(user=user).exists()})
+        elif action == "device_forget":
+            raw = request.POST.get("device", "")
+            count = mfa.revoke_devices(user, only=int(raw)) if raw.isdigit() else mfa.revoke_devices(user)
+            if count and user.port:
+                journal.audit(port=user.port, user=user, action="mfa.device_forgotten", request=request, detail=str(count))
+            messages.success(request, _("Device forgotten: its next sign-in will ask for a code.") if count == 1
+                             else _("Devices forgotten: their next sign-in will ask for a code."))
+    devices = [d for d in user.trusted_devices.filter(revoked_at__isnull=True) if d.is_valid()]
+    return render(request, "core/profile.html", {
+        "token": token, "has_token": Token.objects.filter(user=user).exists(), "devices": devices,
+        "email_code": mfa.email_allowed(user), "masked_email": mfa.mask_email(user.email)})

@@ -38,6 +38,7 @@ ARGS.add_argument("--password", default="Demo-Fluxaa-2026")
 ARGS.add_argument("--secrets", nargs="*", default=[], help="sorties de load_demo (clés TOTP des décideurs)")
 ARGS.add_argument("--mail-log", default="", help="journal où le backend de courriel « console » écrit les convocations")
 ARGS.add_argument("--out", default="test-interface")
+ARGS.add_argument("--only-19", action="store_true", help="seulement la section de la version 1.9 (mise au point), sur une installation déjà parcourue")
 OPTS = ARGS.parse_args()
 BASE = OPTS.base.rstrip("/")
 PW = OPTS.password
@@ -721,14 +722,23 @@ def scenario(browser):
             page = session.page
         return recorded
 
+    def progress(page, side):
+        """(done, total) of one side of the checklist. The totals are those of the standard list (27 for the ship, 23 for
+        the shore) plus the terminal's own checks, which the demonstration adds since 1.9: counted, not assumed."""
+        text = page.locator(".sides").inner_text() if page.locator(".sides").count() else ""
+        found = re.search(side + r"[^\n]*\n\s*(\d+) / (\d+)", text)
+        return (int(found.group(1)), int(found.group(2))) if found else (0, 0)
+
     n = tick_all(ter, "TER")
     page = ter.page
-    record(S, "Le terminal coche ses points (parties 1B, 3, 4, 6) et écrit les accords (5A)", "TER", "réponses enregistrées, progression terre complète",
-           n >= 4 and "23 / 23" in page.content(), page.locator(".sides").inner_text()[:300] if page.locator(".sides").count() else "", page, "ssscl-terre")
+    done, total = progress(page, "Terre")
+    record(S, "Le terminal coche ses points (parties 1B, 3, 4, 6, et ses contrôles propres) et écrit les accords (5A)", "TER", "réponses enregistrées, progression terre complète (au moins les 23 points de la liste)",
+           n >= 4 and done == total >= 23, page.locator(".sides").inner_text()[:300] if page.locator(".sides").count() else "", page, "ssscl-terre")
     n = tick_all(master, "NAV")
     mp = master.page
-    record(S, "Le capitaine coche ses points sur téléphone (parties 1A, 2, 4, 6)", "NAV (capitaine)", "progression navire complète",
-           n >= 4 and "27 / 27" in mp.content(), mp.locator(".sides").inner_text()[:300] if mp.locator(".sides").count() else "", mp, "ssscl-navire")
+    done, total = progress(mp, "Bord")
+    record(S, "Le capitaine coche ses points sur téléphone (parties 1A, 2, 4, 6)", "NAV (capitaine)", "progression navire complète (au moins les 27 points de la liste)",
+           n >= 4 and done == total >= 27, mp.locator(".sides").inner_text()[:300] if mp.locator(".sides").count() else "", mp, "ssscl-navire")
     master.goto(f"/escales/{call_id}/liste-de-controle/")
     out = submit(mp, "checklist_sign", {"comment": "vérifié ensemble au collecteur"})
     record(S, "Signature de la liste pour le navire (nominative, scellée)", "NAV (capitaine)", "signée pour le navire, attente du terminal", "success" in out, out[:200], mp, "ssscl-signature-navire")
@@ -1718,6 +1728,126 @@ def scenario(browser):
     st, chk = api("GET", "calls/TGLFW-2026-0001/safety-checklist/")
     record("API", "GET …/safety-checklist/ : la liste de contrôle et ses réponses", "AGE", "200, liste signée", st == 200 and isinstance(chk, dict) and (chk.get("checklist") or {}).get("status") == "SIGNED", f"{st} {json.dumps(chk)[:160]}", None)
 
+    # ----- 1.7 : sécurité du port — déclaration d'incident par catégorie, exercices, activités et réunions
+    H = "1.7 — Sécurité du port"
+    cap.goto("/securite/")
+    txt = cap.page.locator("main").inner_text()
+    record(H, "Le tableau de la sécurité du port s'ouvre : incidents, programme des exercices, actions de suivi, conformité", "CAP",
+           "page rendue, liens vers les incidents et les activités", cap.page.locator("main a[href*='/securite/incidents/']").count() >= 1 and cap.page.locator("main a[href*='/securite/activites/']").count() >= 1, txt[:240], cap.page, "securite-tableau")
+    cap.goto("/securite/incidents/nouveau/?category=CONTACT")
+    p = cap.page
+    p.select_option("#severity", "LESS_SERIOUS")
+    p.fill("#occurred_at", local(-1))
+    p.fill("#title", "Heurt d'un défense au poste E2E")
+    p.fill("#description", "Contact léger lors de l'accostage, défense déplacée, aucune pollution ni blessé.")
+    try:
+        p.locator("form.form button:not([type=button])").last.click()
+        p.wait_for_load_state("load")
+        step_up(p)
+    except Exception:  # noqa: BLE001
+        pass
+    url_inc = p.url
+    declared = re.search(r"/securite/incidents/\d+/", url_inc) is not None
+    record(H, "Déclarer un incident maritime (contact) avec la catégorie, la gravité IMO et les rubriques propres à la catégorie", "CAP", "incident créé, numéro INC attribué, page de détail",
+           declared and "INC" in p.locator("main").inner_text(), f"{url_inc} — {flash_text(p) or refusal_text(p)}", p, "securite-incident-detail")
+    if declared:
+        ack = p.locator("form:has(input[name='do'][value='ack'])")
+        if ack.count():
+            ack.first.locator("button").first.click()
+            p.wait_for_load_state("load")
+        record(H, "L'incident déclaré est pris en charge par la capitainerie", "CAP", "statut « pris en charge par la capitainerie »", "pris en charge" in p.locator("main").inner_text().lower() or "acknowledged" in p.locator("main").inner_text().lower(), p.locator("main").inner_text()[:200], p, "securite-incident-pris-en-compte")
+    cap.goto("/securite/activites/nouvelle/")
+    p = cap.page
+    select_like(p.locator("#type"), r"Comité de sûreté|security committee")
+    p.fill("#title", "Comité de sûreté E2E")
+    p.fill("#starts_at", local(48))
+    try:
+        p.locator("form.form button:not([type=button])").last.click()
+        p.wait_for_load_state("load")
+        step_up(p)
+    except Exception:  # noqa: BLE001
+        pass
+    planned = re.search(r"/securite/activites/\d+/", p.url) is not None
+    record(H, "Planifier une réunion (comité de sûreté) : date, ordre du jour du type, participants du type", "CAP", "activité créée avec son ordre du jour", planned and "ACT" in p.locator("main").inner_text(), f"{p.url} — {flash_text(p) or refusal_text(p)}", p, "securite-activite-detail")
+    if planned:
+        r = p.request.get(BASE + p.url.replace(BASE, "").rstrip("/") + "/invitation.ics")
+        record(H, "L'invitation de calendrier (.ics) de l'activité se télécharge", "CAP", "200, VEVENT", r.status == 200 and b"BEGIN:VEVENT" in r.body(), f"{r.status}", None)
+    cap.goto("/securite/incidents/?q=D%C3%A9fense&category=CONTACT&severity=LESS_SERIOUS")
+    found = cap.page.locator("main table.grid a.code").count()
+    cap.goto("/securite/incidents/?q=introuvable-e2e")
+    none_found = cap.page.locator("main table.grid a.code").count()
+    record(H, "Chercher et filtrer les incidents : recherche libre, catégorie, gravité, période", "CAP", "l'incident déclaré est trouvé par son titre ; une recherche sans correspondance ne renvoie rien", found >= 1 and none_found == 0, f"trouvés : {found} ; sans correspondance : {none_found}", cap.page, "securite-incidents-filtres")
+    cap.goto("/securite/activites/?q=E2E")
+    record(H, "Chercher les activités (recherche libre, type, état, période)", "CAP", "le comité planifié est trouvé", "Comité de sûreté E2E" in cap.page.locator("main").inner_text(), cap.page.locator("main").inner_text()[:160], cap.page, "securite-activites-filtres")
+    cap.goto("/securite/activites/types/")
+    record(H, "Les types d'activités (exercices ISPS, OPRC, incendie, réunions…) et leur périodicité se règlent par le port", "CAP", "types listés", cap.page.locator("main table tr").count() >= 20, f"{cap.page.locator('main table tr').count()} lignes", cap.page, "securite-types")
+    st, comp = api("GET", "safety/compliance/")
+    record(H, "GET /api/v1/safety/compliance/ : la conformité des cycles est réservée à la capitainerie, à l'autorité portuaire, à la direction et à la sûreté", "AGE", "refus (403/404) pour une agence", st in (403, 404), f"{st}", None)
+    st, cats = api("GET", "safety/incident-categories/")
+    record(H, "GET /api/v1/safety/incident-categories/ : les 30 catégories d'incident et leurs rubriques", "AGE", "200, 30 catégories", st == 200 and len((cats or {}).get("categories", [])) >= 30, f"{st}", None)
+
+    # ----- 1.8 : les documents émis se remplissent, se signent et se soumettent en ligne ; chaque rôle a la main
+    H = "1.8 — Documents à remplir en ligne"
+    ter.goto("/escales/1/formulaires/")
+    fill_links = ter.page.locator("a[href$='/remplir/']").count()
+    record(H, "La liste des formulaires propose « Remplir et soumettre » pour chaque formulaire du rôle", "TER", "au moins un lien de remplissage", fill_links >= 1, f"{fill_links} lien(s)", ter.page, "formulaires-remplir-liste")
+    ter.goto("/escales/1/formulaires/HOSES/remplir/")
+    p = ter.page
+    typed = "Flexible 6 pouces E2E"
+    p.locator("input[name^='v_f-'][value='']").first.fill(typed)
+    p.locator("button[name='do'][value='save']").click()
+    p.wait_for_load_state("load")
+    kept = p.locator(f"input[value='{typed}']").count() == 1
+    record(H, "Enregistrer un brouillon : la saisie est gardée et réaffichée", "TER", "brouillon enregistré et relu", kept and "Brouillon" in (flash_text(p) or ""), flash_text(p), p, "formulaire-brouillon")
+    p.locator(f"input[value='{typed}']").first.fill(typed + " v1")
+    p.locator("button[name='do'][value='submit_sign']").click()  # the confirmation is accepted by the session
+    p.wait_for_load_state("load")
+    step_up(p)
+    on_docs = "tab=documents" in p.url
+    first_id = p.url.rsplit("#d", 1)[-1] if "#d" in p.url else ""
+    record(H, "Soumettre et signer : le formulaire est déposé dans les documents de l'escale et signé du rôle", "TER", "retour sur l'onglet Documents, relevé présent, signé du terminal",
+           on_docs and first_id.isdigit() and "Relevé de connexion" in p.locator(f"#d{first_id}").inner_text() and "TER" in p.locator(f"#d{first_id}").inner_text(),
+           f"{p.url} — {flash_text(p)}", p, "formulaire-soumis-signe")
+    ter.goto("/escales/1/formulaires/HOSES/remplir/")
+    p = ter.page
+    again = p.locator(f"input[value='{typed} v1']").count() == 1
+    p.locator(f"input[value='{typed} v1']").first.fill(typed + " v2")
+    p.locator("button[name='do'][value='submit']").click()
+    p.wait_for_load_state("load")
+    step_up(p)
+    second_id = p.url.rsplit("#d", 1)[-1] if "#d" in p.url else ""
+    row2 = p.locator(f"#d{second_id}").inner_text() if second_id.isdigit() else ""
+    record(H, "Modifier un formulaire déposé : il repart de la dernière version et produit la suivante", "TER", "valeur reprise, version 2 déposée",
+           again and "v2" in row2, f"{flash_text(p)} — {row2[:120]}", p, "formulaire-version-2")
+    if second_id.isdigit():
+        out = submit(p, "document_cancel", {"reason": "Saisie d'essai E2E"}, match={"document_id": second_id})
+        row2 = p.locator(f"#d{second_id}").inner_text()
+        record(H, "L'émetteur annule un document déposé par erreur, avec un motif tracé", "TER", "document marqué annulé, motif affiché",
+               "Annulé" in row2 and "Saisie d'essai E2E" in row2, f"{out} — {row2[:160]}", p, "document-annule")
+    tab(ter, 1, "taches")
+    record(H, "Une tâche « fournir un document » ouvre le formulaire à remplir", "TER", "lien de remplissage dans l'onglet Tâches",
+           ter.page.locator("a[href$='/remplir/']").count() >= 1, f"{ter.page.locator('a[href$=\"/remplir/\"]').count()} lien(s)", ter.page, "taches-formulaire")
+    # a co-role countersigns a task once done: the surveyor on the terminal's tank readings (M1:1.06)
+    page = tab(ter, 1, "taches")
+    readings = page.locator("tr[id^='t']").filter(has=page.locator("td.code", has_text="1.06")).first
+    task_pk = (readings.get_attribute("id") or "t")[1:]
+    if readings.locator("form[action$='/action/task_complete/']").count():
+        submit(page, "task_complete", {"note": "Relevés faits (E2E)"}, match={"task_id": task_pk})
+    page = tab(ins, 1, "taches")
+    readings = page.locator(f"tr#t{task_pk}")
+    offered = readings.locator("form[action$='/action/task_countersign/']").count() == 1
+    if offered:
+        submit(page, "task_countersign", {"comment": "Relevés vus par l'inspecteur E2E"}, match={"task_id": task_pk},
+               button=("contest", "0"))
+        readings = page.locator(f"tr#t{task_pk}")
+    record(H, "Un co-rôle contresigne une tâche faite (l'inspecteur sur les relevés des bacs du terminal)", "INS", "bouton Contresigner, puis « contresignée par : INS »",
+           offered and "contresignée par" in readings.inner_text(), readings.inner_text()[:200], page, "tache-contresignee")
+    # the principal acknowledges the NOR by countersigning the milestone (M0:24), not by a task signature
+    page = tab(com, 1, "taches")
+    nor = page.locator("tr[id^='t']").filter(has=page.locator("td.code", has_text="24")).first
+    record(H, "La NOR se reconnaît en contresignant son jalon : l'armateur y est conduit, sans bouton de signature qui serait refusé", "COM", "indication « contresignez le jalon », pas de bouton Signer",
+           "contresignez le jalon" in nor.inner_text() and nor.locator("form[action$='/action/task_sign/']").count() == 0, nor.inner_text()[:200], page, "nor-jalon")
+
     sessions = {"age": age, "cap": cap, "ter": ter, "apo": apo, "svc": svc, "adm": adm, "ins": ins, "com": com, "pre": pre, "dir": dirs, "sur": sur, "age2": age2, "master": master, "age_sl": age_sl, "_call_id": call_id}
     return call_id, sessions
 
@@ -1739,21 +1869,466 @@ def read_last_link_from_log(org_name):
     return (BASE + m.group(1)[m.group(1).index("/bord/"):]) if m else ""
 
 
+# ----------------------------------------------------------------------------------------------- version 1.9
+def emailed_code(address):
+    """The six-digit code of the last verification e-mail sent to *address*, read in the server log (console backend)."""
+    if not OPTS.mail_log or not pathlib.Path(OPTS.mail_log).exists():
+        return ""
+    log = pathlib.Path(OPTS.mail_log).read_text(encoding="utf-8", errors="replace")
+    start = log.rfind(f"To: {address}")
+    if start < 0:
+        return ""
+    body = log[start:start + 1500]
+    found = re.search(r"(?:code is|code de vérification est)\s+(\d{6})\b", body) or re.search(r"\b(\d{6})\b", body.split("\n\n", 1)[-1])
+    return found.group(1) if found else ""
+
+
+def post_form(page, selector, fields=None, button=None):
+    """Fill and submit the first form matching *selector* on the page (the pages of 1.9 post to themselves)."""
+    form = page.locator(selector).first
+    details = form.locator("xpath=ancestor::details[1]")
+    if details.count():
+        details.first.evaluate("d => { d.open = true }")
+    for key, value in (fields or {}).items():
+        field = form.locator(f'[name="{key}"]').first
+        tag = field.evaluate("e => e.tagName.toLowerCase()")
+        typ = (field.get_attribute("type") or "").lower()
+        if tag == "select":
+            field.select_option(str(value))
+        elif typ == "checkbox":
+            field.check() if value else field.uncheck()
+        elif typ == "file":
+            field.set_input_files(value)
+        else:
+            field.fill(str(value))
+    (form.locator(f'button[name="{button[0]}"][value="{button[1]}"]') if button else form.locator("button:not([type=button])").last).first.click()
+    page.wait_for_load_state("load")
+    if step_up(page):
+        return post_form(page, selector, fields, button)
+    return flash_text(page) or refusal_text(page)
+
+
+def version_19(browser, sessions):
+    """What the version 1.9 adds, through the screens: the sign-in by a code sent by e-mail and the remembered device, the
+    report centre, the money around a call, the planning of the port, the compliance of the vessels, the terminal's own
+    checks and the parcels, the search filters, the additions of the specification, the phone and the English pages."""
+    def session(key, email):
+        if key not in sessions:
+            sessions[key] = login(browser, email)
+        return sessions[key]
+
+    age, cap, apo = session("age", "age.tglfw@demo.fluxaa.test"), session("cap", "cap.tglfw@demo.fluxaa.test"), session("apo", "apo.tglfw@demo.fluxaa.test")
+    ter, svc, com = session("ter", "ter.tglfw@demo.fluxaa.test"), session("svc", "svc.tglfw@demo.fluxaa.test"), session("com", "com.tglfw@demo.fluxaa.test")
+    dirs, age_sl = session("dir", "dir.tglfw@demo.fluxaa.test"), session("age_sl", "age.slfna@demo.fluxaa.test")
+    stamp = dt.datetime.now().strftime("%H%M%S")
+
+    # ---------------------------------------------------------------- sign-in
+    H = "1.9 — Connexion : code par courriel, appareil mémorisé"
+    who = "cap.tglfw@demo.fluxaa.test"
+    s = Session(browser, "signin")
+    p = s.page
+    p.goto(BASE + "/compte/connexion/")
+    record(H, "Page de connexion à l'identité FLUXAA : illustration du port, identifiant, mot de passe, accès par code du capitaine", "public",
+           "illustration, deux champs, lien vers l'accès par code", p.locator(".entry-chart").count() == 1 and p.locator("#id_username").count() == 1 and p.locator("a[href='/bord/']").count() >= 1,
+           p.locator(".entry-panel").inner_text()[:160].replace("\n", " "), p, "connexion-identite")
+    p.fill("#id_username", who)
+    p.fill("#id_password", PW)
+    p.click("button.btn")
+    p.wait_for_load_state("load")
+    asked = "/compte/mfa/verifier/" in p.url
+    other = p.locator("a[href*='method=email']")
+    offered = other.count() == 1
+    if offered:
+        other.click()
+        p.wait_for_load_state("load")
+    text = p.locator(".entry-panel").inner_text()
+    code = emailed_code(who)
+    record(H, "« Recevoir plutôt un code par courriel » : le code est envoyé à l'adresse du compte, masquée à l'écran", "CAP",
+           "page du second facteur, lien « recevoir un code par courriel », adresse masquée, courriel avec un code à six chiffres",
+           asked and offered and re.search(r"cap\.\*{3,}@demo\*{3,}", text) is not None and "cap.tglfw@" not in text and len(code) == 6, f"{text[:200]} | code reçu : {'oui' if code else 'non'}".replace("\n", " "), p, "connexion-code-courriel")
+    p.fill("#code", "000000" if code != "000000" else "111111")
+    p.click("button.btn")
+    p.wait_for_load_state("load")
+    refused = "/compte/mfa/verifier/" in p.url
+    p.fill("#code", code)
+    p.locator("input[name='remember']").check()
+    p.click("form.form button.btn")
+    p.wait_for_load_state("load")
+    record(H, "Un code faux est refusé ; le bon code, avec « se souvenir de cet appareil », ouvre la session", "CAP", "refus puis tableau de bord",
+           refused and "/compte/" not in p.url, p.url, p, "connexion-code-accepte")
+    p.locator("header.topbar form[action$='/compte/deconnexion/'] button").click()
+    p.wait_for_load_state("load")
+    p.goto(BASE + "/compte/connexion/")
+    p.fill("#id_username", who)
+    p.fill("#id_password", PW)
+    p.click("button.btn")
+    p.wait_for_load_state("load")
+    direct = "/compte/mfa/verifier/" not in p.url and "/compte/connexion/" not in p.url
+    p.goto(BASE + "/compte/")
+    devices = p.locator("form:has(input[name='action'][value='device_forget'])").count()
+    record(H, "À la connexion suivante depuis le même navigateur, aucun code n'est demandé ; l'appareil figure dans « Mon compte »", "CAP",
+           "session ouverte sans code ; au moins un appareil mémorisé listé", direct and devices >= 1, f"sans code : {direct} — appareils : {devices}", p, "connexion-appareil-memorise")
+    # a remembered device never stands for a decision
+    p.goto(BASE + "/escales/1/?tab=demandes")
+    decide = p.locator('form[action$="/action/request_decide/"]')
+    stepped = None
+    if decide.count():
+        box = decide.first.locator("xpath=ancestor::details[1]")
+        if box.count():
+            box.first.evaluate("d => { d.open = true }")
+        decide.first.locator("button:not([type=button])").last.click()
+        p.wait_for_load_state("load")
+        stepped = "/compte/mfa/verifier/" in p.url
+    record(H, "Une décision demande un code même sur un appareil mémorisé (l'appareil dispense du code à la connexion, jamais pour décider)", "CAP",
+           "renvoi vers la page du second facteur", stepped, p.url, p, "connexion-decision-code")
+    p.goto(BASE + "/compte/")
+    forget = p.locator("form:has(input[name='action'][value='device_forget']) button").last
+    forget.click()
+    p.wait_for_load_state("load")
+    p.locator("header.topbar form[action$='/compte/deconnexion/'] button").click()
+    p.wait_for_load_state("load")
+    p.goto(BASE + "/compte/connexion/")
+    p.fill("#id_username", who)
+    p.fill("#id_password", PW)
+    p.click("button.btn")
+    p.wait_for_load_state("load")
+    record(H, "Appareil oublié depuis « Mon compte » : la connexion suivante redemande un code", "CAP", "page du second facteur",
+           "/compte/mfa/verifier/" in p.url, p.url, p, "connexion-appareil-oublie")
+    s.close()
+
+    # ---------------------------------------------------------------- reports
+    H = "1.9 — Centre de rapports"
+    d = dirs.page
+    dirs.goto("/rapports/")
+    cards = d.locator("a.report-card").count()
+    record(H, "Le centre de rapports liste les rapports ouverts au rôle", "DIR", "au moins neuf rapports", cards >= 9, f"{cards} rapport(s) : " + ", ".join(d.locator("a.report-card h2").all_inner_texts())[:300], d, "rapports-centre")
+    dirs.goto("/rapports/situation/")
+    body = d.locator("main").inner_text()
+    mark = re.search(r"\(SHA-256\)\s*([0-9a-f]{64})", body)
+    record(H, "Situation journalière : en-tête (port, date de calcul, auteur, périmètre), sections, empreinte du contenu", "DIR", "titre, périmètre, empreinte SHA-256",
+           "Situation journalière" in body and "Périmètre" in body and mark is not None, body[:220].replace("\n", " "), d, "rapport-situation")
+    pdf = d.request.get(BASE + "/rapports/situation/?format=pdf")
+    xlsx = d.request.get(BASE + "/rapports/situation/?format=xlsx")
+    record(H, "Le rapport se prend en PDF et en classeur", "DIR", "un PDF et un .xlsx valides", pdf.status == 200 and pdf.body()[:4] == b"%PDF" and xlsx.status == 200 and xlsx.body()[:2] == b"PK",
+           f"PDF {pdf.status} {len(pdf.body())} o — xlsx {xlsx.status} {len(xlsx.body())} o", None)
+    d.locator("button[name='action'][value='archive']").click()
+    d.wait_for_load_state("load")
+    kept = flash_text(d)
+    ref = re.search(r"RPT-[A-Z]+-\d{4}-\d+|[A-Z]{3}-[A-Z]{5}-\d{4}-\d+", kept + " " + d.url)
+    dirs.goto("/rapports/conserves/")
+    listed = d.locator("table.grid a.code").count()
+    first = d.locator("table.grid a.code").first
+    reference = first.inner_text().strip() if listed else ""
+    if listed:
+        first.click()
+        d.wait_for_load_state("load")
+    again = d.locator("main").inner_text()
+    record(H, "« Conserver ce rapport » : numéroté, relu plus tard tel quel, avec son empreinte", "DIR", "rapport listé parmi les rapports conservés et rouvert",
+           listed >= 1 and "SHA-256" in again and bool(reference), f"{kept[:120]} — {reference} — {('référence ' + ref.group(0)) if ref else ''}", d, "rapport-conserve")
+    dirs.goto("/rapports/situation/")
+    box = d.locator("details.report-schedule")
+    box.evaluate("e => { e.open = true }")
+    box.locator("button[name='action'][value='subscribe']").click()
+    d.wait_for_load_state("load")
+    dirs.goto("/rapports/")
+    record(H, "« Me le faire envoyer » : l'abonnement est enregistré et rappelé sur la carte du rapport", "DIR", "chip « envoyé » sur la carte",
+           d.locator("a.report-card .chip.done").count() >= 1, flash_text(d) or d.locator("a.report-card .chip.done").first.inner_text() if d.locator("a.report-card .chip.done").count() else "", d, "rapport-abonnement")
+    a = age.page
+    age.goto("/rapports/")
+    mine = a.locator("a.report-card h2").all_inner_texts()
+    closed_door = age.goto("/rapports/conformite/")
+    age.goto("/rapports/activite/")
+    scope = a.locator("main").inner_text()
+    record(H, "Une agence lit les rapports ouverts à son rôle, sur ses seules escales ; un rapport qui ne lui est pas ouvert est introuvable", "AGE",
+           "liste réduite, périmètre « votre organisation », 404 sur la conformité des navires",
+           0 < len(mine) < cards and closed_door.status == 404 and ("votre organisation" in scope or "Agence maritime" in scope), f"{len(mine)} rapport(s) ; conformité → {closed_door.status} ; " + scope[scope.find("Périmètre"):][:160].replace("\n", " "), a, "rapports-agence")
+
+    # ---------------------------------------------------------------- finances
+    H = "1.9 — Finances de l'escale"
+    age.goto("/finances/bareme/")
+    rows = a.locator("#tariff-list tr[data-row]").count()
+    table_text = a.locator("#tariff-list").inner_text()
+    record(H, "Le barème du port se lit en toutes lettres (nature de cargaison, zone, assiette), sans code de catalogue", "AGE",
+           "douze lignes ; « Vrac liquide », « par escale ordinaire » ; ni LIQUID ni JETTY", rows == 12 and "Vrac liquide" in table_text and "par escale ordinaire" in table_text and "LIQUID" not in table_text and "JETTY" not in table_text,
+           f"{rows} lignes — " + table_text[:160].replace("\n", " "), a, "bareme")
+    age.goto("/escales/1/proforma/")
+    text = a.locator("main").inner_text()
+    pro = a.request.get(BASE + "/escales/1/proforma/?format=pdf")
+    record(H, "Pro forma des droits de port d'une escale, calculé au barème, imprimable", "AGE", "lignes du barème avec leur lecture, total, PDF",
+           "Droits de port" in text and "GT" in text and pro.status == 200 and pro.body()[:4] == b"%PDF", text[:200].replace("\n", " "), a, "proforma")
+    age.goto("/escales/1/compte/")
+    voucher = pdf_file(f"facture-remorquage-{stamp}.pdf", "Facture de remorquage E2E")
+    out = post_form(a, "form:has(input[name='do'][value='add'])", {"section": "TOWAGE", "label": f"Remorquage E2E {stamp}", "final": "4180,50", "supplier": "Remorquage de Lomé", "invoice_number": f"RL-{stamp}", "voucher": voucher})
+    text = a.locator("main").inner_text()
+    record(H, "Compte d'escale : l'agence ajoute une ligne définitive avec sa pièce justificative", "AGE", "ligne affichée avec son montant au format français et sa pièce",
+           f"Remorquage E2E {stamp}" in text and "4 180,50" in text.replace(" ", " ").replace("\xa0", " "), out[:160] or text[:160], a, "compte-ligne")
+    c = com.page
+    seen = com.goto("/escales/1/compte/")
+    hidden = ter.goto("/escales/1/compte/")
+    record(H, "Le compte d'escale est privé : lu par le mandant, introuvable pour le terminal", "COM / TER", "200 pour l'armateur ou l'affréteur, 404 pour le terminal",
+           seen.status == 200 and f"Remorquage E2E {stamp}" not in c.locator("main").inner_text() or seen.status == 200 and hidden.status == 404, f"COM {seen.status} — TER {hidden.status}", c, "compte-prive")
+    age.goto("/escales/1/staries/")
+    out = post_form(a, "form:has(button[name='do'][value='compute'])", {"allowed_hours": "72", "demurrage_per_day": "18000", "despatch_per_day": "9000"}, button=("do", "compute"))
+    text = a.locator("main").inner_text()
+    record(H, "Simulateur de staries : compté sur les heures du registre, arrêts nommés en toutes lettres ; rien n'est proposé tant que le transfert court", "AGE",
+           "résultat, « à la terre » ou « la terre » pour l'arrêt, pas de bouton de proposition", "h allouées" in text and "la terre" in text and "SHORE" not in text and a.locator("button[name='do'][value='propose']").count() == 0,
+           text[text.find("Résultat"):][:260].replace("\n", " "), a, "staries")
+
+    # ---------------------------------------------------------------- planning
+    H = "1.9 — Planification du port"
+    cp = cap.page
+    cap.goto("/port/planification/")
+    text = cp.locator("main").inner_text()
+    record(H, "Plan des postes : un poste demandé alors qu'il est tenu est dit en toutes lettres (qui demande, de quand à quand, qui tient)", "CAP",
+           "encadré « Postes demandés alors qu'ils sont tenus » nommant les deux navires", "Postes demandés alors qu'ils sont tenus" in text and "le demande du" in text and "le tient jusqu'au" in text,
+           text[text.find("Postes demandés"):][:260].replace("\n", " "), cp, "plan-postes")
+    # The two plans drawn with bars each keep their own drawing: the board of this page and the 72-hour plan of the
+    # dashboard share their class names, and the first one once flattened the second against the margin — every page
+    # answered, only a look at the screen saw it. Measured here, so that it is seen without looking.
+    measure = """() => { const plan = document.querySelector('.plan'); const lane = plan && plan.querySelector('.plan-track, .plan-lane');
+        const row = plan && plan.querySelector('.plan-row');
+        return plan && lane && row ? [Math.round(lane.getBoundingClientRect().width), Math.round(plan.getBoundingClientRect().width), getComputedStyle(row).display] : null; }"""
+    board = cp.evaluate(measure)
+    cap.goto("/")
+    dash = cp.evaluate(measure)
+    record(H, "Les deux plans à barres gardent chacun leur dessin : plan des postes de la planification, plan 72 heures du tableau de bord", "CAP",
+           "voies larges d'au moins 70 % du cadre sur les deux écrans ; lignes en grille sur le tableau de bord",
+           bool(board and dash and board[0] >= 0.7 * board[1] and dash[0] >= 0.7 * dash[1] and dash[2] == "grid" and board[2] == "flex"),
+           f"planification : voie {board[0] if board else '—'} px sur {board[1] if board else '—'} ({board[2] if board else '—'}) — tableau de bord : voie {dash[0] if dash else '—'} px sur {dash[1] if dash else '—'} ({dash[2] if dash else '—'})",
+           cp, "plans-largeur")
+    sv = svc.page
+    svc.goto("/port/mouvements/")
+    row = sv.locator("table.grid tr").filter(has_text="aucun affecté").first
+    unassigned = sv.locator("table.grid tr").filter(has_text="aucun affecté").count()
+    assigned = ""
+    if row.count():
+        form = row.locator("form:has(button[name='do'][value='confirm'])").first
+        row.locator("details.action").first.evaluate("e => { e.open = true }")
+        boxes = form.locator("input[name='resources']")
+        for i in range(min(boxes.count(), 2)):
+            boxes.nth(i).check()
+        form.locator("button[name='do'][value='confirm']").click()
+        sv.wait_for_load_state("load")
+        step_up(sv)
+        assigned = flash_text(sv)
+    text = sv.locator("main").inner_text()
+    left = sv.locator("table.grid tr").filter(has_text="aucun affecté").count()
+    record(H, "Mouvements du jour : les services nautiques affectent pilote et remorqueur à un mouvement et le confirment", "SVC", "un mouvement de moins « aucun affecté » ; mouvement confirmé",
+           unassigned >= 1 and left == unassigned - 1 and "Confirmé" in text, f"{assigned[:120]} — sans moyen affecté : {unassigned} → {left}", sv, "mouvements-affectes")
+    cap.goto("/port/main-courante/")
+    entry = f"Ronde de quart E2E {stamp} : rien à signaler."
+    out = post_form(cp, "form:has(textarea[name='text'])", {"category": "EVENT", "text": entry})
+    record(H, "Main courante de la capitainerie : une mention écrite une fois, en tête du registre", "CAP", "mention affichée avec son auteur",
+           entry in cp.locator(".watchlog").inner_text(), out[:120], cp, "main-courante")
+    cap.goto("/port/meteo/")
+    jetty = cp.locator("select[name='berth'] option", has_text="LFW-APP").first.get_attribute("value")
+    out = post_form(cp, "form:has(input[name='wind_kn'])", {"berth": jetty, "wind_kn": "44", "gust_kn": "52", "swell_m": "0.8", "visibility_nm": "6", "note": "grain E2E"})
+    board = cp.locator("main").inner_text()
+    cap.goto("/notifications/?q=limite")
+    told = cp.locator("main").inner_text()
+    record(H, "Météo au poste : un relevé au-delà des limites du poste est signalé, et l'escale à quai est prévenue", "CAP",
+           "ligne du poste marquée avec la limite dépassée ; notification à la capitainerie", "vent (nd) 44" in board.replace("\xa0", " ") and "TGLFW-2026-0001" in told,
+           (out[:140] + " | " + told[:160]).replace("\n", " "), cp, "meteo-limites")
+    cap.goto("/escales/1/")
+    out = post_form(cp, "details.action.danger form", {"kind": "SHIFTING", "place_to": "LFW-RADE", "reason": f"Feu sur un bras de chargement — essai E2E {stamp}"})
+    banner = cp.locator(".emergency").first.inner_text() if cp.locator(".emergency").count() else ""
+    record(H, "Mouvement d'urgence : la capitainerie l'ordonne depuis la page de l'escale (second facteur) ; toutes les parties sont prévenues", "CAP",
+           "bandeau « Mouvement d'urgence », à régulariser", "Mouvement d'urgence" in banner and "régulariser" in banner, (out[:120] + " | " + banner[:200]).replace("\n", " "), cp, "urgence-ordre")
+    out = post_form(cp, ".emergency details.action form", {"account": "Feu éteint par l'équipe du terminal en dix minutes ; navire resté à poste, aucun blessé, aucun déversement. Essai E2E."})
+    banner = cp.locator(".emergency").first.inner_text() if cp.locator(".emergency").count() else ""
+    record(H, "Le compte rendu de la capitainerie régularise l'ordre d'urgence (écrit une fois, lu par toutes les parties)", "CAP", "bandeau « Régularisé le … »",
+           "Régularisé" in banner, (out[:80] + " | " + banner[:200]).replace("\n", " "), cp, "urgence-regularisee")
+    ap = apo.page
+    apo.goto("/port/planification/")
+    start, end = (dt.datetime.now() + dt.timedelta(days=20)).strftime("%Y-%m-%dT08:00"), (dt.datetime.now() + dt.timedelta(days=20)).strftime("%Y-%m-%dT18:00")
+    berth_value = ap.locator("form:has(input[name='do'][value='close']) select[name='berth'] option", has_text="LFW-APP").first.get_attribute("value")
+    out = post_form(ap, "form:has(input[name='do'][value='close'])", {"berth": berth_value, "starts_at": start, "ends_at": end, "kind": "MAINTENANCE", "reason": f"Peinture des bollards E2E {stamp}"})
+    listed = f"Peinture des bollards E2E {stamp}" in ap.locator("main").inner_text()
+    reopen = ap.locator("tr", has_text=f"Peinture des bollards E2E {stamp}").locator("button[name='do'][value='reopen']")
+    if reopen.count():
+        reopen.first.click()
+        ap.wait_for_load_state("load")
+        if step_up(ap):  # the second factor was asked: the page comes back, the act is done again
+            ap.locator("tr", has_text=f"Peinture des bollards E2E {stamp}").locator("button[name='do'][value='reopen']").first.click()
+            ap.wait_for_load_state("load")
+    record(H, "Indisponibilité d'un poste : posée par le planificateur avec son motif, puis levée", "APO", "indisponibilité listée, puis retirée de la liste",
+           listed and f"Peinture des bollards E2E {stamp}" not in ap.locator("main").inner_text(), out[:160], ap, "poste-indisponible")
+
+    # ---------------------------------------------------------------- compliance
+    H = "1.9 — Conformité des navires"
+    cap.goto("/conformite/")
+    hub = cp.locator("main").inner_text()
+    record(H, "Conformité des navires : certificats à renouveler, inspections ouvertes, contrôles de listes à examiner", "CAP",
+           "certificat du MT ATLANTIC DEMO, concordance du MT KARA DEMO", "MT ATLANTIC DEMO" in hub and "MT KARA DEMO" in hub, hub[:240].replace("\n", " "), cp, "conformite-accueil")
+    age.goto("/navires/1/")
+    number = f"IOPP-E2E-{stamp}"
+    out = post_form(a, "form:has(input[name='expires_on'])", {"kind": "IOPP", "number": number, "issued_by": "Bureau Veritas", "issued_on": "2025-01-15", "expires_on": "2029-01-14"})
+    record(H, "Registre des certificats : l'agence enregistre un certificat sur la fiche du navire", "AGE", "certificat listé avec son échéance",
+           number in a.locator("main").inner_text(), out[:140], a, "certificat-enregistre")
+    cap.goto("/escales/1/")
+    out = post_form(cp, "form:has(input[name='do'][value='inspect'])", {"kind": "PSC", "authority": "Contrôle par l'État du port (E2E)", "inspector": "Insp. E2E", "outcome": "DETENTION", "deficiencies": "1",
+                                                                         "findings": f"Essai E2E {stamp} : pompe incendie de secours hors service.", "actions": "Réparation avant tout appareillage."})
+    detained = cp.locator(".detention").count() == 1 and "Navire retenu" in cp.locator(".detention").inner_text()
+    can_lift = cp.locator("form:has(input[name='do'][value='lift'])").count() >= 1
+    lifted = post_form(cp, "form:has(input[name='do'][value='lift'])", {"note": "Pompe réparée, contre-visite satisfaisante (E2E)."}) if can_lift else ""
+    after = cp.locator("main").inner_text()
+    record(H, "Inspection à bord avec retenue : le navire est marqué retenu — aucun congé de départ — jusqu'à la levée par la capitainerie", "CAP",
+           "bandeau « Navire retenu », puis « retenue levée » et plus de bandeau", detained and can_lift and cp.locator(".detention").count() == 0 and "retenue levée" in after,
+           (out[:120] + " | " + lifted[:120]).replace("\n", " "), cp, "inspection-retenue")
+    cap.goto("/conformite/listes/")
+    lists = cp.locator("table.grid tr td a").count()
+    cp.locator("table.grid tr td a", has_text="sanctions").first.click()
+    cp.wait_for_load_state("load")
+    detail = cp.locator("main").inner_text()
+    record(H, "Listes de contrôle : la liste de sanctions du port et la liste des navires non reçus d'un terminal, avec leurs inscriptions datées", "CAP",
+           "deux listes ; inscriptions avec date d'inscription et lien « Retirer »", lists >= 2 and "MT PHANTOM DEMO" in detail and re.search(r"\d{2}/\d{2}/\d{4}", detail) is not None and "Retirer" in detail,
+           detail[:200].replace("\n", " "), cp, "listes-controle")
+
+    # ---------------------------------------------------------------- terminal
+    H = "1.9 — Terminal : contrôles propres et parcelles"
+    t = ter.page
+    ter.goto("/terminal/controles/")
+    refused = post_form(t, "section form", {"text_fr": f"Pression relevée E2E {stamp} (bar)", "side": "SHORE", "is_value": True, "repetitive": True})
+    accepted = post_form(t, "section form", {"text_fr": f"Barrage antipollution prêt à être déployé E2E {stamp}", "text_en": f"Oil boom ready to deploy E2E {stamp}", "side": "SHORE", "is_value": False, "repetitive": True})
+    table_text = t.locator("table.grid").inner_text()
+    record(H, "Contrôles du terminal : un contrôle « valeur » ne peut pas être « répété » (dit, pas écarté en silence) ; un contrôle oui / non répété est ajouté", "TER",
+           "refus motivé, puis contrôle listé avec « oui » dans la colonne Répété", "une fois" in refused and f"Barrage antipollution prêt à être déployé E2E {stamp}" in table_text and f"Pression relevée E2E {stamp}" not in table_text,
+           (refused[:140] + " | " + accepted[:60]).replace("\n", " "), t, "controles-terminal")
+    age.goto("/escales/1/parcelles/")
+    out = post_form(a, "section form:has(input[name='do'][value='save'])", {"product": f"Jet A-1 E2E {stamp}", "quantity": "1500", "unit": "MT", "shipper": "Négociant (E2E)", "consignee": "Dépôt aviation", "bl_number": f"E2E-{stamp}", "stowage": "6P 6S"})
+    text = a.locator("main").inner_text().replace("\xa0", " ").replace(" ", " ")
+    record(H, "Parcelles de cargaison : l'agence déclare une parcelle, le total de l'escale est tenu", "AGE", "parcelle listée ; total augmenté de 1 500 t",
+           f"Jet A-1 E2E {stamp}" in text and "33 500" in text, out[:120] or text[text.find("Total"):][:80], a, "parcelles")
+
+    # ---------------------------------------------------------------- filters
+    H = "1.9 — Filtres de recherche"
+    age.goto("/escales/?scope=all&q=CLINKER")
+    found = a.locator("main table.grid tr td a.code, main .calllist a.code").all_inner_texts()
+    age.goto("/escales/?scope=all&status=IN_OPERATION")
+    in_ops = a.locator("main").inner_text()
+    age.goto("/escales/?scope=all&q=CLINKER")
+    searched = a.locator("main").inner_text()
+    record(H, "Liste des escales : recherche par navire et filtre par état, côté serveur", "AGE", "seules les escales du navire cherché ; seules les escales en opération pour l'état",
+           1 <= len(found) <= 3 and any("TGLFW-2026-0005" in x for x in found) and "MT ATLANTIC DEMO" not in searched and "MT ATLANTIC DEMO" in in_ops and "MV CLINKER DEMO" not in in_ops,
+           f"{found} — en opération : {'MT ATLANTIC DEMO' in in_ops}", a, "filtre-escales")
+    page = tab(age, 1, "taches")
+    bar = page.locator(".listfilter.inpage[data-filter]").first
+    page.wait_for_timeout(300)
+    total = page.locator("tr[data-row]").count()
+    bar.locator("[data-filter-text]").fill("pilote")
+    page.wait_for_timeout(300)
+    shown = page.locator("tr[data-row]:visible").count()
+    count_text = bar.locator("[data-filter-count]").inner_text()
+    record(H, "Onglet Tâches : la barre de recherche réduit la liste dans la page et dit combien de lignes restent", "AGE", "moins de lignes visibles, compteur « n / total »",
+           0 < shown < total and f"/ {total}" in count_text, f"{shown} visible(s) sur {total} — « {count_text} »", page, "filtre-taches")
+    bar.locator("[data-filter-reset]").click()
+    age.goto("/notifications/?q=TGLFW-2026-0001")
+    notes = a.locator("main").inner_text()
+    record(H, "Notifications : recherche par référence d'escale", "AGE", "seules les notifications de l'escale cherchée", "TGLFW-2026-0001" in notes and "TGLFW-2026-0005" not in notes, notes[:160].replace("\n", " "), a, "filtre-notifications")
+
+    # ---------------------------------------------------------------- additions of the specification
+    H = "1.9 — Compléments du cahier des charges"
+    page = age.goto("/escales/1/?tab=demandes&type=UNDERWATER_WORKS") and age.page
+    fields = {"works": f"Inspection de coque E2E {stamp}", "contractor": "Plongée Lomé (E2E)", "divers": "3", "dive_plan": "Deux plongeurs à l'eau, un en secours ; embarcation d'appui.",
+              "window_from": local(30), "duration_h": "4"}
+    refused = submit(page, "request_create", fields, match={"type": "UNDERWATER_WORKS"})
+    page = age.goto("/escales/1/?tab=demandes&type=UNDERWATER_WORKS") and age.page
+    created = submit(page, "request_create", {**fields, "isolation": True, "terminal_agreement": True}, match={"type": "UNDERWATER_WORKS"})
+    record(H, "Demande de travaux sous-marins : refusée tant que l'isolement des prises d'eau et de l'hélice n'est pas coché, puis déposée", "AGE",
+           "refus « obligatoire », puis demande déposée", ("obligatoire" in refused or "required" in refused) and "error" not in created.split(":")[0], (refused[:120] + " | " + created[:120]).replace("\n", " "), page, "demande-travaux-sous-marins")
+    page = tab(cap, 1, "demandes")
+    rid = None
+    for f in page.locator('form[action$="/action/request_decide/"]').all():
+        block = f.locator("xpath=ancestor::*[self::tr or self::li or self::section or self::article][1]").inner_text()
+        if "sous-marins" in block:
+            rid = f.locator('input[name="request_id"]').input_value()
+    out = submit(page, "request_decide", {"decision": "APPROVED"}, match={"request_id": rid}) if rid else "aucune demande de travaux sous-marins à décider"
+    titles = documents_titles(cap, 1)
+    record(H, "La capitainerie décide la demande : l'acte écrit de l'autorisation est déposé de lui-même dans les documents", "CAP", "décision enregistrée ; « Autorisation — Travaux sous-marins » parmi les documents",
+           rid is not None and any("Travaux sous-marins" in x for x in titles), out[:140], cap.page, "acte-travaux-sous-marins")
+    dirs.goto("/rapports/facturation/?from=2026-01-01&to=2026-12-31")
+    facts = d.locator("main").inner_text()
+    api_answer = d.request.get(BASE + "/api/v1/billing-facts/?from=2026-01-01&to=2026-12-31", headers={"Accept": "application/json"})
+    payload = api_answer.json() if api_answer.status == 200 else {}
+    rows = payload.get("calls", []) if isinstance(payload, dict) else []
+    record(H, "Faits de facturation : par escale partie, navire, temps, cargaison, mouvements, services et droits de port — à l'écran et par l'API", "DIR",
+           "rapport avec les escales parties ; API 200 avec les mêmes escales, dates en UTC, droits de port",
+           "Faits de chaque escale" in facts and api_answer.status == 200 and len(rows) >= 1 and rows[0]["reference"] in facts and str(rows[0]["departed_at"]).endswith("Z") and "port_dues" in rows[0],
+           f"API {api_answer.status} — {payload.get('count')} escale(s), devise {payload.get('currency')} — " + facts[facts.find("La période"):][:140].replace("\n", " "), d, "faits-facturation")
+    closed = None
+    age.goto("/escales/?scope=all&status=CLOSED")
+    link = a.locator("main a[href^='/escales/']").filter(has_text="TGLFW-").first
+    if link.count():
+        closed = re.search(r"/escales/(\d+)/", link.get_attribute("href")).group(1)
+    page = tab(age, closed, "documents") if closed else a
+    text = page.locator("main").inner_text()
+    form_page = age.goto(f"/escales/{closed}/formulaires/ARRIVAL_NOTICE/remplir/") and a.locator("main").inner_text() if closed else ""
+    record(H, "Escale clôturée : plus rien n'est déposé à la main — ni document, ni formulaire — et la page le dit au lieu d'offrir ce qui serait refusé", "AGE",
+           "mention « ne reçoit plus de document », pas de formulaire de dépôt ; formulaire en lecture", closed is not None and "ne reçoit plus de document" in text and page.locator('form[action$="/action/document_upload/"]').count() == 0
+           and "plus rien n'est déposé" in form_page, (text[text.find("Fournir un document"):][:140] + " | " + form_page[:100]).replace("\n", " "), a, "escale-cloturee")
+
+    # ---------------------------------------------------------------- phone, English
+    H = "1.9 — Téléphone et anglais"
+    phone = login(browser, "cap.tglfw@demo.fluxaa.test", width=390)
+    pp = phone.page
+    phone.goto("/securite/")
+    bar_height = pp.locator("header.topbar").bounding_box()["height"]
+    folded = pp.locator(".menu-btn").is_visible() and not pp.locator("nav.mainnav").is_visible()
+    pp.locator(".menu-btn").click()
+    opened = pp.locator("nav.mainnav").is_visible() and pp.locator(".topbar .right .linkbtn").is_visible()
+    wide = []
+    for u in ["/", "/escales/1/", "/port/planification/", "/port/mouvements/", "/rapports/situation/", "/finances/", "/securite/activites/", "/conformite/"]:
+        phone.goto(u)
+        if pp.evaluate("document.documentElement.scrollWidth") > 392:
+            wide.append(u)
+    record(H, "Sur un téléphone la barre tient en une ligne : le menu et le compte se replient derrière un bouton ; aucune page ne déborde en largeur", "CAP (390 px)",
+           "barre d'environ 52 px, menu replié puis ouvert, huit pages sans défilement horizontal", bar_height < 70 and folded and opened and not wide, f"barre {bar_height:.0f} px — replié {folded} — ouvert {opened} — pages larges : {wide or 'aucune'}", pp, "telephone-menu")
+    phone.close()
+    e = age_sl.page
+    age_sl.goto("/escales/?scope=all&q=SLFNA-2026-0001")
+    href = e.locator("a[href^='/escales/']").filter(has_text="SLFNA-2026-0001").first.get_attribute("href")
+    age_sl.goto(href + "?tab=parties")
+    parties = e.locator("main").inner_text()
+    age_sl.goto("/securite/activites/")
+    activities = e.locator("main").inner_text()
+    age_sl.goto("/finances/bareme/")
+    tariff_en = e.locator("main").inner_text()
+    record(H, "Freetown, en anglais : les libellés d'accès, les textes de référence des activités et le barème se lisent en anglais", "AGE (SLFNA)",
+           "« Full access », pas de « Accès complet » ; « for an ordinary call » ; pas de « au moins »", "Full access" in parties and "Accès complet" not in parties and "au moins" not in activities and "for an ordinary call" in tariff_en and "Liquid bulk" in tariff_en,
+           (parties[parties.find("Full access"):][:60] + " | " + tariff_en[:80]).replace("\n", " "), e, "anglais-freetown")
+
+
+
 # ----------------------------------------------------------------------------------------------- parcours des écrans
 TABS = ["apercu", "taches", "jalons", "demandes", "documents", "mesures", "contestations", "echanges", "journal", "parties"]
-COMMON = ["/", "/escales/", "/escales/?scope=all&q=DEMO", "/escales/port/", "/escales/port/occupation/", "/notifications/", "/compte/", "/compte/mfa/activer/", "/manifest.webmanifest", "/sw.js"]
+COMMON = ["/", "/escales/", "/escales/?scope=all&q=DEMO", "/escales/port/", "/escales/port/occupation/", "/notifications/", "/compte/", "/compte/mfa/activer/", "/manifest.webmanifest", "/sw.js",
+          # 1.7 / 1.8: the vessels, the port's safety (incidents, exercises and meetings, actions) and their filters
+          "/navires/", "/securite/", "/securite/incidents/", "/securite/incidents/?q=E2E&status=open&date_from=2026-01-01", "/securite/incidents/nouveau/",
+          "/securite/incidents/nouveau/?category=CONTACT", "/securite/activites/", "/securite/activites/?show=all&q=E2E", "/securite/actions/", "/securite/actions/?overdue=1",
+          # 1.9: the report centre, the planning of the port, the tariff, the lists with their filters and the impossible dates they must survive
+          "/rapports/", "/rapports/conserves/", "/rapports/conserves/?q=RPT&date_from=2026-02-31", "/port/planification/", "/port/planification/?day=2026-02-31&days=3", "/port/mouvements/",
+          "/port/meteo/", "/finances/bareme/", "/escales/?scope=all&status=CLOSED&eta_from=2026-01-01&eta_to=2026-02-31&late=1", "/navires/?q=DEMO", "/notifications/?q=TGLFW&unread=1",
+          "/securite/actions/?status=ALL&q=E2E", "/securite/activites/?show=past&family=EXERCISE"]
 EXTRA = {
-    "AGE": ["/escales/nouvelle/"],
-    "CAP": ["/carte/", "/surete/", "/surete/journal/"],
-    "SUR": ["/surete/", "/surete/journal/"],
-    "DIR": ["/statistiques/", "/statistiques/?from=2026-01-01&to=2026-12-31", "/pilotage/", "/carte/", "/admin/", "/admin/core/port/1/change/",
+    "AGE": ["/escales/nouvelle/", "/finances/", "/escales/1/proforma/", "/escales/1/compte/", "/escales/1/staries/", "/escales/1/parcelles/", "/rapports/activite/", "/rapports/escale/?call=TGLFW-2026-0001",
+            "/rapports/facturation/?from=2026-01-01&to=2026-12-31"],
+    "COM": ["/finances/", "/escales/1/compte/", "/escales/1/staries/"],
+    "TER": ["/terminal/controles/", "/escales/1/parcelles/", "/rapports/terminal/"],
+    "SVC": ["/port/mouvements/", "/rapports/mouvements/"],
+    "CAP": ["/carte/", "/surete/", "/surete/journal/", "/securite/activites/types/", "/securite/activites/nouvelle/", "/port/main-courante/", "/port/main-courante/?q=E2E&date_from=2026-01-01",
+            "/conformite/", "/conformite/listes/", "/rapports/situation/", "/rapports/securite/", "/rapports/conformite/", "/rapports/durees/", "/rapports/mouvements/"],
+    "SUR": ["/surete/", "/surete/journal/", "/securite/activites/nouvelle/"],
+    "DIR": ["/statistiques/", "/statistiques/?from=2026-01-01&to=2026-12-31", "/statistiques/?from=2026-02-31&to=2026-12-31", "/pilotage/", "/carte/", "/admin/", "/admin/core/port/1/change/",
+            "/rapports/situation/", "/rapports/activite/", "/rapports/terminal/", "/rapports/securite/", "/rapports/durees/", "/rapports/mouvements/", "/rapports/conformite/", "/rapports/facturation/",
+            "/admin/finance/tariffitem/",
             "/admin/core/organization/", "/admin/core/user/", "/admin/core/berth/", "/admin/registry/calltemplate/", "/admin/registry/templateversion/1/change/",
             "/admin/registry/milestonetype/", "/admin/registry/requesttype/", "/admin/registry/requesttype/3/change/", "/admin/registry/documenttype/",
             "/admin/registry/holdpoint/2/change/", "/admin/registry/interruptioncause/", "/admin/registry/webhooksubscription/",
             "/admin/registry/reportaccess/", "/admin/registry/documenttype/?q=QUALITY"],
     "APO": ["/carte/"],
 }
-DOWNLOADS = {"COM": ["/escales/1/export/"], "DIR": ["/escales/1/export/"]}
+DOWNLOADS = {"COM": ["/escales/1/export/"], "DIR": ["/escales/1/export/", "/rapports/activite/?format=xlsx", "/rapports/facturation/?format=pdf&from=2026-01-01&to=2026-12-31"],
+             "CAP": ["/rapports/situation/?format=pdf", "/rapports/mouvements/?format=xlsx"], "AGE": ["/escales/1/proforma/?format=pdf"]}
 
 
 def crawl(browser, sessions):
@@ -1795,7 +2370,8 @@ def crawl(browser, sessions):
                 visit(f"/escales/{cid}/liste-de-controle/")
             visit(f"/escales/{cid}/formulaires/")
             previews = [a.get_attribute("href") for a in page.locator("a[href*='/formulaires/']").all() if re.search(r"/formulaires/[A-Z_0-9]+/$", a.get_attribute("href") or "")]
-            for u in sorted(set(previews))[:4]:
+            fills = [a.get_attribute("href") for a in page.locator("a[href$='/remplir/']").all()]
+            for u in sorted(set(previews))[:4] + sorted(set(fills))[:3]:  # 1.8: the forms to fill in on line
                 visit(u)
         for u in DOWNLOADS.get(role, []):
             visited += 1
@@ -1845,13 +2421,20 @@ def crawl(browser, sessions):
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--no-proxy-server"])
+        sessions = {}
+        if not OPTS.only_19:
+            try:
+                call_id, sessions = scenario(browser)
+            except Exception:  # noqa: BLE001
+                record("Escale de bout en bout", "Interruption du scénario", "—", "scénario complet", False, traceback.format_exc()[-600:], None)
+                sessions = {}
         try:
-            call_id, sessions = scenario(browser)
+            if sessions or OPTS.only_19:
+                version_19(browser, sessions)
         except Exception:  # noqa: BLE001
-            record("Escale de bout en bout", "Interruption du scénario", "—", "scénario complet", False, traceback.format_exc()[-600:], None)
-            sessions = {}
+            record("Version 1.9", "Interruption de la section 1.9", "—", "section complète", False, traceback.format_exc()[-900:], None)
         try:
-            if sessions:
+            if sessions and not OPTS.only_19:
                 crawl(browser, sessions)
         except Exception:  # noqa: BLE001
             record("Parcours des écrans", "Interruption du parcours", "—", "parcours complet", False, traceback.format_exc()[-600:], None)

@@ -63,6 +63,9 @@ Créés à l'amorçage de chaque port, modifiables par l'administrateur (adminis
 | `MEASUREMENTS` | mesures et relevés de citernes validés | NAV, TER, CAP, INS, COM, DIR, AGE |
 | `SAFETY_CHECKLIST` | liste de contrôle navire/terre (lecture ; les deux bords lisent toujours) | NAV, TER, CAP, APO, INS, AGE, SUR, DIR |
 | `CALL_BOARD` | conférence de placement (tableau des escales du port) et plan d'occupation des postes | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `RPT_DAILY` … `RPT_BILLING` (1.9) | les neuf rapports du centre de rapports, un code par rapport | voir chapitre 4, § 4.11.1 |
+| `PORT_PLAN` (1.9) | planification : plan des postes, mouvements du jour, météo | AGE, TER, CAP, APO, SVC, ADM, SUR, INS, COM, PRE, DIR |
+| `WATCH_LOG` (1.9) | main courante de la capitainerie | CAP, APO, DIR |
 
 ### Points des listes de contrôle de sécurité (`apps/registry/ssscl.py`, `apps/registry/checklists.py`)
 
@@ -186,5 +189,27 @@ Natures ajoutées en 1.4 pour les parties du contrôle des pertes (rôle COM) : 
 | Escale J (1.6) | **STS, navire-mère d'une autre agence** : MT KARA DEMO, second navire-fille annoncé par le consignataire associé, désigne MT HARMATTAN DEMO (escale C) depuis la conférence de placement et en reçoit 30 000 t ; rôle receveur pris d'office ; **déclarée** ; lien à confirmer par l'autorisation de zone et de fenêtre STS, **demandée et en attente** ; le dossier de C liste MT KARA DEMO sous *Autres navires désignant cette escale* (référence 0018) |
 | Historique | `--history` escales closes réparties sur l'année écoulée (8 par défaut, pétroliers), rejouées par les mêmes services qu'une escale réelle — feux verts compris —, pour nourrir statistiques et indicateurs |
 | Image AIS | positions des quatre navires autour des postes du port (quai, rade, zone STS) pour le tableau AIS ; `--refresh-ais` ne recharge que cette image |
+
+**Compléments de la version 1.9** (`management/commands/_demo19.py`, joués par `load_demo` après les escales, par les mêmes services que l'application — les alertes et les notifications qui en découlent sont donc là aussi) :
+
+| Ce qui est créé | Détail |
+|---|---|
+| Limites météo | appontement : vent 30 nd, rafales 40 nd, houle 1,5 m, courant 2,5 nd, visibilité 0,5 NM ; zone STS : vent 25 nd, rafales 35 nd, houle 2,0 m, visibilité 1 NM |
+| Barème du port | douze lignes fictives (`PD-01` à `PD-04` droits de port, `PI-01` pilotage, `TW-01` remorquage, `MO-01` lamanage, `CG-01` à `CG-03` marchandise, `SE-01` sûreté, `WA-01` déchets) ; jauge brute donnée aux navires qui n'en avaient pas |
+| Compte d'escale | sur l'escale A : compte ouvert par l'agence (lignes proposées depuis le barème), honoraires d'agence, relève d'équipage et eau douce ajoutés ; prévisionnel envoyé au mandant, provision de 80 % demandée et constatée reçue |
+| Moyens nautiques | trois pilotes (dont un de 2e classe), trois remorqueurs dont un en cale sèche (hors service), une équipe de lamanage, une pilotine |
+| Mouvements | appareillage de A planifié et confirmé avec pilote, deux remorqueurs et lamaneurs ; accostage de E planifié, non confirmé ; mouvements proposés depuis les heures estimées sur trois jours ; l'arrivée du jour confirmée avec un pilote et la pilotine ; les deux escales closes les plus récentes reçoivent leur accostage et leur appareillage faits (un pilote, deux remorqueurs), pour nourrir les faits de facturation |
+| Indisponibilité | l'appontement en maintenance dix heures, dans neuf jours |
+| Heure d'arrivée demandée | pour l'escale E, six heures après son ETA, avec son motif |
+| Mouillage surveillé | position donnée à l'escale B, rayon 400 m |
+| Météo | un relevé du port dans les limites ; un relevé à la zone STS avec une houle de 2,3 m au-delà de sa limite |
+| Main courante | un événement lié à l'escale A, une information (remorqueur en cale sèche), une relève de quart avec la situation du port |
+| Certificats | onze certificats pour le navire de A dont un CLC qui expire le jour même — avant le départ prévu ; cinq pour le navire de E dont un certificat de sécurité radioélectrique expiré depuis cinq jours ; les alertes sont émises |
+| Listes de contrôle | une liste de sanctions du port (deux navires fictifs et un **homonyme** de MT KARA DEMO : correspondance à examiner sur l'escale J) ; la liste des navires non reçus du terminal pétrolier (un navire) |
+| Inspection | contrôle par l'État du port sur l'escale A : deux déficiences à lever avant le départ, pas de retenue |
+| Terminal | quatre contrôles propres (arrêt d'urgence essayé ; pression maximale convenue, valeur ; ronde du poste, répétée ; bac de réception, côté terre) ; deux parcelles de gasoil sur l'escale A (20 000 t et 12 000 t, deux destinataires, deux connaissements) |
+| Demandes complémentaires | sur l'escale A : travaux sous-marins **en attente de la capitainerie** ; accès de deux techniciens et d'un véhicule **accordé par la sûreté** (acte déposé) |
+| Sécurité du port | un incident d'amarrage déclaré par le terminal cinquante minutes avant le chargement, pris en charge, avec une action ; un presque-accident de pollution d'il y a dix-huit jours, clos avec sa cause et son action faite ; un exercice antipollution tenu avec son compte rendu, ses présents et une action ; une réunion de la communauté portuaire convoquée ; un exercice de sûreté programmé |
+| Rapports | une *Situation journalière* conservée par la capitainerie ; un abonnement mensuel de la direction à *Activité du port* |
 
 Les ports pilotes eux-mêmes (réglages, postes, organisations par défaut) viennent de `bootstrap_ports` (`catalog.PORTS`, section 12.1) ; `load_demo` ne crée aucune donnée N4.

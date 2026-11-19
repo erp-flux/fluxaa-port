@@ -13,10 +13,11 @@ from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext as _
 
+from apps.core.bilingual import in_language
 from apps.core.crypto import seal
+from apps.core.dates import parse_datetime
 from apps.core.models import pick
 from apps.core.numbers import parse_decimal
 from apps.core.roles import role_label
@@ -62,6 +63,9 @@ def validate_form(rtype: RequestType, data: dict) -> dict:
         key, ftype = field["key"], field.get("type", "text")
         value = data.get(key)
         label = pick(field.get("label_fr", ""), field.get("label_en", "")) or key
+        if ftype == "boolean" and field.get("required") and value not in (True, "true", "1", "on", 1):
+            # a required tick box is a confirmation: sent as « false » by a machine, it is as absent as left unticked
+            raise RuleViolation(_("Field “%(f)s” is required.") % {"f": label})
         if value in (None, "", []):
             if field.get("required"):
                 raise RuleViolation(_("Field “%(f)s” is required.") % {"f": label})
@@ -278,7 +282,7 @@ def decide_request(req: ServiceRequest, actor, decision: str, *, reason: str = "
         journal.record(
             port=call.port, call=call, actor=actor, role=role, action="request.decided", obj=req,
             visible_roles=_visible(req),
-            summary_fr=f"{rtype.label_fr} : {RequestStatus(decision).label}"
+            summary_fr=f"{rtype.label_fr} : {in_language('fr', RequestStatus(decision).label)}"
             + (f" — {conditions}" if conditions else "")
             + (f" — {reason}" if reason and "reason" in payload else ""),
             summary_en=f"{rtype.label_en}: {decision}" + (f" — {conditions}" if conditions else "")
@@ -314,7 +318,7 @@ def decide_request(req: ServiceRequest, actor, decision: str, *, reason: str = "
     authorization = with_refusal_log(call, actor, f"decide:{rtype.code}", _do)
     notify(call, {req.requester_role, "AGE"} | ({"COM"} if rtype.is_vetting else set()),
            key=f"request:{req.pk}:decided", realtime=True,
-           title_fr=f"{call.reference} : {rtype.label_fr} — {RequestStatus(decision).label}",
+           title_fr=f"{call.reference} : {rtype.label_fr} — {in_language('fr', RequestStatus(decision).label)}",
            title_en=f"{call.reference}: {rtype.label_en} — {decision}", url=call_url(call) + "#demandes")
     return authorization
 
@@ -349,6 +353,9 @@ def _issue_authorization(req, actor, role, valid_from, valid_until, conditions, 
         else:  # assigned to a later stage: the vessel is still at the current one
             stage.planned_from = stage.planned_from or valid_from
             stage.save(update_fields=["planned_from"])
+        from apps.planning.services import alert_on_assignment  # limits exceeded, overlap, closure: said at once (v1.9)
+
+        alert_on_assignment(call, berth)
     journal.record(
         port=call.port, call=call, actor=actor, role=role, action="authorization.issued", obj=auth,
         visible_roles=_visible(req),

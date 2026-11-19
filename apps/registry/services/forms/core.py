@@ -31,7 +31,7 @@ from django.utils.translation import gettext as _
 from apps.core.roles import role_label
 
 from ...models import JournalEntry, MilestoneSignature, PortCall
-from ..errors import PermissionRefused, RuleViolation
+from ..errors import PermissionRefused, RuleViolation, ensure_open
 
 # ------------------------------------------------------------------------------------------------ building blocks
 Pair = tuple[str, str]  # (French, English)
@@ -212,6 +212,7 @@ class Form:
     answers: tuple = ()  # task references ("M0:12") or request types ("REQ:BERTH") this form answers
     purpose: Pair | None = None  # one line: what the form is for (catalogue, specification)
     cargo_kinds: frozenset = frozenset()  # offered only for these kinds of cargo (empty = every kind) — v1.5
+    on_request: str = ""  # offered only once the call holds a request of this type (the act of an occasional request) — v1.9
 
     @property
     def family_label(self) -> Pair:
@@ -233,6 +234,8 @@ def offered(call: PortCall, form: Form) -> bool:
     """Does this call call for the form (its kind of cargo, its operations and modules), whoever asks?"""
     if form.cargo_kinds and (call.cargo_kind or "LIQUID") not in form.cargo_kinds:
         return False
+    if form.on_request:
+        return call.requests.filter(type__code=form.on_request).exists()
     if not form.templates and not form.needs_link:
         return True
     codes = set(call.template_codes)
@@ -261,7 +264,7 @@ def grouped(forms: list[Form]) -> list[tuple[str, Pair, list[Form]]]:
     return groups
 
 
-def context(call: PortCall, code: str, actor=None, *, about=None) -> dict:
+def context(call: PortCall, code: str, actor=None, *, about=None, values: dict | None = None) -> dict:
     """The rendering context of a form. *about* is the object the form is issued for when the registry holds
     several of its kind on the call (the request just decided, the milestone just recorded): a builder that
     accepts it draws on that one instead of the latest."""
@@ -274,6 +277,10 @@ def context(call: PortCall, code: str, actor=None, *, about=None) -> dict:
     number = call.documents.filter(type__code=form.document_type, title__startswith=form.title[0]).count() + 1
     stage = _stage(call)
     sections = _build(form, call, about)
+    if values:
+        from . import fill
+
+        fill.apply_values(sections, values)  # what was typed on line, over what the registry knows
     for s in sections:
         if s["kind"] == "qr":
             s["image"] = mfa.svg_data_uri(mfa.qr_svg(s["url"]))
@@ -297,16 +304,39 @@ def _build(form: Form, call: PortCall, about) -> list[dict]:
     return form.build(call)
 
 
-def render(call: PortCall, code: str, actor=None, *, about=None) -> str:
-    return render_to_string("registry/reports/form.html", context(call, code, actor, about=about))
+def keyed_sections(call: PortCall, code: str, about=None) -> list[dict]:
+    """The sections of a form with the keys of their fillable places (the on-line completion, v1.8)."""
+    from . import fill
+
+    form = FORMS.get(code)
+    if form is None:
+        raise RuleViolation(_("Unknown form."))
+    return fill.keyed(_build(form, call, about))
 
 
-def issue(call: PortCall, actor, code: str, *, as_role: str | None = None, confidentiality: str = "",
-          counterpart_role: str = "", audience_roles: list[str] | None = None, about=None):
+def render(call: PortCall, code: str, actor=None, *, about=None, values: dict | None = None) -> str:
+    return render_to_string("registry/reports/form.html", context(call, code, actor, about=about, values=values))
+
+
+def issue(call: PortCall, actor, code: str, **kwargs):
+    """A form a person files — from the forms page, the documents tab or the API. Refused on a frozen call (closed,
+    archived, rejected, cancelled, expired): nothing is added to it by hand. Only the written act of the very decision
+    that froze a call is still filed there, and that goes through ``auto_issue``. (Until 1.9 this door was open: a
+    party could file a new time sheet or a letter of protest on a call the harbour master had closed.)"""
+    ensure_open(call)
+    return _file(call, actor, code, **kwargs)
+
+
+def _file(call: PortCall, actor, code: str, *, as_role: str | None = None, confidentiality: str = "",
+          counterpart_role: str = "", audience_roles: list[str] | None = None, about=None, values: dict | None = None,
+          signers: list[str] | None = None):
     """File the form into the call as a generated document (hash, version, signatures), under the actor's role
-    (*as_role* when the actor holds several of the form's roles). A later issue of the same form becomes the next
-    version of the same document; the earlier one stays readable."""
+    (*as_role* when the actor holds several of the form's roles). A later issue of the same form by the same party
+    becomes the next version of its document; the earlier one stays readable. Another party filing the same form
+    (the second surveyor, the ship after the terminal) files its own document. *values*: what was typed on line;
+    *signers*: the roles that sign it (default: those the port requires for the type of document)."""
     from ..documents import upload_document
+    from ..rights import is_document_issuer
 
     form = FORMS.get(code)
     if form is None:
@@ -316,16 +346,17 @@ def issue(call: PortCall, actor, code: str, *, as_role: str | None = None, confi
         raise PermissionRefused(_("This form is not generated by your role."))
     if not offered(call, form):
         raise RuleViolation(_("This form does not apply to the operations of this call."))
-    html = render(call, code, actor, about=about)
+    html = render(call, code, actor, about=about, values=values)
     content = ContentFile(html.encode("utf-8"), name=f"{call.reference}_{form.code.lower()}.html")
     content.content_type = "text/html"
     title = f"{form.title[0]} / {form.title[1]} — {call.reference}"
-    previous = call.documents.filter(type__code=form.document_type, title=title, generated=True,
-                                     status__in=["ISSUED", "SIGNED"]).first()
     role = as_role if as_role in roles else sorted(roles)[0]
+    previous = next((d for d in call.documents.filter(type__code=form.document_type, title=title, generated=True,
+                                                      status__in=["ISSUED", "SIGNED"]).order_by("-created_at")
+                     if d.issuer_role == role and is_document_issuer(actor, d)), None)
     return upload_document(call, actor, form.document_type, content, title=title, generated=True, previous=previous,
                            as_role=role, confidentiality=confidentiality, counterpart_role=counterpart_role,
-                           audience_roles=audience_roles)
+                           audience_roles=audience_roles, signers=signers)
 
 
 def auto_issue(call: PortCall, actor, code: str, **kwargs):
@@ -339,7 +370,7 @@ def auto_issue(call: PortCall, actor, code: str, **kwargs):
 
     try:
         with transaction.atomic():
-            return issue(call, actor, code, **kwargs)
+            return _file(call, actor, code, **kwargs)
     except Exception:  # noqa: BLE001 — see the docstring
         logging.getLogger("fluxaa.forms").exception("form %s could not be filed automatically on %s", code, call.reference)
         return None

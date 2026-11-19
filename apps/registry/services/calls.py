@@ -10,6 +10,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from apps.core.bilingual import in_language
 from apps.core.models import Berth, Organization
 from apps.core.roles import role_label
 
@@ -533,7 +534,7 @@ def _build_call(port, user, actor: Actor, *, agency: Organization, vessel: Vesse
     instantiate_tasks(call, versions)
     journal.record(
         port=port, call=call, actor=actor, role="AGE", action="call.created", obj=call,
-        summary_fr=f"Escale {reference} créée pour {vessel.name} — modèles {', '.join(codes)} — {CargoKind(cargo_kind).label} — "
+        summary_fr=f"Escale {reference} créée pour {vessel.name} — modèles {', '.join(codes)} — {in_language('fr', CargoKind(cargo_kind).label)} — "
                    f"annonce valable {validity_days} j (jusqu'au {call.valid_until:%d/%m/%Y %H:%M} UTC)",
         summary_en=f"Call {reference} created for {vessel.name} — templates {', '.join(codes)} — {cargo_kind} — "
                    f"announcement valid {validity_days} d (until {call.valid_until:%Y-%m-%d %H:%M} UTC)",
@@ -580,7 +581,7 @@ def _create_sts_partner(call: PortCall, user, actor: Actor, *, vessel: Vessel, a
     if partner_agency.pk != user.organization_id:
         notify(partner, ["AGE"], key=f"sts:{partner.pk}:nominated", organizations=[partner_agency.pk], realtime=True,
                url=call_url(partner), exclude_user=user,
-               title_fr=f"{partner.reference} : escale créée pour {vessel.name} — navire {StsRole(partner_role).label} du transfert STS avec {call.vessel.name} ({call.reference}), annoncée par {user.organization}",
+               title_fr=f"{partner.reference} : escale créée pour {vessel.name} — navire {in_language('fr', StsRole(partner_role).label)} du transfert STS avec {call.vessel.name} ({call.reference}), annoncée par {user.organization}",
                title_en=f"{partner.reference}: call created for {vessel.name} — {partner_role} vessel of the STS transfer with {call.vessel.name} ({call.reference}), announced by {user.organization}")
         _tell_port_of_agency_without_account(partner, partner_agency, user)
     return partner
@@ -600,7 +601,7 @@ def _notify_partner_link(call: PortCall, partner: PortCall, user, *, one_way: bo
     partner: for a double banking the inner vessel's express consent is never presumed (M9:9.02); for a
     ship-to-ship transfer the area and the window are the harbour master's to authorise (M3:3.03)."""
     if call.link_kind not in ("OUTER", "INNER"):
-        role_fr = f" ({StsRole(call.sts_role).label})" if call.sts_role else ""
+        role_fr = f" ({in_language('fr', StsRole(call.sts_role).label)})" if call.sts_role else ""
         tail_fr = (" — le lien entre les deux escales attend l'autorisation de zone et de fenêtre STS de la capitainerie"
                    if one_way else " — les deux escales sont liées")
         tail_en = (" — the link between the two calls waits for the harbour master's STS area and window authorization"
@@ -915,7 +916,7 @@ def _set_status(call, target: str, actor: Actor, *, reason: str = "") -> None:
     call.save(update_fields=fields)
     journal.record(
         port=call.port, call=call, actor=actor, action="call.status", obj=call,
-        summary_fr=f"Statut : {CallStatus(previous).label} → {CallStatus(target).label}" + (f" — {reason}" if reason else ""),
+        summary_fr=f"Statut : {in_language('fr', CallStatus(previous).label)} → {in_language('fr', CallStatus(target).label)}" + (f" — {reason}" if reason else ""),
         summary_en=f"Status: {previous} → {target}" + (f" — {reason}" if reason else ""),
         payload={"from": previous, "to": target, "reason": reason},
     )
@@ -935,7 +936,7 @@ def advance_from_milestone(call, target: str, actor: Actor) -> bool:
             call.save(update_fields=["status", "updated_at"])
             journal.record(
                 port=call.port, call=call, actor=actor, action="call.status", obj=call,
-                summary_fr=f"Statut : {CallStatus(previous).label} → {CallStatus(target).label} (jalon enregistré)",
+                summary_fr=f"Statut : {in_language('fr', CallStatus(previous).label)} → {in_language('fr', CallStatus(target).label)} (jalon enregistré)",
                 summary_en=f"Status: {previous} → {target} (milestone recorded)",
                 payload={"from": previous, "to": target, "reason": "milestone"},
             )
@@ -989,6 +990,11 @@ def declare_call(call: PortCall, actor: Actor) -> PortCall:
     for req in call.requests.filter(status="SUBMITTED").select_related("type", "call"):
         notify_submission(req)  # requests filed while the call was a draft reach their authority now
     convene_parties(call, actor)  # parties without an account receive their own way in (link until closure)
+    from apps.compliance.services import (
+        screen_call,  # the vessel against the lists of the port (v1.9): told, never refused
+    )
+
+    screen_call(call, trigger="declared")
     return call
 
 
@@ -1189,10 +1195,10 @@ def _issue_link(call, actor, *, role, organization, holder_name, channel, note, 
     who = link.master_name or (str(organization) if organization is not None else "")
     acting = "AGE" if "AGE" in actor.roles else ("CAP" if "CAP" in actor.roles else "")
     if role == "NAV":
-        summary_fr = f"Accès capitaine remis à {who} ({link.get_delivery_channel_display()}), expire le {expires_at:%d/%m/%Y %H:%M} UTC"
+        summary_fr = f"Accès capitaine remis à {who} ({in_language('fr', link.get_delivery_channel_display)}), expire le {expires_at:%d/%m/%Y %H:%M} UTC"
         summary_en = f"Master access issued to {who} ({channel}), expires {expires_at:%Y-%m-%d %H:%M} UTC"
     else:
-        how = "émis par la plateforme à la déclaration" if auto else link.get_delivery_channel_display()
+        how = "émis par la plateforme à la déclaration" if auto else in_language("fr", link.get_delivery_channel_display)
         summary_fr = f"Accès par lien {role} remis à {who} ({how}), valable jusqu'à la clôture, au plus tard le {expires_at:%d/%m/%Y} UTC"
         summary_en = f"{role} access link issued to {who} ({'issued by the platform at the declaration' if auto else channel}), valid until closure, at the latest {expires_at:%Y-%m-%d} UTC"
     journal.record(

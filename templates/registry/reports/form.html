@@ -71,7 +71,7 @@
 <h2>{{ s.title.0 }} <span class="en">/ {{ s.title.1 }}</span></h2>
 {% if s.kind == "fields" %}
 <div class="fields">
-  {% for f in s.items %}<div class="f{% if f.wide %} wide{% endif %}"><b>{{ f.fr }} <span class="en">/ {{ f.en }}</span></b>{% if f.value %}<span class="v">{{ f.value }}</span>{% else %}<span class="blank"></span>{% endif %}</div>{% endfor %}
+  {% for f in s.items %}<div class="f{% if f.wide %} wide{% endif %}"><b>{{ f.fr }} <span class="en">/ {{ f.en }}</span></b>{% if f.value %}<span class="v">{{ f.value }}</span>{% else %}<span class="blank"></span>{% endif %}{% if f.corrected_from %}<small class="en">(corrigé — registre : {{ f.corrected_from }} / corrected — registry: {{ f.corrected_from }})</small>{% endif %}</div>{% endfor %}
 </div>
 {% elif s.kind == "table" %}
 <table>

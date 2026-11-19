@@ -27,12 +27,19 @@ from django.utils import translation
 GENERATED_NOTE = ("> Chapitre **généré** par `python manage.py generate_spec` à partir du code livré — ne pas modifier à la main : "
                   "modifier le code (modèles, catalogue, formulaires, vues, API) puis régénérer.\n")
 
-APPS = ["core", "registry", "ais", "ai", "secure"]
+# the first five keep the section numbers they have had since 1.3; the applications added since follow them
+APPS = ["core", "registry", "ais", "ai", "secure", "safety", "reporting", "finance", "planning", "compliance", "terminal"]
 APP_TITLES = {"core": "core — port, organisations, utilisateurs, postes",
               "registry": "registry — le registre des escales",
               "ais": "ais — tableau AIS",
               "ai": "ai — assistance IA (traces)",
-              "secure": "secure — domaine sûreté N4 (base distincte)"}
+              "secure": "secure — domaine sûreté N4 (base distincte)",
+              "safety": "safety — sécurité du port : incidents, actions, exercices et réunions (1.7)",
+              "reporting": "reporting — centre de rapports : rapports conservés, envois programmés (1.9)",
+              "finance": "finance — barème, compte d'escale, scénarios de staries (1.9)",
+              "planning": "planning — indisponibilités, arrivées demandées, mouillages, mouvements, main courante, météo (1.9)",
+              "compliance": "compliance — certificats, listes de contrôle, inspections et retenues (1.9)",
+              "terminal": "terminal — contrôles propres du terminal, parcelles de cargaison (1.9)"}
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -233,13 +240,13 @@ def gen_enums() -> str:
             for member in enum:
                 rows.append([f"`{member.value}`", member.name, both(lambda m=member: m.label, lambda m=member: m.label)])
             out.append(md_table(["Code", "Nom", "Libellé FR / EN"], rows))
-    out.append("\n## 2.9 Cycle de vie d'une escale (`CALL_TRANSITIONS`)\n\n")
+    out.append(f"\n## 2.{len(APPS) + 1} Cycle de vie d'une escale (`CALL_TRANSITIONS`)\n\n")
     out.append(md_table(["Depuis", "Vers (autorisé)"], [[f"`{k}`", ", ".join(f"`{v}`" for v in sorted(vs)) or "— (terminal)"]
                                                         for k, vs in rm.CALL_TRANSITIONS.items()]))
     out.append("\nChaîne opérationnelle le long de laquelle un jalon fait avancer l'escale (`OPERATIONAL_CHAIN`) : "
                + " → ".join(f"`{s}`" for s in rm.OPERATIONAL_CHAIN) + ".\n\nStatuts « actifs » (`ACTIVE_STATUSES`, escales en cours) : "
                + ", ".join(f"`{s}`" for s in rm.ACTIVE_STATUSES) + ".\n")
-    out.append("\n## 2.10 Cycle de vie d'une demande (`REQUEST_TRANSITIONS`)\n\n")
+    out.append(f"\n## 2.{len(APPS) + 2} Cycle de vie d'une demande (`REQUEST_TRANSITIONS`)\n\n")
     out.append(md_table(["Depuis", "Vers (autorisé)"], [[f"`{k}`", ", ".join(f"`{v}`" for v in sorted(vs)) or "— (terminal)"]
                                                         for k, vs in rm.REQUEST_TRANSITIONS.items()]))
     return "".join(out)
@@ -278,6 +285,43 @@ def gen_rights() -> str:
             continue
         rows.append([f"`{name}{inspect.signature(fn)}`", first_line(fn.__doc__) or "—"])
     out.append(md_table(["Fonction", "Règle"], rows))
+    out.append(gen_module_roles())
+    return "".join(out)
+
+
+def gen_module_roles() -> str:
+    """The groups of roles the modules of 1.9 test (constants of their services): who keeps, who reads, who decides."""
+    from apps.compliance import services as compliance
+    from apps.compliance import views as compliance_views
+    from apps.finance import services as finance
+    from apps.finance import views as finance_views
+    from apps.planning import services as planning
+    from apps.reporting import core as reporting
+
+    groups = [
+        ("planning.services", "OFFICE", planning.OFFICE, "tient le plan : pose et lève une indisponibilité de poste, écrit la main courante, rédige le compte rendu d'un mouvement d'urgence"),
+        ("planning.services", "MARINE", planning.MARINE, "planifie et propose les mouvements, affecte pilotes, remorqueurs et équipes, confirme, marque fait, annule ; tient le registre des moyens nautiques"),
+        ("planning.services", "WEATHER_ROLES", planning.WEATHER_ROLES, "saisit un relevé météo"),
+        ("planning.services", "EVERY_PARTY", planning.EVERY_PARTY, "est prévenu d'un ordre de mouvement d'urgence sur l'escale"),
+        ("compliance.views", "HUB_ROLES", compliance_views.HUB_ROLES, "ouvre les pages de conformité (chacun sur les escales qu'il voit)"),
+        ("compliance.services", "PORT_LIST_ROLES", compliance.PORT_LIST_ROLES, "tient les listes de contrôle du port et examine ce qu'un contrôle a trouvé"),
+        ("compliance.services", "PORT_LIST_READERS", compliance.PORT_LIST_READERS, "lit les listes du port et leurs concordances"),
+        ("compliance.services", "AUTHORITIES", compliance.AUTHORITIES, "ordonne une retenue et la lève ; enregistre toute inspection"),
+        ("compliance.services", "INSPECTORS", compliance.INSPECTORS, "enregistre une inspection à bord (un terminal : sa propre inspection de sécurité, sans retenue)"),
+        ("compliance.services", "CERT_WRITERS", compliance.CERT_WRITERS, "entre, renouvelle ou retire un certificat du navire"),
+        ("finance.services", "PROFORMA_ROLES", finance.PROFORMA_ROLES, "lit le pro forma des droits de port d'une escale qu'il voit"),
+        ("finance.views", "LAYTIME_ROLES", finance_views.LAYTIME_ROLES, "ouvre le simulateur de staries d'une escale qu'il voit en entier"),
+        ("reporting.core", "MANAGEMENT_ROLES", sorted(reporting.MANAGEMENT_ROLES), "lit dans les rapports les tableaux qui servent à conduire le port (retards, cycles)"),
+    ]
+    out = ["\n## 3.4 Rôles des modules de la version 1.9\n\n"
+           "Les pages de la 1.9 ne passent pas par la matrice du § 3.2 : chacune teste le groupe de rôles ci-dessous, puis la règle "
+           "de visibilité de l'escale concernée (§ 3.3). Deux pages n'ont pas de groupe : le **compte d'escale**, lu par l'agent "
+           "principal de l'escale et par son mandant (rôle COM partie à l'escale) seulement — `finance.services.account_side` — ; "
+           "les **contrôles du terminal**, tenus par l'organisation qui porte le rôle TER. La lecture du plan des postes, des "
+           "mouvements et de la météo, celle de la main courante et celle de chaque rapport se règlent par port dans "
+           "`ReportAccess` (chapitre 4, § 4.11).\n\n"]
+    out.append(md_table(["Module", "Groupe", "Rôles", "Ce que le groupe peut faire"],
+                        [[f"`{module}`", f"`{name}`", ", ".join(roles), what] for module, name, roles, what in groups]))
     return "".join(out)
 
 
@@ -395,6 +439,132 @@ def gen_catalogues() -> str:
                             [[f"`{b[0]}`", b[1], f"{b[2]} / {b[3]}", b[4], b[5], b[6] or "—"] for b in port["berths"]]))
     if hasattr(C, "DEFAULT_PARTIES"):
         out.append("\n## 4.9 Parties par défaut\n\n" + md_table(["Rôle", "Règle"], [[k, v] for k, v in C.DEFAULT_PARTIES.items()]))
+    out.append(gen_safety_catalogues())
+    out.append(gen_v19_catalogues())
+    return "".join(out)
+
+
+def gen_safety_catalogues() -> str:
+    """The port's safety catalogues (1.7): incident categories, severities and headings; activity types."""
+    from apps.safety import catalog as S
+
+    out = ["\n## 4.10 Sécurité du port (`apps/safety/catalog.py`, 1.7)\n\n"
+           "Catégories, gravités et rubriques de la déclaration d'incident ; types d'activité (exercices, formations, audits, "
+           "inspections, réunions) installés dans chaque port au premier usage — leurs fréquences sont des valeurs de départ "
+           "que le port ajuste. Une catégorie de sûreté (`SEC`) est déposée dans l'espace sûreté chiffré (N4).\n"]
+    out.append("\n### 4.10.1 Gravités (`SEVERITIES`)\n\n")
+    out.append(md_table(["Code", "Libellé FR / EN", "Référence"], [[f"`{s[0]}`", f"{s[1]} / {s[2]}", s[3]] for s in S.SEVERITIES]))
+    groups = {g[0]: g[1] for g in S.GROUPS}
+    out.append(f"\n### 4.10.2 Catégories d'incident (`CATEGORIES`, {len(S.CATEGORIES)})\n\n")
+    out.append(md_table(["Code", "Libellé FR / EN", "Domaine", "Groupe", "Textes", "Avis à la capitainerie (h)"],
+                        [[f"`{c[0]}`", f"{c[1]} / {c[2]}", "sûreté (N4)" if c[3] == "SEC" else "exploitation", groups.get(c[4], c[4]),
+                          c[5], c[6]] for c in S.CATEGORIES]))
+    out.append("\n### 4.10.3 Rubriques (`SECTIONS`)\n\nUne rubrique s'applique aux catégories qu'elle nomme (`*` : toutes les "
+               "catégories d'exploitation ; pour une catégorie de sûreté, seules les rubriques d'intervention, de preuves et d'avis "
+               "parmi celles-là, plus celles qui la nomment). Types : text, textarea, number, integer, datetime, boolean, select, "
+               "multiselect ; un champ s'envoie `f_<clé>` depuis l'écran, `<clé>` dans `details` par l'API.\n")
+    for key, fr, en, applies, fields in S.SECTIONS:
+        scope = "toutes les catégories d'exploitation" if applies == S.ALL_OPS else ", ".join(f"`{a}`" for a in applies)
+        out.append(f"\n#### `{key}` — {fr} / {en}\n\nS'applique à : {scope}\n\n")
+        out.append(md_table(["Clé", "Libellé FR / EN", "Type", "Choix"],
+                            [[f"`{f[0]}`", f"{f[1]} / {f[2]}", f[3], "; ".join(f"`{o[0]}` {o[1]}" for o in (f[4] or [])) or "—"] for f in fields]))
+    families = {f[0]: f[1] for f in S.FAMILIES}
+    domains = {d[0]: d[1] for d in S.DOMAINS}
+    out.append(f"\n### 4.10.4 Types d'activité (`ACTIVITY_TYPES`, {len(S.ACTIVITY_TYPES)})\n\n"
+               "Intervalle et écart maximal en jours (vide : pas de cycle) ; durée en heures ; un type confidentiel réserve le "
+               "scénario et l'évaluation à l'organisateur, à la sûreté, à la capitainerie et à l'autorité portuaire.\n\n")
+    def reference(code, french):
+        english = S.REFERENCE_EN.get(code, "")
+        return f"{french} / {english}" if english and english != french else french
+
+    out.append(md_table(["Code", "Famille", "Domaine", "Libellé FR / EN", "Référence FR / EN", "Intervalle", "Écart max.", "Durée", "Confid.",
+                         "Organisateurs", "Invités", "Ordre du jour", "Critères"],
+                        [[f"`{a[0]}`", families.get(a[1], a[1]), domains.get(a[2], a[2]), f"{a[3]} / {a[4]}", reference(a[0], a[5]), a[6] or "—", a[7] or "—",
+                          a[8], "oui" if a[9] else "", ", ".join(a[10]), ", ".join(a[11]), len(a[12]), len(a[13])] for a in S.ACTIVITY_TYPES]))
+    return "".join(out)
+
+
+def gen_v19_catalogues() -> str:
+    """The catalogues of 1.9 that live in the code: the reports of the centre and who reads them, the kinds of
+    certificate, the weather readings and the limits of a berth, the delays the rules apply, the scheduler's steps."""
+    import re
+
+    import apps.compliance.report  # noqa: F401 — a report registers itself when its module is imported
+    import apps.finance.report  # noqa: F401
+    import apps.planning.report  # noqa: F401
+    from apps.compliance import models as compliance_models
+    from apps.compliance import services as compliance
+    from apps.core import mfa, throttle
+    from apps.planning import services as planning
+    from apps.registry.models import DEFAULT_REPORT_READERS, ReportAccess
+    from apps.registry.services import scheduler
+    from apps.reporting import builders  # noqa: F401
+    from apps.reporting import core as reporting
+    from apps.reporting.models import ReportSubscription
+
+    out = ["\n## 4.11 Rapports, conformité et planification (1.9)\n\n"
+           "Ce que la version 1.9 tient dans le code plutôt qu'en base : les rapports du centre, les natures de certificat, les "
+           "grandeurs météo, les délais des règles. Les sections du barème, les natures d'inspection, de mouvement, de liste et les "
+           "états d'un compte d'escale sont des énumérations (chapitre 2).\n"]
+    choices = {"period": "période", "day": "jour", "berth": "poste", "terminal": "terminal", "agency": "agence", "cargo": "cargaison", "call": "escale"}
+    with translation.override("fr"):
+        frequencies = {value: str(label) for value, label in ReportSubscription.Frequency.choices}
+    out.append(f"\n### 4.11.1 Rapports du centre (`reporting.core.CATALOGUE`, {len(reporting.CATALOGUE)})\n\n"
+               "Chaque rapport se déclare par un `Spec` (code, adresse, titre, objet, choix offerts, fonction de calcul, fréquence "
+               "proposée à l'abonnement). Le code est aussi la clé de `ReportAccess` : les lecteurs par défaut sont ceux que "
+               "`bootstrap_ports` installe, le port les change ensuite sans code.\n\n")
+    out.append(md_table(["Code", "Adresse", "Titre FR / EN", "Objet", "Choix offerts", "Envoi proposé", "Lecteurs par défaut"],
+                        [[f"`{s.code}`", f"`/rapports/{s.slug}/`", f"{s.title[0]} / {s.title[1]}", s.purpose[0],
+                          ", ".join(choices.get(c, c) for c in s.params), frequencies.get(s.frequency, "— (à la demande)"),
+                          ", ".join(DEFAULT_REPORT_READERS.get(s.code, []))] for s in reporting.CATALOGUE.values()]))
+    labels = dict(ReportAccess._meta.get_field("code").choices or [])
+    others = [code for code in DEFAULT_REPORT_READERS if code not in reporting.CATALOGUE]
+    out.append("\n### 4.11.2 Autres lectures réglées par port (`DEFAULT_REPORT_READERS`)\n\n")
+    out.append(md_table(["Code", "Ce qu'il ouvre FR / EN", "Lecteurs par défaut"],
+                        [[f"`{code}`", both(lambda c=code: labels.get(c, c), lambda c=code: labels.get(c, c)), ", ".join(DEFAULT_REPORT_READERS[code])]
+                         for code in others]))
+    out.append(f"\n### 4.11.3 Natures de certificat (`compliance.models.CERTIFICATE_KINDS`, {len(compliance_models.CERTIFICATE_KINDS)})\n\n")
+    out.append(md_table(["Code", "Libellé FR / EN"], [[f"`{code}`", both(lambda label=label: label, lambda label=label: label)]
+                                                     for code, label in compliance_models.CERTIFICATE_KINDS]))
+    out.append("\nUn certificat nommé par l'assistant à la lecture d'un document est rangé sous sa nature par les mots de "
+               "`compliance.services.KIND_WORDS`, sous `OTHER` à défaut.\n")
+    out.append("\n### 4.11.4 Limites d'un poste et grandeurs météo\n\n"
+               "Limites de gabarit comparées aux caractéristiques du navire à l'attribution d'un poste (`planning.services.LIMITS`) :\n\n")
+    out.append(md_table(["Champ du navire", "Champ du poste", "Grandeur FR / EN"],
+                        [[f"`Vessel.{vessel}`", f"`Berth.{berth}`", both(lambda label=label: label, lambda label=label: label)]
+                         for vessel, berth, label in planning.LIMITS]))
+    out.append("\nGrandeurs d'un relevé météo (`planning.services.WEATHER_KEYS`), comparées aux limites que le port a fixées au "
+               "poste dans `Berth.weather_limits` (mêmes clés) : la visibilité est un plancher, les autres des plafonds ; les rafales "
+               "se lisent contre leur propre limite, à défaut contre celle du vent.\n\n")
+    out.append(md_table(["Clé", "Grandeur FR / EN"], [[f"`{key}`", both(lambda label=label: label, lambda label=label: label)]
+                                                     for key, label in planning.WEATHER_KEYS]))
+
+    def hours(delta):
+        minutes = int(delta.total_seconds() // 60)
+        return f"{minutes // 60} h" if minutes % 60 == 0 else f"{minutes} min"
+
+    limit = throttle.LIMITS
+    out.append("\n### 4.11.5 Seuils et délais fixés dans le code\n\n")
+    out.append(md_table(["Constante", "Valeur", "Ce qu'elle règle"], [
+        ["`core.mfa.EMAIL_CODE_MINUTES`", f"{mfa.EMAIL_CODE_MINUTES} min", "durée de validité d'un code envoyé par courriel"],
+        ["`core.mfa.EMAIL_RESEND_SECONDS`", f"{mfa.EMAIL_RESEND_SECONDS} s", "délai minimal entre deux envois d'un code au même compte"],
+        ['`core.throttle.LIMITS["mfa"]`', f"{limit['mfa'][0]} en {limit['mfa'][1] // 60} min",
+         "codes faux tolérés par compte (application et courriel confondus) ; au-delà, tout code est refusé jusqu'à la fin de la fenêtre"],
+        ['`core.throttle.LIMITS["mfa-email-send"]`', f"{limit['mfa-email-send'][0]} en {limit['mfa-email-send'][1] // 60} min", "codes envoyés par courriel à un même compte"],
+        ['`core.throttle.LIMITS["login-account-ip"]`', f"{limit['login-account-ip'][0]} en {limit['login-account-ip'][1] // 60} min", "échecs de mot de passe d'un compte depuis une adresse"],
+        ["`planning.services.AIS_FRESH`", hours(planning.AIS_FRESH), "âge maximal de la position AIS qui sert à calculer une heure d'arrivée"],
+        ["`planning.services.RESOURCE_GAP`", hours(planning.RESOURCE_GAP), "écart en deçà duquel un même pilote, remorqueur ou équipe sur deux mouvements est signalé"],
+        ["`planning.services.EMERGENCY_HOURS`", f"{planning.EMERGENCY_HOURS} h", "durée pendant laquelle un ordre d'urgence tient lieu d'autorisation de mouvement"],
+        ["`planning.services.REGULARISE_WITHIN_HOURS`", f"{planning.REGULARISE_WITHIN_HOURS} h",
+         "délai au-delà duquel un ordre d'urgence sans compte rendu est rappelé à la capitainerie et à la direction ; âge maximal d'un ordre saisi après coup"],
+        ["`compliance.services.SOON_DAYS`", f"{compliance.SOON_DAYS} jours", "un certificat qui expire dans ce délai est dit « à renouveler »"],
+    ]))
+    out.append("\n### 4.11.6 Étapes du planificateur (`registry.services.scheduler.tick`)\n\n"
+               "Jouées dans cet ordre à chaque passage de `run_scheduler` (60 s par défaut), chacune dans sa transaction : une étape "
+               "qui échoue est journalisée et n'arrête pas les suivantes.\n\n")
+    steps = re.findall(r'\("(\w+)", (\w+)\)', inspect.getsource(scheduler.tick))
+    out.append(md_table(["Étape", "Fonction", "Ce qu'elle fait"],
+                        [[f"`{name}`", f"`{func}`", first_line(getattr(scheduler, func).__doc__) or "—"] for name, func in steps]))
     return "".join(out)
 
 
@@ -429,6 +599,8 @@ def gen_forms() -> str:
 
     def offered(f):
         parts = []
+        if f.on_request:
+            return f"une fois une demande `{f.on_request}` déposée sur l'escale"
         if f.templates:
             parts.append("gabarit " + " ou ".join(sorted(f.templates)))
         if f.needs_link:

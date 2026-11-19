@@ -4,16 +4,17 @@ from __future__ import annotations
 from datetime import datetime
 
 from django.db import transaction
+from django.db.models import Q
 from django.http import FileResponse, HttpResponse
-from django.utils.dateparse import parse_datetime
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.ais import services as ais_svc
+from apps.core.dates import parse_datetime
 from apps.core.models import Berth, Organization
 from apps.registry.models import (
     ACTIVE_STATUSES,
@@ -34,6 +35,7 @@ from apps.registry.services import calls as call_svc
 from apps.registry.services import checklist as checklist_svc
 from apps.registry.services import correspondence, disputes, exports, journal, preparation, reports, rights
 from apps.registry.services import documents as doc_svc
+from apps.registry.services import draughts as draught_svc
 from apps.registry.services import forms as form_svc
 from apps.registry.services import intake as intake_svc
 from apps.registry.services import measurements as meas_svc
@@ -41,6 +43,7 @@ from apps.registry.services import milestones as ms_svc
 from apps.registry.services import requests as req_svc
 from apps.registry.services import stages as stage_svc
 from apps.registry.services import tasks as task_svc
+from apps.registry.services import vessels as vessel_svc
 from apps.registry.services.access import call_and_actor
 from apps.registry.services.context import port_actor
 from apps.registry.services.errors import NotVisible, PermissionRefused, RuleViolation
@@ -195,22 +198,72 @@ class CallListView(APIView):
 class VesselView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(request=JSON, responses=JSON, summary="Register a vessel (agency)")
+    @extend_schema(operation_id="vessels_list", responses=JSON, summary="Vessels of the port, with their particulars")
+    def get(self, request):
+        actor = port_actor(request.user)
+        q = (request.query_params.get("q") or "").strip()
+        qs = Vessel.objects.filter(port=actor.port)
+        if q:
+            qs = qs.filter(Q(name__icontains=q) | Q(imo__icontains=q))
+        return Response({"results": [rep.vessel_dict(v) | {"editable": vessel_svc.can_edit(actor, v)} for v in qs.order_by("name")[:300]]})
+
+    @extend_schema(request=JSON, responses=JSON, summary="Register a vessel with its particulars (agency)")
     def post(self, request):
         actor = port_actor(request.user)
         if "AGE" not in actor.roles:
             raise PermissionRefused("Vessel records are created by the agency.")
         data = request.data
         vessel = Vessel(port=actor.port, imo=str(data.get("imo", "")), name=data.get("name", ""),
-                        flag=data.get("flag", ""), vessel_type=data.get("type", ""), dwt=data.get("dwt") or None)
+                        flag=data.get("flag", ""), vessel_type=data.get("type", ""), vessel_kind=data.get("kind") or "TANKER_PRODUCT")
         from django.core.exceptions import ValidationError
 
         try:
+            remarks = vessel_svc.validated(vessel, vessel_svc.parse(data))
             vessel.full_clean()
         except ValidationError as exc:
-            raise RuleViolation("; ".join(f"{k}: {', '.join(v)}" for k, v in exc.message_dict.items()))
+            raise RuleViolation("; ".join(f"{k}: {', '.join(v)}" for k, v in exc.message_dict.items())) from None
+        if Vessel.objects.filter(port=actor.port, imo=vessel.imo).exists():
+            raise RuleViolation(f"IMO {vessel.imo} is already registered in the port.")
         vessel.save()
-        return Response({"id": vessel.pk, "imo": vessel.imo, "name": vessel.name}, status=201)
+        return Response({"id": vessel.pk, "imo": vessel.imo, "name": vessel.name, "remarks": remarks}, status=201)
+
+
+class VesselDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _vessel(self, request, pk):
+        actor = port_actor(request.user)
+        vessel = Vessel.objects.filter(port=actor.port, pk=pk).first()
+        if vessel is None:
+            raise NotVisible()
+        return actor, vessel
+
+    @extend_schema(operation_id="vessels_retrieve", responses=JSON, summary="A vessel's particulars")
+    def get(self, request, pk):
+        actor, vessel = self._vessel(request, pk)
+        return Response(rep.vessel_dict(vessel) | {"editable": vessel_svc.can_edit(actor, vessel)})
+
+    @extend_schema(request=JSON, responses=JSON, summary="Update a vessel's particulars (its agency, the harbour master) — recorded in the journal")
+    def patch(self, request, pk):
+        actor, vessel = self._vessel(request, pk)
+        remarks = vessel_svc.update(actor, vessel, request.data)
+        return Response(rep.vessel_dict(vessel) | {"remarks": remarks})
+
+
+class DraughtView(CallAPIView):
+    @extend_schema(operation_id="draughts_list", responses=JSON, summary="Draughts of the call by phase, with the checks")
+    def get(self, request, reference):
+        call, actor = self.resolve(request, reference)
+        return Response(rep.draughts_view(call, actor))
+
+    @extend_schema(request=JSON, responses=JSON, summary="State a draught: condition ARRIVAL|OPERATION|DEPARTURE, fwd_m, aft_m, optional mid_m, displacement_t, water_density, source, note")
+    def post(self, request, reference):
+        call, actor = self.resolve(request, reference)
+        d = request.data
+        draught_svc.declare(call, actor, condition=d.get("condition", ""), fwd=d.get("fwd_m"), aft=d.get("aft_m"), mid=d.get("mid_m"),
+                            displacement=d.get("displacement_t"), density=d.get("water_density"), source=d.get("source", ""),
+                            note=d.get("note", ""))
+        return Response(rep.draughts_view(call, actor), status=201)
 
 
 class CallDetailView(CallAPIView):
@@ -1023,6 +1076,152 @@ class AisPositionsView(APIView):
         return Response(ais_svc.positions_json(data))
 
 
+class WeatherView(APIView):
+    """Weather read at the berths (v1.9): posted by a station (scope 'weather'), read by every party of the port."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=JSON, responses=JSON,
+                   summary="Weather readings: {observations: [{berth?, observed_at?, wind_kn?, gust_kn?, wind_dir_deg?, swell_m?, "
+                           "current_kn?, visibility_nm?}]} — berth is a berth code; without it the reading is for the whole port")
+    def post(self, request):
+        from apps.core.models import Berth
+        from apps.planning import services as planning
+
+        user = request.user
+        if not getattr(user, "is_integration", False) or "weather" not in (user.integration_scopes or []):
+            raise PermissionRefused("Reserved to a weather integration account.")
+        if user.port is None:
+            raise NotVisible()
+        data = request.data
+        rows = data if isinstance(data, list) else (data or {}).get("observations")
+        if not isinstance(rows, list) or not rows or len(rows) > 200:
+            raise RuleViolation("observations must be a list of 1 to 200 readings.")
+        stored, alerts = 0, 0
+        for row in rows:
+            if not isinstance(row, dict):
+                raise RuleViolation("Each observation is an object.")
+            berth = None
+            if row.get("berth"):
+                berth = Berth.objects.filter(port=user.port, code=str(row["berth"])).first()
+                if berth is None:
+                    raise RuleViolation(f"Unknown berth code: {row['berth']}.")
+            _obs, raised = planning.record_weather(user.port, values=row, berth=berth, source=f"api:{user.pk}", label=user.full_name or "",
+                                                   observed_at=when(row.get("observed_at"), "observed_at") if row.get("observed_at") else None)
+            stored += 1
+            alerts += len(raised)
+        return Response({"stored": stored, "alerts": alerts})
+
+    @extend_schema(responses=JSON, summary="Last reading that applies to each berth, against its limits")
+    def get(self, request):
+        from apps.planning import services as planning
+
+        user = request.user
+        if user.port is None:
+            raise NotVisible()
+        rows = []
+        for row in planning.weather_board(user.port):
+            obs = row["obs"]
+            rows.append({
+                "berth": row["berth"].code, "limits": row["limits"], "beyond": row["beyond"],
+                "observed_at": obs.observed_at.isoformat() if obs else None,
+                "reading": {k: (float(getattr(obs, k)) if getattr(obs, k) is not None else None)
+                            for k in ("wind_kn", "gust_kn", "swell_m", "current_kn", "visibility_nm")} if obs else None})
+        return Response({"berths": rows})
+
+
+class BillingFactsView(APIView):
+    """The billing facts of the calls (v1.9, EXG-M-11) for the billing software of the port, of an agency or of its
+    principal: the same content as the report « Billing facts of the calls », computed for the caller with the same
+    rights — the calls on which its organisation holds a role, departed in the period."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=JSON, parameters=[
+        OpenApiParameter("from", str, description="First day of the period, YYYY-MM-DD (default: thirty days ending on « to »)"),
+        OpenApiParameter("to", str, description="Last day of the period, YYYY-MM-DD (default: today)"),
+        OpenApiParameter("agency", int, description="Identifier of an agency: narrows the calls the caller already reads"),
+        OpenApiParameter("berth", int, description="Identifier of a berth"),
+        OpenApiParameter("cargo", str, description="Kind of cargo (LIQUID, DRY, CONTAINER, GENERAL, RORO, OTHER)")],
+        summary="Billing facts of the calls departed in a period: vessel, times, cargo, movements done with their pilots "
+                "and tugs, services carried out, port dues computed from the public tariff")
+    def get(self, request):
+        from apps.finance import report as billing
+        from apps.reporting import core as reports
+
+        user = request.user
+        if user.port is None:
+            raise NotVisible()
+        if getattr(user, "is_integration", False) and "billing" not in (user.integration_scopes or []):
+            raise PermissionRefused("An integration account reads the billing facts with the scope « billing ».")
+        actor = port_actor(user)
+        if not reports.can_read(actor, "RPT_BILLING"):
+            raise PermissionRefused("Your roles do not read the billing facts of this port.")
+        params = reports.parse_params(user.port, request.query_params)
+        rows = billing.as_json(billing.facts(actor, params))
+        journal.audit(port=user.port, user=user, action="export", object_kind="report", request=request,
+                      detail=f"RPT_BILLING api {params.start.isoformat()} {params.end.isoformat()}"[:200])
+        return Response({"port": user.port.code, "from": params.start.isoformat(), "to": params.end.isoformat(),
+                         "currency": user.port.tariff_currency, "count": len(rows), "calls": rows})
+
+
+class AtgView(APIView):
+    """Automatic tank gauging (v1.9): the gauging system of a terminal posts the readings of its shore tanks. They
+    enter the measurements of the call as the terminal's own readings and wait for the surveyor's validation."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=JSON, responses=JSON,
+                   summary="Shore tank readings from a gauging system: {system?, readings: [{call, kind? | measurement?, tank, read_at?, "
+                           "level_mm?, temperature_c?, free_water_mm?, density?, tov_m3?, gov_m3?, vcf?, gsv_m3?, weight_mt?, uuid?}]}")
+    def post(self, request):
+        import uuid as uuid_lib
+
+        from apps.registry.services.context import actor_for_call
+
+        user = request.user
+        if not getattr(user, "is_integration", False) or "atg" not in (user.integration_scopes or []) or "TER" not in (user.roles or []):
+            raise PermissionRefused("Reserved to the gauging-system account of a terminal (scope 'atg', role TER).")
+        if user.port is None:
+            raise NotVisible()
+        data = request.data if isinstance(request.data, dict) else {}
+        rows = data.get("readings")
+        if not isinstance(rows, list) or not rows or len(rows) > 500:
+            raise RuleViolation("readings must be a list of 1 to 500 tank readings.")
+        system = str(data.get("system") or "ATG")[:40]
+        stored = []
+        for row in rows:
+            if not isinstance(row, dict):
+                raise RuleViolation("Each reading is an object.")
+            call = PortCall.objects.filter(port=user.port, reference=str(row.get("call") or "")).first()
+            if call is None:
+                raise RuleViolation(f"Unknown call reference: {row.get('call')}.")
+            try:
+                actor = actor_for_call(call, user=user)
+            except NotVisible:
+                raise RuleViolation(f"The terminal holds no role on call {call.reference}.") from None
+            if row.get("measurement"):
+                measurement = Measurement.objects.filter(call=call, pk=pk_of(row["measurement"])).first()
+                if measurement is None:
+                    raise RuleViolation(f"Unknown measurement for call {call.reference}.")
+            else:
+                kind = str(row.get("kind") or "")
+                if kind not in Measurement.Kind.values:
+                    raise RuleViolation("Give the measurement (id) or its kind: INITIAL, FINAL…")
+                measurement = call.measurements.filter(kind=kind).first() or meas_svc.create_measurement(call, actor, kind, unit=call.quantity_unit or "MT")
+            client_uuid = None
+            if row.get("uuid"):
+                try:
+                    client_uuid = uuid_lib.UUID(str(row["uuid"]))
+                except ValueError:
+                    raise RuleViolation("uuid: not a UUID.") from None
+            figures = {name: row.get(name) for name in meas_svc.TANK_FIELDS}
+            reading = meas_svc.add_tank_reading(measurement, actor, side="SHORE", tank=str(row.get("tank", "")), declared_at=when(row.get("read_at"), "read_at"),
+                                                note=f"{system} (automatic gauging)", client_uuid=client_uuid, **figures)
+            stored.append(reading.pk)
+        return Response({"stored": len(stored), "readings": stored}, status=201)
+
+
 class VerifyView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -1047,6 +1246,103 @@ class SecureDepositView(CallAPIView):
         receipt = n4.deposit(call, actor, kind=request.data.get("kind", ""), payload=request.data.get("payload", {}),
                              request=request._request)
         return Response({"receipt": receipt}, status=201)
+
+
+class DosShipView(CallAPIView):
+    """The ship's side of the declaration of security (agency, master): list, ask, amend, sign."""
+
+    @extend_schema(operation_id="dos_list", responses=JSON, summary="Declarations of security of the call — the ship's side only")
+    def get(self, request, reference):
+        from apps.secure import dos as dos_svc
+
+        call, actor = self.resolve(request, reference)
+        if not actor.has("AGE", "NAV"):
+            raise NotVisible()
+        return Response({"hints": dos_svc.hints(call), "results": [
+            {"reference": d["item"].reference, "state": d["state"], "payload": {k: (v.isoformat() if hasattr(v, "isoformat") else v)
+                                                                                  for k, v in d["payload"].items() if k != "revisions"},
+             "signed_ship": rep.dt(d["item"].signed_ship_at), "signed_facility": rep.dt(d["item"].signed_facility_at)}
+            for d in dos_svc.for_ship_side(call, actor, request=request._request)]})
+
+    @extend_schema(request=JSON, responses=JSON, summary="Ask (action open), amend (amend + reference) or sign (sign + reference + signatory) a declaration of security")
+    def post(self, request, reference):
+        from apps.secure import dos as dos_svc
+
+        call, actor = self.resolve(request, reference)
+        if not actor.has("AGE", "NAV"):
+            raise NotVisible()
+        data = request.data
+        action = data.get("action", "open")
+        if action == "open":
+            ref, remarks = dos_svc.open_request(call, actor, data, request=request._request)
+        elif action == "amend":
+            ref, remarks = data.get("reference", ""), dos_svc.amend_ship(call, actor, data.get("reference", ""), data, request=request._request)
+        elif action == "sign":
+            ref, remarks = data.get("reference", ""), []
+            dos_svc.sign_ship(call, actor, ref, signatory=data.get("signatory", ""), request=request._request)
+        else:
+            raise RuleViolation("action: open, amend or sign.")
+        return Response({"reference": ref, "remarks": remarks}, status=201 if action == "open" else 200)
+
+
+class DosAuthorityView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=JSON, responses=JSON, summary="The facility's side: action ack | amend | sign | refuse | close (security authority; sign needs 2FA)")
+    def post(self, request, reference):
+        from apps.core import mfa
+        from apps.secure import dos as dos_svc
+
+        user = request.user
+        if getattr(user, "master", None) is not None:
+            raise NotVisible()
+        data, port, raw = request.data, user.port, request._request
+        action = data.get("action", "")
+        remarks = []
+        if action == "ack":
+            dos_svc.acknowledge(user, port, reference, request=raw)
+        elif action == "amend":
+            remarks = dos_svc.amend_facility(user, port, reference, data, request=raw)
+        elif action == "sign":
+            dos_svc.sign_facility(user, port, reference, signatory=data.get("signatory", ""), strong_auth=mfa.request_is_strong(request), request=raw)
+        elif action == "refuse":
+            dos_svc.refuse(user, port, reference, reason=data.get("reason", ""), request=raw)
+        elif action == "close":
+            dos_svc.close(user, port, reference, request=raw)
+        else:
+            raise RuleViolation("action: ack, amend, sign, refuse or close.")
+        content = dos_svc.read_for_authority(user, port, reference, request=raw)
+        return Response({"reference": reference, "status": content["item"].status, "state": content["state"], "remarks": remarks})
+
+
+class SecurityLevelView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(operation_id="security_level_retrieve", responses=JSON, summary="Security level in force in the port, and its history")
+    def get(self, request):
+        from apps.registry.services import security_level as levels
+
+        actor = port_actor(request.user)
+        return Response({"level": actor.port.security_level, "history": [
+            {"from": c.from_level, "to": c.to_level, "reason": c.reason, "by": c.set_by_label, "at": rep.dt(c.at), "until": rep.dt(c.valid_until)}
+            for c in levels.history(actor.port)]})
+
+    @extend_schema(request=JSON, responses=JSON, summary="Raise or lower the level (security authority, harbour master, port authority; 2FA)")
+    def post(self, request):
+        from apps.core import mfa
+        from apps.registry.services import security_level as levels
+
+        actor = port_actor(request.user, strong_auth=mfa.request_is_strong(request))
+        until = request.data.get("valid_until")
+        try:
+            level = int(request.data.get("level"))
+        except (TypeError, ValueError):
+            raise RuleViolation("level: 1, 2 or 3.") from None
+        valid_until = parse_datetime(str(until)) if until else None
+        if until and valid_until is None:
+            raise RuleViolation("valid_until: an ISO 8601 date and time is expected.")
+        change = levels.set_level(actor, level, request.data.get("reason", ""), valid_until=valid_until)
+        return Response({"level": actor.port.security_level, "changed": change is not None}, status=200)
 
 
 class SecureItemListView(APIView):
@@ -1094,3 +1390,153 @@ class SecureItemView(APIView):
                          modalities=request.data.get("modalities", ""), strong_auth=mfa.request_is_strong(request),
                          request=request._request)
         return Response({"reference": item.reference, "status": item.status})
+
+
+# ---------------------------------------------------------------------------- port safety (v1.7)
+def _incident_dict(i, *, full: bool = False) -> dict:
+    out = {"id": i.pk, "reference": i.reference, "category": i.category, "category_label": i.category_label, "severity": i.severity,
+           "status": i.status, "title": i.title, "occurred_at": i.occurred_at, "reported_at": i.reported_at, "late_notice": i.late_notice,
+           "call": i.call.reference if i.call_id else None, "vessel": i.vessel_label, "location": i.location,
+           "reported_by": i.reporter_label, "notice_due_at": i.notice_due_at, "closed_at": i.closed_at}
+    if full:
+        out.update({"description": i.description, "details": i.details, "root_cause": i.root_cause, "lessons": i.lessons,
+                    "entries": [{"kind": e.kind, "at": e.at, "by": e.by_label, "text": e.text} for e in i.entries.all()],
+                    "actions": [_action_dict(a) for a in i.actions.all()]})
+    return out
+
+
+def _action_dict(a) -> dict:
+    return {"id": a.pk, "description": a.description, "kind": a.kind, "owner": a.owner_label, "due_date": a.due_date, "status": a.status,
+            "overdue": a.overdue, "done_at": a.done_at, "done_note": a.done_note}
+
+
+def _activity_dict(a, *, full: bool = False, detail: bool = True) -> dict:
+    out = {"id": a.pk, "reference": a.reference, "type": a.type.code, "type_name": a.type.name, "family": a.type.family, "domain": a.type.domain,
+           "title": a.title, "status": a.status, "starts_at": a.starts_at, "ends_at": a.ends_at, "location": a.location,
+           "organiser": a.organiser_label, "confidential": a.type.confidential}
+    if full:
+        out.update({"objectives": a.objectives, "agenda": a.agenda, "attendance": a.attendance, "minutes": a.minutes,
+                    "scenario": a.scenario if detail else None, "evaluation": a.evaluation if detail else None,
+                    "guests": [str(o) for o in a.invited_orgs.all()], "actions": [_action_dict(x) for x in a.actions.all()]})
+    return out
+
+
+class IncidentView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(operation_id="incidents_list", responses=JSON, summary="Incidents the user may read (status, category, severity filters)")
+    def get(self, request):
+        from apps.safety import incidents as inc
+
+        qs = inc.visible_to(request.user).select_related("call")
+        for key in ("status", "category", "severity"):
+            if request.query_params.get(key):
+                qs = qs.filter(**{key: request.query_params[key]})
+        return Response({"results": [_incident_dict(i) for i in qs[:300]]})
+
+    @extend_schema(operation_id="incidents_create", request=JSON, responses=JSON,
+                   summary="Declare an incident: category, severity, title, occurred_at, description, details{rubric: value}")
+    def post(self, request):
+        from apps.safety import catalog
+        from apps.safety import incidents as inc
+
+        actor = port_actor(request.user)
+        data = request.data
+        category = data.get("category", "")
+        if category not in catalog.CATEGORY:
+            raise RuleViolation("Unknown category.")
+        occurred = inc.parse_when(str(data.get("occurred_at", "")), "occurred_at")
+        details = inc.parse_details(category, data.get("details") or {})
+        kind, result = inc.report(actor, category=category, severity=data.get("severity", ""), title=data.get("title", ""), occurred_at=occurred,
+                                  description=data.get("description", ""), call_id=data.get("call") or None, vessel_label=data.get("vessel", ""),
+                                  location=data.get("location", ""), details=details)
+        if kind == "N4":
+            return Response({"filed_in": "security_space", "receipt": result}, status=201)
+        return Response(_incident_dict(result, full=True), status=201)
+
+
+class IncidentDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(operation_id="incidents_read", responses=JSON, summary="One incident with its trail and its actions")
+    def get(self, request, pk):
+        from apps.safety import incidents as inc
+
+        return Response(_incident_dict(inc.get_visible(request.user, pk), full=True))
+
+
+class IncidentCategoriesView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(operation_id="incident_categories", responses=JSON, summary="Categories, severities and the rubrics each category asks for")
+    def get(self, request):
+        from apps.safety import catalog
+
+        return Response({
+            "severities": [{"code": s[0], "fr": s[1], "en": s[2], "reference": s[3]} for s in catalog.SEVERITIES],
+            "categories": [{"code": c[0], "fr": c[1], "en": c[2], "domain": c[3], "group": c[4], "instruments": c[5], "notice_hours": c[6],
+                            "fields": [{"key": f["key"], "section": f["section"], "label": f["label"], "type": f["type"], "choices": [x[0] for x in f["choices"]]}
+                                       for f in catalog.fields_for(c[0])]} for c in catalog.CATEGORIES]})
+
+
+class ActivityView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(operation_id="activities_list", responses=JSON, summary="Exercises, trainings, audits and meetings the user may read")
+    def get(self, request):
+        from apps.safety import activities as act
+
+        qs = act.visible_to(request.user)
+        for key, field in (("status", "status"), ("family", "type__family"), ("type", "type__code")):
+            if request.query_params.get(key):
+                qs = qs.filter(**{field: request.query_params[key]})
+        return Response({"results": [_activity_dict(a) for a in qs.order_by("starts_at")[:300]]})
+
+    @extend_schema(operation_id="activities_create", request=JSON, responses=JSON, summary="Plan an activity (type code, title, starts_at, location, guests)")
+    def post(self, request):
+        from apps.safety import activities as act
+        from apps.safety import incidents as inc
+        from apps.safety.models import ActivityType
+
+        actor = port_actor(request.user)
+        data = request.data
+        act.ensure_types(actor.port)
+        atype = ActivityType.objects.filter(port=actor.port, code=data.get("type", "")).first()
+        if atype is None:
+            raise RuleViolation("Unknown activity type.")
+        starts = inc.parse_when(str(data.get("starts_at", "")), "starts_at")
+        ends = inc.parse_when(str(data["ends_at"]), "ends_at") if data.get("ends_at") else None
+        activity = act.schedule(actor, type_id=atype.pk, title=data.get("title", ""), starts_at=starts, ends_at=ends, location=data.get("location", ""),
+                                call_id=data.get("call") or None, objectives=data.get("objectives", ""), scenario=data.get("scenario", ""),
+                                invited_ids=data.get("guests") or None)
+        if data.get("convene"):
+            act.convene(actor, activity)
+        return Response(_activity_dict(activity, full=True, detail=True), status=201)
+
+
+class ActivityDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(operation_id="activities_read", responses=JSON, summary="One activity (the scenario and evaluation of a confidential one only for those who may read them)")
+    def get(self, request, pk):
+        from apps.safety import activities as act
+
+        actor = port_actor(request.user)
+        activity = act.get_visible(request.user, pk)
+        return Response(_activity_dict(activity, full=True, detail=act.can_read_detail(actor, activity)))
+
+
+class SafetyComplianceView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(operation_id="safety_compliance", responses=JSON, summary="Where the port stands on each cycle (drills, exercises, committees…)")
+    def get(self, request):
+        from apps.safety import activities as act
+        from apps.safety import incidents as inc
+
+        actor = port_actor(request.user)
+        if not (inc.is_manager(actor) or actor.has("SUR")):
+            raise NotVisible()
+        return Response({"results": [{"type": r["type"].code, "name": r["type"].name, "reference": r["type"].reference, "interval_days": r["type"].interval_days,
+                                      "max_gap_days": r["type"].max_gap_days, "state": r["state"], "days_since_last": r["days_since"], "due_on": r["due_on"],
+                                      "next_planned": r["next"].starts_at if r["next"] else None} for r in act.compliance(actor.port)]})

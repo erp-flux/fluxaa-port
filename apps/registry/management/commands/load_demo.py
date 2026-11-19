@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -100,6 +101,14 @@ DEMO_POSITIONS = [  # imo, berth code, dlat, dlon, speed, course, heading, nav s
     ("9999979", "STS_AREA", 0.0, 0.0, 0.0, 0.0, 270, 5),
     ("9999967", "STS_AREA", 0.0015, 0.001, 0.0, 0.0, 270, 5),
 ]
+
+
+# 1.9 — the pilot station of each demo port (seaward of the anchorage) and the vessel heard on her way to it: about
+# 58 nautical miles out at 10.2 knots, that is a little under six hours — close to the ETA her agency declared
+PILOT_STATION = {"SLFNA": (8.505, -13.300), "TGLFW": (6.060, 1.300)}
+APPROACHING = ("9999955", 10.2)
+APPROACH_FROM = {"SLFNA": (0.0, -0.977, 90), "TGLFW": (-0.967, 0.0, 0)}  # offset from the pilot station (degrees), course
+NOTICES_GIVEN = (30, 52, 76, 80, 96, 120, 168)  # hours between the announcement of a past call and its arrival
 
 
 def demo_pdf(title: str, lines: list[str]) -> bytes:
@@ -223,6 +232,9 @@ class Command(BaseCommand):
                  berth.max_manifold_height_m, berth.min_ukc_m, berth.max_vessel_age_years, berth.min_crane_swl_t,
                  berth.max_air_draft_m) = limits
                 berth.save()
+        if code in PILOT_STATION and port.pilot_station_lat is None:  # 1.9: where an arriving vessel is expected
+            port.pilot_station_lat, port.pilot_station_lon = (Decimal(str(x)) for x in PILOT_STATION[code])
+            port.save(update_fields=["pilot_station_lat", "pilot_station_lon"])
         self._positions(port, vessels)
         if not options["no_calls"]:
             with translation.override(port.default_language or "fr"):
@@ -230,12 +242,21 @@ class Command(BaseCommand):
                 if options["history"]:
                     self._history(port, orgs, vessels, options["history"])
                 self._other_agencies(port, orgs, vessels)  # after the history: the calls above keep their numbers
+                # what 1.9 added: tariff and port account, planning, compliance, terminal, port safety, reports
+                from ._demo19 import load as load_19
+
+                def in_port_language(en: str, fr: str) -> str:
+                    return en if port.default_language == "en" else fr
+
+                self.notes_19 = load_19(port, orgs, vessels, self.calls_19, in_port_language)
         self.stdout.write(self.style.SUCCESS(f"Demo data loaded in {port}."))
         self.stdout.write(f"Password for every demo user: {password}")
         self.stdout.write("Users (TOTP secrets to add in an authenticator app — deciding roles and port administrator):")
         for line in lines:
             self.stdout.write(line)
         self.stdout.write("The 'dir' user is the port's functional administrator (settings).")
+        for note in getattr(self, "notes_19", []):
+            self.stdout.write(note)
         access = getattr(self, "party_access", None)
         if access:
             ref, org, token, code = access
@@ -261,6 +282,14 @@ class Command(BaseCommand):
                             "lat": float(berth.latitude) + dlat, "lon": float(berth.longitude) + dlon,
                             "speed_kn": speed, "course_deg": course, "heading_deg": heading, "nav_status": status,
                             "destination": port.code})
+        # 1.9 — the coastal tanker expected in six hours is heard under way: her time of arrival is computed from her
+        # position and speed, beside the ETA her agency declared (berth plan, page of her call)
+        lagune = next((v for v in vessels if v.imo == APPROACHING[0]), None)
+        if lagune is not None and port.pilot_station_lat is not None and port.code in APPROACH_FROM:
+            dlat, dlon, course = APPROACH_FROM[port.code]
+            reports.append({"mmsi": lagune.mmsi, "imo": lagune.imo, "name": lagune.name, "observed_at": now - timedelta(minutes=6),
+                            "lat": float(port.pilot_station_lat) + dlat, "lon": float(port.pilot_station_lon) + dlon, "speed_kn": APPROACHING[1],
+                            "course_deg": float(course), "heading_deg": course, "nav_status": 0, "destination": port.code})
         anchorage = by_kind.get("ANCHORAGE") or by_kind.get("JETTY")
         if anchorage is not None:
             reports.append({"mmsi": "999000001", "name": "MT TRANSIT DEMO", "observed_at": now - timedelta(minutes=8),
@@ -532,6 +561,7 @@ class Command(BaseCommand):
                                                       note="demo")
         self.party_access = (c.reference, orgs["lab"].name, token, code)
         self.named_calls = (a, c)
+        self.calls_19 = {"A": a, "B": b}
         self._other_cargoes(port, orgs, vessels, agency_user, now, actor, done, L)
 
     def _other_agencies(self, port, orgs, vessels):
@@ -623,6 +653,7 @@ class Command(BaseCommand):
             "Clinker in bulk - 38 242 MT - 5 holds - consignee: Receiver / Importer (demo)"]))
         done(e, ["M0:05"])
         call_svc.declare_call(e, actor(e, "agency"))
+        self.calls_19["E"] = e
         vet = req_svc.create_request(e, actor(e, "cargo_terminal"), "VESSEL_ACCEPTANCE", {
             "product": "Clinker", "inspection": L("Class survey in date, PSC Lomé 2026 — no deficiency", "Visite de classe à jour, PSC Lomé 2026 — aucune déficience"),
             "last_cargoes": "Clinker / Gypsum / Coal", "vetting_result": L("Accepted", "Accepté")})
@@ -797,5 +828,11 @@ class Command(BaseCommand):
                 margin = timedelta(minutes=rnd.randint(20, 540))
                 late = rnd.random() < 0.12
                 call.tasks.filter(pk=task.pk).update(completed_at=task.due_at + margin if late else task.due_at - margin)
+            # the announcement reached the port some days before the arrival, as the notices of arrival ask (72, 48
+            # and 24 h): the replay declares every past call today, which would give the notice indicators nothing
+            # to count. Taken from a fixed list, not from the random sequence, so that the rest of the history is
+            # the same as before
+            notice = timedelta(hours=NOTICES_GIVEN[i % len(NOTICES_GIVEN)])
+            type(call).objects.filter(pk=call.pk).update(declared_at=t_arr - notice)
             # a closed call of last year does not leave unread notifications in the demo inboxes
             Notification.objects.filter(call=call, read_at__isnull=True).update(read_at=now)

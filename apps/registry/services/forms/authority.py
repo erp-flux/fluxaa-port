@@ -211,7 +211,8 @@ def build_authorization(call: PortCall, type_code: str, rtype: dict, about=None)
 def _signers(rtype: dict) -> list[tuple[str, tuple[str, str]]]:
     signers = [(role, ("Autorité — décision", "Authority — decision")) for role in rtype["decision_roles"]]
     signers.append(("AGE", ("Agence — réception", "Agency — receipt")))
-    if rtype["code"] in ("MOVEMENT", "DEPARTURE_CLEARANCE", "ANCHORAGE_POSITION", "HOT_WORK", "IMMOBILIZATION", "GAS_FREEING", "BUNKERING", "BALLAST_DISCHARGE", "STS_ZONE", "DOUBLE_BANKING"):
+    if rtype["code"] in ("MOVEMENT", "DEPARTURE_CLEARANCE", "ANCHORAGE_POSITION", "HOT_WORK", "IMMOBILIZATION", "GAS_FREEING", "BUNKERING", "BALLAST_DISCHARGE", "STS_ZONE", "DOUBLE_BANKING",
+                         "ANCHORAGE_EXTENSION", "ANCHORAGE_OPERATION", "UNDERWATER_WORKS", "ENGINE_TRIALS"):
         signers.append(("NAV", ("Capitaine — pris connaissance", "Master — acknowledged")))
     return signers
 
@@ -225,11 +226,16 @@ _ANSWERS = {"VESSEL_ACCEPTANCE": ("M0:07",), "GREEN_LIGHT": ("M0:09",), "BERTH":
             "BUNKERING": ("M4:4.01",), "BALLAST_DISCHARGE": ("M5:5.04",), "GAS_FREEING": ("M6:6.04",), "HOT_WORK": ("M7:7.04",),
             "IMMOBILIZATION": ("M7:7.08",), "CREW_CHANGE": ("M8:8.02",), "DOUBLE_BANKING": ("M9:9.01",)}
 
+# the acts of the occasional requests (v1.9, EXG-M-07) are offered on a call once such a request is filed on it
+_OCCASIONAL = frozenset({"ANCHORAGE_EXTENSION", "ANCHORAGE_OPERATION", "UNDERWATER_WORKS", "ENGINE_TRIALS", "ACCESS", "PROVISIONS",
+                         "MEDICAL_ASSISTANCE"})
+
 for _rtype in REQUEST_TYPES:
     if not _rtype.get("decision_roles"):
         continue  # a service order (pilots, waste collection) is confirmed by its provider: see the service note
     _code = _rtype["code"]
-    _family = "ADM" if "ADM" in _rtype["decision_roles"] else ("APO" if _rtype["decision_roles"] == ["APO"] else "CAP")
+    _family = ("ADM" if "ADM" in _rtype["decision_roles"] else "APO" if _rtype["decision_roles"] == ["APO"]
+               else "SUR" if _rtype["decision_roles"] == ["SUR"] else "CAP")
     _register(Form(
         f"AUTH_{_code}", "AUTHORIZATION",
         (f"Autorisation — {_rtype['label_fr']}", f"Authorization — {_rtype['label_en']}"),
@@ -237,6 +243,7 @@ for _rtype in REQUEST_TYPES:
          "Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code"),
         frozenset(_rtype["decision_roles"]), _signers(_rtype), partial(build_authorization, type_code=_code, rtype=_rtype),
         family=_family, templates=_MODULES.get(_code, frozenset()), needs_link=_code in ("STS_ZONE", "DOUBLE_BANKING"),
+        on_request=_code if _code in _OCCASIONAL else "",
         answers=(f"REQ:{_code}", *_ANSWERS.get(_code, ())),
         purpose=(f"L'acte écrit de la décision « {_rtype['label_fr']} » : la demande telle que déposée, la décision, sa validité, ses conditions et son code de vérification.",
                  f"The written act of the decision “{_rtype['label_en']}”: the request as filed, the decision, its validity, conditions and verification code."),

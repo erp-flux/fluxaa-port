@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{{ spec.label }}{% endblock %}
+{% block head %}{% if wide %}<style media="print">@page { size: A4 landscape; margin: 11mm 10mm 12mm; }</style>{% endif %}{% endblock %}
+{% block content %}
+<div class="report-tools noprint">
+  <p class="crumb"><a href="{% url 'reporting:centre' %}">{% trans "Reports" %}</a> › {{ spec.label }}</p>
+  <form method="get" class="report-filter" role="search" aria-label="{% trans 'Selection of the report' %}">
+    {% if "period" in spec.params %}
+      <div><label for="rf">{% trans "From" %}</label><input id="rf" type="date" name="from" value="{{ params.start|date:'Y-m-d' }}"></div>
+      <div><label for="rt">{% trans "To" %}</label><input id="rt" type="date" name="to" value="{{ params.end|date:'Y-m-d' }}"></div>
+    {% endif %}
+    {% if "day" in spec.params %}<div><label for="rd">{% trans "Day" %}</label><input id="rd" type="date" name="day" value="{{ params.day|date:'Y-m-d' }}"></div>{% endif %}
+    {% if "call" in spec.params %}
+      <div class="grow"><label for="rc">{% trans "Call (reference)" %}</label><input id="rc" name="call" list="rc-list" value="{{ params.call.reference|default:params.raw.call }}" autocomplete="off" placeholder="{{ PORT.code }}-…">
+        <datalist id="rc-list">{% for c in calls %}<option value="{{ c.reference }}">{{ c.vessel.name }} — {{ c.get_status_display }}</option>{% endfor %}</datalist></div>
+    {% endif %}
+    {% if berths %}<div><label for="rb">{% trans "Berth" %}</label><select id="rb" name="berth"><option value="">{% trans "all" %}</option>{% for b in berths %}<option value="{{ b.pk }}" {% if params.berth.pk == b.pk %}selected{% endif %}>{{ b.code }}</option>{% endfor %}</select></div>{% endif %}
+    {% if terminals %}<div><label for="rte">{% trans "Terminal" %}</label><select id="rte" name="terminal"><option value="">{% trans "all" %}</option>{% for o in terminals %}<option value="{{ o.pk }}" {% if params.terminal.pk == o.pk %}selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>{% endif %}
+    {% if agencies %}<div><label for="ra">{% trans "Agency" %}</label><select id="ra" name="agency"><option value="">{% trans "all" %}</option>{% for o in agencies %}<option value="{{ o.pk }}" {% if params.agency.pk == o.pk %}selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>{% endif %}
+    {% if cargoes %}<div><label for="rk">{% trans "Kind of cargo" %}</label><select id="rk" name="cargo"><option value="">{% trans "all" %}</option>{% for value, label in cargoes %}<option value="{{ value }}" {% if params.cargo == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="go"><button class="btn">{% trans "Show" %}</button></div>
+  </form>
+  {% if ranges %}<p class="report-ranges small">{% for label, start, end in ranges %}<a href="?from={{ start }}&amp;to={{ end }}{% if params.berth %}&amp;berth={{ params.berth.pk }}{% endif %}{% if params.terminal %}&amp;terminal={{ params.terminal.pk }}{% endif %}{% if params.agency %}&amp;agency={{ params.agency.pk }}{% endif %}{% if params.cargo %}&amp;cargo={{ params.cargo }}{% endif %}">{{ label }}</a>{% endfor %}</p>{% endif %}
+  <div class="report-actions">
+    <button type="button" class="btn secondary" data-print>{% trans "Print" %}</button>
+    <a class="btn secondary" href="?{{ query }}{% if query %}&amp;{% endif %}format=pdf">{% trans "PDF" %}</a>
+    <a class="btn secondary" href="?{{ query }}{% if query %}&amp;{% endif %}format=xlsx">{% trans "Workbook (.xlsx)" %}</a>
+    <form method="post" class="inline">{% csrf_token %}{% for k, v in params.raw.items %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      <button class="btn secondary" name="action" value="archive" title="{% trans 'Numbered, fingerprinted and read again later exactly as it is today' %}">{% trans "Keep this report" %}</button></form>
+    {% if assistant %}<form method="post" class="inline">{% csrf_token %}{% for k, v in params.raw.items %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      <button class="btn secondary" name="action" value="comment" title="{% trans 'What stands out in these figures, in a few lines' %}">{% trans "Commentary by the assistant" %}</button></form>{% endif %}
+    {% if spec.frequency %}
+    <details class="action report-schedule"><summary>{% if sub %}{% trans "Sent to you" %}: {{ sub.get_frequency_display }}, {{ sub.hour_local }} h{% else %}{% trans "Have it sent to me" %}{% endif %}</summary>
+      <div><form method="post" class="form">{% csrf_token %}{% for k, v in params.raw.items %}{% if v and k != "from" and k != "to" %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+        <div class="row"><div><label for="sf">{% trans "How often" %}</label><select id="sf" name="frequency">{% for value, label in frequencies %}<option value="{{ value }}" {% if sub.frequency == value or not sub and spec.frequency == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div><label for="sh">{% trans "From (hour of the port)" %}</label><select id="sh" name="hour">{% for h in hours %}<option value="{{ h }}" {% if sub.hour_local == h or not sub and h == 6 %}selected{% endif %}>{{ h }} h</option>{% endfor %}</select></div></div>
+        <p class="small muted">{% trans "With the selection shown above. The report covers the day, the week or the month that just ended; it is kept, and you receive a link to it — never the figures themselves." %}</p>
+        <div><button class="btn" name="action" value="subscribe">{% if sub %}{% trans "Change" %}{% else %}{% trans "Send it to me" %}{% endif %}</button>
+        {% if sub %} <button class="btn secondary" name="action" value="unsubscribe">{% trans "Stop sending" %}</button>{% endif %}</div>
+      </form></div></details>
+    {% endif %}
+  </div>
+</div>
+{% if comment %}<aside class="report-comment noprint" aria-label="{% trans 'Commentary by the assistant' %}">
+  <h2>{% trans "Commentary by the assistant" %}</h2>
+  <div class="assistant-answer">{{ comment.output.text }}</div>
+  <p class="small muted">{% blocktrans with t=comment.created_at|date:"d/m H:i" %}Written at {{ t }} from the figures of this report. It is not part of the report: it is neither printed, nor exported, nor kept.{% endblocktrans %}</p>
+</aside>{% endif %}
+{% include "reporting/_report.html" %}
+{% endblock %}

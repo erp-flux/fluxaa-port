@@ -42,7 +42,7 @@
   <div class="tablewrap"><table class="grid">
     <tr><th>{% trans "Vessel" %}</th><th>{% trans "Call" %}</th><th>{% trans "Position" %}</th><th>{% trans "Speed / course" %}</th><th>{% trans "AIS status" %}</th><th>{% trans "Destination" %}</th><th>{% trans "Last report" %}</th></tr>
     {% for v in data.vessels %}
-    <tr class="st-{{ v.klass }}">
+    <tr class="st-{{ v.klass }}" data-row data-link="{% if v.call %}call{% elif v.vessel %}known{% else %}other{% endif %}">
       <td><strong>{{ v.name }}</strong><br><span class="small muted">MMSI {{ v.mmsi }}{% if v.imo %} · IMO {{ v.imo }}{% endif %}</span></td>
       <td>{% if v.call %}<a href="{% url 'registry:call_detail' v.call.pk %}">{{ v.call.reference }}</a><br><span class="chip status st-{{ v.call.status }}">{{ v.call.get_status_display }}</span>{% elif v.vessel %}<span class="muted">{% trans "known vessel, no current call" %}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="num">{{ v.position_text }}{% if box and not v.inside %} <span class="chip na">{% trans "outside the box" %}</span>{% endif %}</td>

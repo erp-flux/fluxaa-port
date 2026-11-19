@@ -18,7 +18,28 @@
       <div><label for="new_kind">{% trans "Kind of vessel" %}</label><select id="new_kind" name="new_kind">{% for value, label in vessel_kinds %}<option value="{{ value }}" {% if data.new_kind == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
       <div><label for="new_type">{% trans "Type (detail)" %}</label><input id="new_type" name="new_type" placeholder="{% trans 'Product tanker, geared bulk carrier, PCTC…' %}" value="{{ data.new_type }}"></div>
       <div><label for="new_dwt">DWT</label><input id="new_dwt" name="new_dwt" type="number" min="0" value="{{ data.new_dwt }}"></div>
-    </div></details>
+    </div>
+    <div class="row">
+      <div><label for="new_loa_m">{% trans "LOA (m)" %}</label><input id="new_loa_m" name="new_loa_m" inputmode="decimal" value="{{ data.new_loa_m }}"></div>
+      <div><label for="new_beam_m">{% trans "Beam (m)" %}</label><input id="new_beam_m" name="new_beam_m" inputmode="decimal" value="{{ data.new_beam_m }}"></div>
+      <div><label for="new_draft_m">{% trans "Summer draught (m)" %}</label><input id="new_draft_m" name="new_draft_m" inputmode="decimal" value="{{ data.new_draft_m }}"></div>
+      <div><label for="new_displacement_t">{% trans "Displacement at the summer draught (t)" %}</label><input id="new_displacement_t" name="new_displacement_t" inputmode="numeric" value="{{ data.new_displacement_t }}"></div>
+      <div><label for="new_gt">GT</label><input id="new_gt" name="new_gt" inputmode="numeric" value="{{ data.new_gt }}"></div>
+      <div><label for="new_built_year">{% trans "Year built" %}</label><input id="new_built_year" name="new_built_year" inputmode="numeric" value="{{ data.new_built_year }}"></div>
+    </div>
+    <p class="hint">{% trans "The other particulars — length between perpendiculars, depth, TPC, class, P&I, security data — are completed on the vessel's page. Impossible figures are refused here." %}</p></details>
+  </fieldset>
+
+  <fieldset>
+    <legend>{% trans "Draughts announced" %}</legend>
+    <p class="hint">{% trans "Forward and aft, in each phase of the call, as the master gives them: on arrival, at the deepest point of the operation, on departure. They are checked against the berth's draught limit and under-keel clearance, and against the quantity declared." %}</p>
+    <div class="tablewrap"><table class="grid">
+      <thead><tr><th>{% trans "Phase" %}</th><th>{% trans "Forward (m)" %}</th><th>{% trans "Aft (m)" %}</th><th>{% trans "Displacement (t)" %}</th></tr></thead>
+      {% for code, label, v in draught_rows %}<tr><td><b>{{ label }}</b></td>
+        <td><input name="drg_{{ code }}_fwd" inputmode="decimal" aria-label="{{ label }} — {% trans 'forward' %}" value="{{ v.fwd }}"></td>
+        <td><input name="drg_{{ code }}_aft" inputmode="decimal" aria-label="{{ label }} — {% trans 'aft' %}" value="{{ v.aft }}"></td>
+        <td><input name="drg_{{ code }}_disp" inputmode="numeric" aria-label="{{ label }} — {% trans 'displacement' %}" value="{{ v.disp }}"></td></tr>{% endfor %}
+    </table></div>
   </fieldset>
 
   <fieldset>
@@ -50,7 +71,7 @@
     </div>
     <div hx-get="{% url 'registry:berth_occupation' %}" hx-trigger="change from:#requested_berth, change from:#eta, change from:#etb, change from:#etd, change from:#vessel, change from:#new_dwt, change from:[name=cargo_kind]" hx-include="#requested_berth, #eta, #etb, #etd, #vessel, #new_imo, #new_name, #new_dwt, [name=cargo_kind]" hx-swap="innerHTML" data-occupation style="margin-top:8px"></div>
     <div class="label" style="margin-top:10px">{% trans "Operations" %} <span class="hint">{% trans "The models offered follow the kind of cargo; the generic model suits any call not listed." %}</span></div>
-    <div class="checks">{% for t in operations %}<label title="{{ t.description_fr }}" data-operation data-cargo="{{ t.cargo_kinds|join:' ' }}"><input type="checkbox" name="operations" value="{{ t.code }}" data-template="{{ t.code }}" {% if t.code in data.operations_list %}checked{% endif %}> <span class="code">{{ t.code }}</span> {{ t.name }}</label>{% endfor %}</div>
+    <div class="checks">{% for t in operations %}<label title="{% if LANGUAGE_CODE == 'en' %}{{ t.description_en|default:t.description_fr }}{% else %}{{ t.description_fr|default:t.description_en }}{% endif %}" data-operation data-cargo="{{ t.cargo_kinds|join:' ' }}"><input type="checkbox" name="operations" value="{{ t.code }}" data-template="{{ t.code }}" {% if t.code in data.operations_list %}checked{% endif %}> <span class="code">{{ t.code }}</span> {{ t.name }}</label>{% endfor %}</div>
     <div class="label" style="margin-top:10px">{% trans "Additional modules" %} <span class="hint">{% trans "The SPM module and the anchorage stay are added automatically when the area calls for them." %}</span></div>
     <div class="checks">{% for t in modules %}<label data-cargo="{{ t.cargo_kinds|join:' ' }}"><input type="checkbox" name="modules" value="{{ t.code }}" data-template="{{ t.code }}" {% if t.code in data.modules_list %}checked{% endif %}> <span class="code">{{ t.code }}</span> {{ t.name }}</label>{% endfor %}</div>
   </fieldset>

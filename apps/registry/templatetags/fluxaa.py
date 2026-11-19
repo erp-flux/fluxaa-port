@@ -3,11 +3,12 @@ from decimal import Decimal, InvalidOperation
 
 from django import template
 from django.utils import formats, timezone
-from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext as _
 
+from apps.core.dates import parse_datetime
 from apps.core.models import pick
 from apps.core.roles import role_label
+from apps.registry import labels
 
 register = template.Library()
 
@@ -16,8 +17,36 @@ ALERT_CLASS = {"REMINDER": "reminder", "LATE": "late", "ESCALATED": "escalated"}
 
 
 @register.filter
+def daytime(value):
+    """A date and time in a list that may run over more than a year: day, month and time, and the year as soon as it is
+    not the current one — “05/12 19:19” read in November is taken for next month when it was last December."""
+    if not value:
+        return ""
+    local = timezone.localtime(value) if timezone.is_aware(value) else value
+    return formats.date_format(local, "d/m/Y H:i" if local.year != timezone.localdate().year else "d/m H:i")
+
+
+@register.filter
 def role_name(code):
     return role_label(code)
+
+
+@register.filter
+def stop_side(code):
+    """SHORE → « la terre »: the side a stop is attributed to, in the language of the reader."""
+    return labels.stop_side(code)
+
+
+@register.filter
+def stop_side_paper(code):
+    """SHORE → « terre / shore », for a paper printed in the two languages."""
+    return labels.stop_side_paper(code)
+
+
+@register.filter
+def decimal_mark(text):
+    """« 22.0 » → « 22,0 » for a French reader: a figure prepared as text takes the decimal mark of the language."""
+    return text if text is None else str(text).replace(".", formats.get_format("DECIMAL_SEPARATOR"))
 
 
 @register.filter

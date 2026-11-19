@@ -157,8 +157,11 @@ def catalogue(standard: str = "SSSCL") -> list[dict]:
             for code, part, side, kind, fr, en, rep in spec["items"]]
 
 
+TERMINAL_PART = ("T", "Exigences propres du terminal", "The terminal's own requirements")  # v1.9: added by each terminal
+
+
 def parts(standard: str = "SSSCL") -> list[tuple[str, str, str]]:
-    return STANDARDS.get(standard, STANDARDS["SSSCL"])["parts"]
+    return [*STANDARDS.get(standard, STANDARDS["SSSCL"])["parts"], TERMINAL_PART]
 
 
 def part_label(standard: str, part: str) -> tuple[str, str]:

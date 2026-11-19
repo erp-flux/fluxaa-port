@@ -15,6 +15,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from apps.core.bilingual import both
 from apps.core.models import Berth
 
 from ..models import CallStage, CallStatus, CallTemplate, CallTemplateUse, PortCall, TemplateKind
@@ -184,10 +185,11 @@ def on_milestone(call: PortCall, actor: Actor, milestone) -> None:
         from .calls import recompute_deadlines
 
         recompute_deadlines(call)
+        stage_fr, stage_en = both(lambda: nxt.label)
         journal.record(
             port=call.port, call=call, actor=actor, action="call.stage_changed", obj=nxt,
-            summary_fr=f"Étape {nxt.order} en cours : {nxt.label} (étape {leaving.order if leaving else '—'} terminée)",
-            summary_en=f"Stage {nxt.order} under way: {nxt.label} (stage {leaving.order if leaving else '—'} done)",
+            summary_fr=f"Étape {nxt.order} en cours : {stage_fr} (étape {leaving.order if leaving else '—'} terminée)",
+            summary_en=f"Stage {nxt.order} under way: {stage_en} (stage {leaving.order if leaving else '—'} done)",
             payload={"from": leaving.order if leaving else None, "to": nxt.order, "at": milestone.declared_at},
         )
     elif milestone.type.sets_anchor == "ATB":

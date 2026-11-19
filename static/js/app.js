@@ -5,9 +5,31 @@
   // Confirmation for irreversible acts (decisions, closures, cancellations)
   document.addEventListener("submit", function (event) {
     var form = event.target;
-    var message = form.getAttribute("data-confirm");
+    var button = event.submitter;  // the button pressed may ask its own question (submit, sign, discard)
+    var message = (button && button.getAttribute("data-confirm")) || form.getAttribute("data-confirm");
     if (message && !window.confirm(message)) { event.preventDefault(); }
   }, true);
+
+  // Groups of the main menu: one open at a time, closed by a click elsewhere or by Escape.
+  function closeMenus(except) {
+    document.querySelectorAll("details.navgroup[open]").forEach(function (group) { if (group !== except) group.removeAttribute("open"); });
+  }
+  document.addEventListener("click", function (event) {
+    var group = event.target.closest ? event.target.closest("details.navgroup") : null;
+    closeMenus(group);
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      var open = document.querySelector("details.navgroup[open]");
+      if (open) { closeMenus(null); var s = open.querySelector("summary"); if (s) s.focus(); }
+    }
+  });
+
+  // Reports and other papers: <button data-print> opens the print dialog of the browser.
+  document.addEventListener("click", function (event) {
+    var target = event.target.closest ? event.target.closest("[data-print]") : null;
+    if (target) { event.preventDefault(); window.print(); }
+  });
 
   // Lists that reload their page when changed (request type, period): <select data-autosubmit>.
   // A <noscript> button does the same without JavaScript. No inline handlers: see the CSP.
@@ -225,5 +247,107 @@
       table.querySelector("tbody").appendChild(clone); wireCustom(clone); clone.querySelector("input").focus();
     });
     syncCargo();
+  });
+
+  // Search inside a long list of the page (tasks, documents, requests, milestones, journal, registers):
+  //   <div class="listfilter inpage" data-filter="#the-list"> … </div>   and, in the list,   <tr data-row data-role="…">
+  // The list stays whole in the page: the lines that do not match are hidden, nothing is asked of the server. The
+  // bar only shows once this script runs, so that a browser without JavaScript is never offered a dead field. The
+  // selection is kept for the tab of the browser (the page reloads after each act on a line), and only there.
+  function fold(text) {
+    return (text || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ");
+  }
+  function searchable(row) {
+    var copy = row.cloneNode(true);  // what is read on the line, not the forms that act on it
+    copy.querySelectorAll("form, details, select, script, [data-nosearch]").forEach(function (n) { n.remove(); });
+    copy.querySelectorAll("[title]").forEach(function (n) { n.appendChild(document.createTextNode(" " + n.getAttribute("title"))); });
+    return fold(copy.textContent);
+  }
+  document.querySelectorAll("[data-filter]").forEach(function (bar) {
+    var list = document.querySelector(bar.getAttribute("data-filter"));
+    if (!list) return;
+    var rows = [], texts = [];
+    function collect() {
+      rows = Array.prototype.slice.call(list.querySelectorAll("[data-row]"));
+      texts = rows.map(searchable);
+      bar.classList.toggle("ready", rows.length > 1);  // nothing to search in a list of one line
+    }
+    var text = bar.querySelector("[data-filter-text]");
+    var selects = Array.prototype.slice.call(bar.querySelectorAll("[data-filter-attr]"));
+    var flags = Array.prototype.slice.call(bar.querySelectorAll("[data-filter-flag]"));
+    var count = bar.querySelector("[data-filter-count]"), reset = bar.querySelector("[data-filter-reset]");
+    // a closed choice the list does not need (one single value met) is not offered
+    selects.forEach(function (el) { if (el.options.length < 3 && el.parentNode !== bar) el.parentNode.hidden = true; });
+    var key = "fluxaa.filter:" + window.location.pathname + ":" + bar.getAttribute("data-filter");
+
+    function state() {
+      var s = {q: text ? text.value : "", a: {}, f: {}};
+      selects.forEach(function (el) { if (el.value) s.a[el.getAttribute("data-filter-attr")] = el.value; });
+      flags.forEach(function (el) { if (el.checked) s.f[el.getAttribute("data-filter-flag")] = 1; });
+      return s;
+    }
+    function remember(s) {
+      try {
+        if (s.q || Object.keys(s.a).length || Object.keys(s.f).length) window.sessionStorage.setItem(key, JSON.stringify(s));
+        else window.sessionStorage.removeItem(key);
+      } catch (e) { /* storage refused: the selection simply does not survive the reload */ }
+    }
+    function recall() {
+      try {
+        var s = JSON.parse(window.sessionStorage.getItem(key) || "null");
+        if (!s) return;
+        if (text && typeof s.q === "string") text.value = s.q;
+        selects.forEach(function (el) {
+          var wanted = (s.a || {})[el.getAttribute("data-filter-attr")];
+          if (wanted && Array.prototype.some.call(el.options, function (o) { return o.value === wanted; })) el.value = wanted;
+        });
+        flags.forEach(function (el) { el.checked = !!(s.f || {})[el.getAttribute("data-filter-flag")]; });
+      } catch (e) { /* nothing kept, or not readable: the whole list shows */ }
+    }
+    function apply() {
+      var s = state(), words = fold(s.q).split(" ").filter(Boolean), shown = 0;
+      rows.forEach(function (row, i) {
+        var ok = words.every(function (w) { return texts[i].indexOf(w) !== -1; });
+        Object.keys(s.a).forEach(function (name) {
+          if (ok) ok = (" " + (row.getAttribute("data-" + name) || "") + " ").indexOf(" " + s.a[name] + " ") !== -1;
+        });
+        Object.keys(s.f).forEach(function (name) { if (ok) ok = !!row.getAttribute("data-" + name); });
+        row.hidden = !ok;
+        if (ok) shown += 1;
+      });
+      list.querySelectorAll("[data-group]").forEach(function (group) { group.hidden = !group.querySelector("[data-row]:not([hidden])"); });
+      var narrowed = shown !== rows.length;
+      if (count) {
+        count.textContent = !narrowed ? "" : (shown ? shown + " / " + rows.length : (bar.getAttribute("data-none") || "0") + " — 0 / " + rows.length);
+        count.classList.toggle("none", narrowed && !shown);
+      }
+      if (reset) reset.disabled = !narrowed && !s.q;
+      bar.classList.toggle("narrowed", narrowed);
+      remember(s);
+    }
+    collect();
+    recall();
+    // a line reached by its anchor (after an act, from a notification) is never hidden by a selection kept earlier
+    var target = /^#[A-Za-z][\w-]*$/.test(window.location.hash) ? list.querySelector(window.location.hash) : null;
+    apply();
+    if (target && target.hidden) {
+      if (text) text.value = "";
+      selects.forEach(function (el) { el.value = ""; });
+      flags.forEach(function (el) { el.checked = false; });
+      apply();
+    }
+    if (text) text.addEventListener("input", apply);
+    selects.concat(flags).forEach(function (el) { el.addEventListener("change", apply); });
+    if (reset) reset.addEventListener("click", function () {
+      if (text) text.value = "";
+      selects.forEach(function (el) { el.value = ""; });
+      flags.forEach(function (el) { el.checked = false; });
+      apply();
+      if (text) text.focus();
+    });
+    // a list the page refreshes by itself (the AIS board, every minute) keeps its selection
+    document.body.addEventListener("htmx:afterSwap", function (event) {
+      if (list.contains(event.target) || event.target.contains(list)) { collect(); apply(); }
+    });
   });
 })();

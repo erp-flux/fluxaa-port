@@ -309,7 +309,7 @@ def test_an_upgraded_installation_catches_up_the_documents_it_did_not_file_befor
 
     # a call handled by the former version: nothing is filed automatically
     monkeypatch.setattr("apps.registry.services.requests.auto_issue", lambda *a, **k: None, raising=False)
-    monkeypatch.setattr("apps.registry.services.forms.core.issue", lambda *a, **k: None)
+    monkeypatch.setattr("apps.registry.services.forms.core._file", lambda *a, **k: None)  # what files a form (1.9: issue() is its door for people)
     call = make_call(world)
     force_done(call, ["M0:02", "M0:03", "M0:05"])
     call_svc.declare_call(call, act(world, call, "AGE"))
@@ -346,3 +346,42 @@ def test_an_upgraded_installation_catches_up_the_documents_it_did_not_file_befor
     call.save()
     call_command("backfill_generated_documents", verbosity=0)
     assert call.documents.count() == before
+
+
+@pytest.mark.django_db
+def test_nothing_is_filed_by_hand_on_a_closed_call_but_the_act_of_a_refusal_is(world, client):
+    """A closed call is frozen: a party no longer files a form, a draft or a document on it — the door stayed open for
+    the forms until 1.9. The written act of the decision that froze a call is still filed: that is its record."""
+    from apps.registry.models import PortCall, RequestStatus
+    from apps.registry.services import requests as req_svc
+    from apps.registry.services.forms import fill
+
+    call = make_call(world)
+    agent = act(world, call, "AGE")
+    forms.issue(call, agent, "ARRIVAL_NOTICE")  # while the call lives
+    before = call.documents.count()
+    PortCall.objects.filter(pk=call.pk).update(status="CLOSED")
+    call.refresh_from_db()
+    with pytest.raises(RuleViolation, match="closed"):
+        forms.issue(call, agent, "ARRIVAL_NOTICE")
+    with pytest.raises(RuleViolation, match="closed"):
+        fill.save(call, agent, fill.open_entry(call, agent, "ARRIVAL_NOTICE"), {})
+    assert call.documents.count() == before
+    # the pages say so instead of offering what would be refused
+    login(client, world, "AGE")
+    page = client.get(f"/escales/{call.pk}/formulaires/ARRIVAL_NOTICE/remplir/").content.decode()
+    assert "nothing more is filed on the call" in page and 'value="submit"' not in page
+    response = client.post(f"/escales/{call.pk}/formulaires/ARRIVAL_NOTICE/remplir/", {"do": "submit"}, follow=True)
+    assert "The call is closed." in response.content.decode() and call.documents.count() == before
+    page = client.get(f"/escales/{call.pk}/?tab=documents").content.decode()
+    assert "it receives no more documents" in page and 'name="file"' not in page
+    # the act of a decision is filed whatever the state its decision leaves the call in: a refused green light
+    # rejects the call, and its written refusal is the last document the call receives
+    other = make_call(world)
+    force_done(other, ["M0:02", "M0:03", "M0:05"])
+    call_svc.declare_call(other, act(world, other, "AGE"))
+    green = other.requests.get(type__code="GREEN_LIGHT")
+    req_svc.decide_request(green, act(world, other, "CAP"), RequestStatus.REFUSED, reason="Vessel under detention")
+    other.refresh_from_db()
+    assert other.status == "REJECTED" and other.is_terminal_state
+    assert other.documents.filter(type__code="AUTHORIZATION", title__startswith="Autorisation — Feu vert", generated=True).exists()
