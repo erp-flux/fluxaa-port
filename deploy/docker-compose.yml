@@ -22,9 +22,9 @@ x-logging: &default-logging
 
 x-app: &app
   build:
-    context: ..
-    dockerfile: deploy/Dockerfile
-  image: fluxaa-port:local
+    context: ${FLUXAA_APP_DIR:-..}
+    dockerfile: ${FLUXAA_DOCKERFILE:-deploy/Dockerfile}
+  image: ${FLUXAA_IMAGE:-fluxaa-port:local}
   restart: unless-stopped
   env_file: .env
   logging: *default-logging

@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% trans "Port safety" %}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>{% trans "Port safety" %}</h1>
+<p>{% trans "Incidents, exercises, trainings, audits and meetings of the port: declared, planned, convened, held, followed by actions with an owner and a date." %}</p></div>
+<div class="actions"><a class="btn" href="{% url 'safety:incident_new' %}">{% trans "Declare an incident" %}</a>
+{% if manager %}<a class="btn secondary" href="{% url 'safety:activity_new' %}">{% trans "Plan an activity" %}</a>{% endif %}</div></div>
+{% if manager and stats %}
+<section class="section"><h2>{% trans "Last twelve months" %}</h2>
+<div class="stat-tiles">
+  <div><strong class="num">{{ stats.total }}</strong><span>{% trans "incidents declared" %}</span></div>
+  <div><strong class="num">{{ stats.open }}</strong><span>{% trans "still open" context "incidents" %}</span></div>
+  <div><strong class="num">{{ stats.near_miss }}</strong><span>{% trans "near misses" %}{% if stats.near_to_harm %} — {{ stats.near_to_harm }} {% trans "per event with consequences" %}{% endif %}</span></div>
+  <div><strong class="num">{{ stats.late }}</strong><span>{% trans "declared after the delay" context "incidents" %}</span></div>
+  <div><strong class="num">{{ stats.overdue_actions }}</strong><span>{% trans "actions overdue" %}</span></div>
+  {% if stats.mean_ack_hours is not None %}<div><strong class="num">{{ stats.mean_ack_hours }} h</strong><span>{% trans "mean time before an incident is taken over" %}</span></div>{% endif %}
+</div>
+<p class="small muted">{% trans "A port that reports many near misses is a port that learns: the more of them against events with consequences, the better." %}</p></section>
+{% endif %}
+{% if unacknowledged %}<p class="chip contested">{{ unacknowledged }} {% trans "incident(s) waiting to be taken over" %}</p>{% endif %}
+<section class="section"><h2>{% trans "Open incidents" %} <a class="small" href="{% url 'safety:incident_list' %}">{% trans "all" %}</a></h2>
+{% if open_incidents %}<ul class="calllist">{% for i in open_incidents %}<li><div><a href="{% url 'safety:incident_detail' i.pk %}"><b>{{ i.reference }}</b></a> — {{ i.category_label }} — {{ i.title }}<div class="small muted">{{ i.severity_label }} · {{ i.get_status_display }}</div></div><time class="small">{{ i.occurred_at|date:"d/m H:i" }}</time></li>{% endfor %}</ul>
+{% else %}<p class="empty">{% trans "No open incident." %}</p>{% endif %}</section>
+<section class="section"><h2>{% trans "Coming up" %} <a class="small" href="{% url 'safety:activity_list' %}">{% trans "calendar" %}</a></h2>
+{% if upcoming %}<ul class="calllist">{% for a in upcoming %}<li><div><a href="{% url 'safety:activity_detail' a.pk %}"><b>{{ a.title }}</b></a><div class="small muted">{{ a.type.name }} · {{ a.get_status_display }}</div></div><time class="small">{{ a.starts_at|date:"d/m H:i" }}</time></li>{% endfor %}</ul>
+{% else %}<p class="empty">{% trans "Nothing planned." %}</p>{% endif %}</section>
+{% if compliance %}<section class="section"><h2>{% trans "Behind their cycle" %}</h2><ul class="calllist">{% for r in compliance %}<li><div><b>{{ r.type.name }}</b><div class="small muted">{{ r.type.reference_text }}</div></div><span class="chip {% if r.state == 'GAP_BREACH' or r.state == 'OVERDUE' %}contested{% else %}pending{% endif %}">{% if r.state == 'NEVER' %}{% trans "never held" %}{% elif r.state == 'GAP_BREACH' %}{% trans "gap exceeded" %}{% elif r.state == 'OVERDUE' %}{% trans "overdue" %}{% else %}{% trans "due soon" %}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% if my_actions %}<section class="section"><h2>{% trans "Actions for your organisation" %} <a class="small" href="{% url 'safety:action_list' %}">{% trans "all" context "feminine" %}</a></h2><ul class="calllist">{% for a in my_actions %}<li><div>{{ a.description }}</div><span class="chip {% if a.overdue %}late{% else %}pending{% endif %}">{{ a.due_date|date:"d/m/Y"|default:"—" }}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

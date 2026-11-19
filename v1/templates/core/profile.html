@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% trans "My account" %}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>{{ user.full_name }}</h1><p>{{ user.email }} — {{ user.organization }}</p></div></div>
+<div class="cols">
+  <section class="section">
+    <h2>{% trans "Roles" %}</h2>
+    <ul>{% for r in USER_ROLES %}<li><span class="role">{{ r }}</span></li>{% endfor %}</ul>
+    <p class="small muted">{% trans "Rights are carried by the role your organisation holds on each call, never by the person." %}</p>
+  </section>
+  <section class="section">
+    <h2>{% trans "Notifications" %}</h2>
+    <form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="digest">
+      <label class="checks"><span><input type="checkbox" name="notify_digest_only" {% if user.notify_digest_only %}checked{% endif %}> {% trans "Daily summary for normal tasks" %}</span></label>
+      <p class="hint">{% trans "Blocking tasks and escalations are always sent at once: they cannot be muted." %}</p>
+      <button class="btn secondary">{% trans "Save" %}</button>
+    </form>
+  </section>
+  <section class="section">
+    <h2>{% trans "Two-factor authentication" %}</h2>
+    <p><b>{% trans "Authenticator application" %}</b> — {% if user.mfa_enabled %}<span class="chip done">{% trans "Active" %}</span> <a href="{% url 'core:mfa_setup' %}">{% trans "Replace" %}</a>{% else %}<span class="chip pending">{% trans "Not active" %}</span>{% endif %}</p>
+    {% if not user.mfa_enabled %}<a class="btn secondary" href="{% url 'core:mfa_setup' %}">{% trans "Activate" %}</a>{% endif %}
+    <p><b>{% trans "Code by e-mail" %}</b> — {% if email_code %}<span class="chip done">{% trans "Accepted" %}</span> <span class="mono small">{{ masked_email }}</span>{% else %}<span class="chip pending">{% trans "Not accepted by your port" %}</span>{% endif %}</p>
+    <p class="hint">{% trans "The authenticator application works without network and does not depend on your mailbox: it is the safer of the two." %}</p>
+    <h3>{% trans "Remembered devices" %}</h3>
+    {% if devices %}
+    <ul class="plain small">{% for d in devices %}<li>
+      <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="device_forget"><input type="hidden" name="device" value="{{ d.pk }}">
+        <b>{{ d.label|default:_("Browser") }}</b> — {% trans "remembered on" %} <time>{{ d.created_at|date:"d/m/Y" }}</time>, {% trans "until" %} <time>{{ d.expires_at|date:"d/m/Y" }}</time>{% if d.last_used_at %}, {% trans "last used on" %} <time>{{ d.last_used_at|date:"d/m/Y H:i" }}</time>{% endif %}
+        <button class="btn small secondary">{% trans "Forget" %}</button></form></li>{% endfor %}</ul>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="device_forget"><button class="btn small danger" data-confirm="{% trans 'Forget every remembered device?' %}">{% trans "Forget them all" %}</button></form>
+    {% else %}<p class="small muted">{% trans "No device is remembered: every sign-in asks for a code." %}</p>{% endif %}
+    <p class="hint">{% trans "A remembered device spares the code at sign-in only. Before a decision, the platform always asks for a code." %}</p>
+  </section>
+  <section class="section">
+    <h2>{% trans "API token" %}</h2>
+    <p class="small">{% trans "For integrations with your own systems. Send it as: Authorization: Bearer <token>." %}</p>
+    {% if token %}<p class="mono" style="word-break:break-all">{{ token }}</p>{% endif %}
+    <form method="post" class="actions">{% csrf_token %}
+      <button class="btn secondary" name="action" value="token">{% if has_token %}{% trans "Replace the token" %}{% else %}{% trans "Create a token" %}{% endif %}</button>
+      {% if has_token %}<button class="btn danger" name="action" value="revoke">{% trans "Revoke" %}</button>{% endif %}
+    </form>
+  </section>
+</div>
+{% endblock %}

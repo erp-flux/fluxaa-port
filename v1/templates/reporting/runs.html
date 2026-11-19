@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% trans "Kept reports" %}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><p class="crumb"><a href="{% url 'reporting:centre' %}">{% trans "Reports" %}</a> › {% trans "Kept reports" %}</p><h1>{% trans "Kept reports" %}</h1>
+  <p style="max-width:78ch">{% trans "A kept report is read again exactly as it was: its data are those of that day. You read the ones you kept and those of colleagues of your organisation who hold the same roles." %}</p></div></div>
+<form method="get" class="listfilter" role="search">
+  <div class="grow"><label for="q">{% trans "Search" %}</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="{% trans 'Reference, title, selection, author' %}"></div>
+  <div><label for="rp">{% trans "Report" context "paper" %}</label><select id="rp" name="report"><option value="">{% trans "all" %}</option>{% for s in specs %}<option value="{{ s.code }}" {% if code == s.code %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
+  <div class="go"><button class="btn secondary">{% trans "Filter" %}</button> <a class="btn secondary" href="{% url 'reporting:runs' %}">{% trans "Clear" %}</a></div>
+</form>
+<p class="small muted">{{ runs|length }} {% trans "result(s)" %}</p>
+<div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Reference" %}</th><th>{% trans "Report" context "paper" %}</th><th>{% trans "Selection" %}</th><th>{% trans "Kept on" %}</th><th>{% trans "By" %}</th><th>{% trans "Fingerprint" %}</th></tr></thead>
+{% for r in runs %}<tr><td><a class="code" href="{% url 'reporting:run' r.reference %}">{{ r.reference }}</a></td><td>{{ r.title }}{% if r.scheduled %} <span class="chip pending">{% trans "scheduled" %}</span>{% endif %}</td><td>{{ r.subtitle }}</td><td><time>{{ r.generated_at|date:"d/m/Y H:i" }}</time></td><td>{{ r.author_label }}</td><td class="code">{{ r.sha256|slice:":12" }}…</td></tr>
+{% empty %}<tr><td colspan="6" class="muted">{% trans "No kept report matches." %}</td></tr>{% endfor %}</table></div>
+{% endblock %}

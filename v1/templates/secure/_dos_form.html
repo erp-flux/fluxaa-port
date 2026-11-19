@@ -1,0 +1,49 @@
+{% load i18n %}{% comment %}
+The declaration of security as the ISPS Code's appendix 1 sets it. Context: form (dos.form_view). The fields are posted as dos_*.
+{% endcomment %}
+<fieldset><legend>{% trans "Between" %}</legend>
+  <div class="checks" role="radiogroup">
+    <label><input type="radio" name="dos_interface" value="SHIP_FACILITY" {% if form.interface == "SHIP_FACILITY" %}checked{% endif %}> {% trans "A ship and a port facility" %}</label>
+    <label><input type="radio" name="dos_interface" value="SHIP_SHIP" {% if form.interface == "SHIP_SHIP" %}checked{% endif %}> {% trans "Two ships (ship-to-ship activity)" %}</label>
+  </div>
+  <div class="row">
+    <div><label for="dos_ship_name">{% trans "Name of ship" %}</label><input id="dos_ship_name" name="dos_ship_name" value="{{ form.p.ship_name }}" required></div>
+    <div><label for="dos_flag">{% trans "Port of registry / flag" %}</label><input id="dos_flag" name="dos_flag" value="{{ form.p.flag }}"></div>
+    <div><label for="dos_imo">{% trans "IMO number" %}</label><input id="dos_imo" name="dos_imo" value="{{ form.p.imo }}"></div>
+  </div>
+  <div class="row">
+    <div><label for="dos_facility">{% trans "Name of port facility (berth, terminal)" %}</label><input id="dos_facility" name="dos_facility" value="{{ form.p.facility }}"></div>
+    <div><label for="dos_other_ship_name">{% trans "Other ship (ship-to-ship only)" %}</label><input id="dos_other_ship_name" name="dos_other_ship_name" value="{{ form.p.other_ship_name }}"></div>
+    <div><label for="dos_other_ship_imo">{% trans "Other ship — IMO" %}</label><input id="dos_other_ship_imo" name="dos_other_ship_imo" value="{{ form.p.other_ship_imo }}"></div>
+    <div><label for="dos_place">{% trans "Place" %}</label><input id="dos_place" name="dos_place" value="{{ form.p.place }}"></div>
+  </div>
+</fieldset>
+<fieldset><legend>{% trans "Why, for what, and for how long" %}</legend>
+  <div class="label">{% trans "Reason for the declaration" %} <span class="hint">{% trans "The situations in which the Code provides for one (part A §5.2, part B §5.2–5.3)." %}</span></div>
+  <div class="checks">{% for code, text, on in form.reasons %}<label><input type="checkbox" name="dos_reasons" value="{{ code }}" {% if on %}checked{% endif %}> {{ text }}</label>{% endfor %}</div>
+  <div><label for="dos_reason_note">{% trans "Reason — detail" %}</label><input id="dos_reason_note" name="dos_reason_note" value="{{ form.p.reason_note }}"></div>
+  <div class="label" style="margin-top:10px">{% trans "Activities covered" %}</div>
+  <div class="checks">{% for code, text, on in form.activities %}<label><input type="checkbox" name="dos_activities" value="{{ code }}" {% if on %}checked{% endif %}> {{ text }}</label>{% endfor %}</div>
+  <div><label for="dos_activity_note">{% trans "Activities — relevant details" %}</label><input id="dos_activity_note" name="dos_activity_note" value="{{ form.p.activity_note }}"></div>
+  <div class="row">
+    <div><label for="dos_valid_from">{% trans "Valid from" %}</label><input type="datetime-local" id="dos_valid_from" name="dos_valid_from" value="{{ form.valid_from }}" required></div>
+    <div><label for="dos_valid_until">{% trans "Until" %}</label><input type="datetime-local" id="dos_valid_until" name="dos_valid_until" value="{{ form.valid_until }}" required></div>
+    <div><label for="dos_ship_level">{% trans "Security level of the ship" %}</label><select id="dos_ship_level" name="dos_ship_level" required>{% for n in "123" %}<option value="{{ n }}" {% if form.p.ship_level|stringformat:"s" == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+    <div><label for="dos_facility_level">{% trans "Security level of the facility / other ship" %}</label><select id="dos_facility_level" name="dos_facility_level" required>{% for n in "123" %}<option value="{{ n }}" {% if form.p.facility_level|stringformat:"s" == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+  </div>
+  <label class="checks"><span><input type="checkbox" name="dos_continuous" value="1" {% if form.p.continuous %}checked{% endif %}> {% trans "Continuous declaration — several interfaces of the same ship, at one security level" %}</span></label>
+</fieldset>
+<fieldset><legend>{% trans "Security measures and responsibilities" %}</legend>
+  <p class="hint">{% trans "For each duty, the side that does it under its approved plan — the affixing of the officer's initials in the paper form. The facility, the ship, or both." %}</p>
+  <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Security duty" %}</th><th>{% trans "Port facility" %}</th><th>{% trans "Ship" %}</th><th>{% trans "Both" %}</th></tr></thead>
+    {% for key, text, side in form.measures %}<tr><td>{{ text }}</td>
+      <td><input type="radio" name="dos_measure_{{ key }}" value="FACILITY" aria-label="{% trans 'Port facility' %}" {% if side == "FACILITY" %}checked{% endif %}></td>
+      <td><input type="radio" name="dos_measure_{{ key }}" value="SHIP" aria-label="{% trans 'Ship' %}" {% if side == "SHIP" %}checked{% endif %}></td>
+      <td><input type="radio" name="dos_measure_{{ key }}" value="BOTH" aria-label="{% trans 'Both' %}" {% if side == "BOTH" %}checked{% endif %}></td></tr>{% endfor %}
+  </table></div>
+  <div><label for="dos_annex">{% trans "Annex — specific arrangements and additional measures" %}</label><textarea id="dos_annex" name="dos_annex" rows="3">{{ form.p.annex }}</textarea></div>
+</fieldset>
+<fieldset><legend>{% trans "Contact details" %}</legend><div class="row">
+  {% for key, text, value in form.contacts %}<div><label for="dos_{{ key }}">{{ text }}</label><input id="dos_{{ key }}" name="dos_{{ key }}" value="{{ value }}"></div>{% endfor %}
+  <div><label for="dos_other_ship_signatory">{% trans "Other ship: its signatory" %}</label><input id="dos_other_ship_signatory" name="dos_other_ship_signatory" value="{{ form.p.other_ship_signatory }}"></div>
+</div></fieldset>

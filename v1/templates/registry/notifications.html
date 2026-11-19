@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% trans "Notifications" %}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>{% trans "Notifications" %}</h1><p>{% trans "Always derived from an act or a deadline of a call — never typed by hand." %}</p></div>
+  <form method="post" class="actions">{% csrf_token %}<button class="btn secondary">{% trans "Mark all as read" %}</button></form></div>
+<form method="get" class="listfilter" role="search" aria-label="{% trans 'Search among the notifications' %}">
+  <div class="grow"><label for="q">{% trans "Search" %}</label><input type="search" id="q" name="q" value="{{ f.q }}" placeholder="{% trans 'Text of the notification, call reference' %}"></div>
+  <div><label for="ns">{% trans "Show" %}</label><select id="ns" name="state"><option value="">{% trans "every notification" %}</option><option value="unread" {% if f.state == "unread" %}selected{% endif %}>{% trans "not read" %} ({{ unread }})</option><option value="blocking" {% if f.state == "blocking" %}selected{% endif %}>{% trans "blocking" %}</option></select></div>
+  <div><label for="nf">{% trans "From" %}</label><input id="nf" type="date" name="date_from" value="{{ f.date_from }}"></div><div><label for="nt">{% trans "To" %}</label><input id="nt" type="date" name="date_to" value="{{ f.date_to }}"></div>
+  <div class="go"><button class="btn secondary">{% trans "Filter" %}</button> <a class="btn secondary" href="{% url 'registry:notifications' %}">{% trans "Clear" %}</a></div>
+</form>
+<p class="small muted">{{ notes|length }} {% trans "result(s)" %}</p>
+<section class="section">
+  <ul class="calllist">{% for n in notes %}
+    <li><div>{% if not n.read_at %}<b>{% endif %}<a href="{{ n.url|default:'#' }}">{{ n.title }}</a>{% if not n.read_at %}</b>{% endif %}
+      <div class="small muted"><time>{{ n.created_at|date:"d/m/Y H:i" }}</time>{% if n.email_sent_at %} — {% trans "sent by e-mail" %}{% endif %}{% if n.sms_sent_at %} — SMS{% endif %}</div></div>
+      <div>{% if n.blocking %}<span class="chip escalated">{% trans "Blocking" %}</span>{% endif %}</div></li>
+  {% empty %}<li class="empty">{% trans "No notification." %}</li>{% endfor %}</ul>
+</section>
+{% endblock %}

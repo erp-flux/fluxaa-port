@@ -1,0 +1,41 @@
+{% load i18n %}{% comment %}
+Draughts of the three phases (v1.7, EXG-R-12). Context: draughts (summary_for), draught_conditions, call, can_act_here.
+The displacement and the cargo cross-check are given only to the readers who see the quantity of the call.
+{% endcomment %}
+<section class="section" aria-labelledby="draught-title" id="tirants-d-eau">
+  <div class="section-head"><h2 id="draught-title">{% trans "Draughts" %}</h2>
+    <span class="small muted">{% trans "On arrival, at the deepest point of the operation, on departure. Each statement is kept; the latest of each phase is the one in force. The mean draught, the trim and the checks are computed." %}</span></div>
+  {% if draughts.current %}
+  <div class="tablewrap"><table class="grid">
+    <thead><tr><th>{% trans "Phase" %}</th><th>{% trans "Fwd" %} (m)</th><th>{% trans "Aft" %} (m)</th>{% if draughts.full %}<th>{% trans "Midship" %} (m)</th>{% endif %}<th>{% trans "Mean" %} (m)</th><th>{% trans "Trim" %} (m)</th>{% if draughts.full %}<th>{% trans "Displacement" %} (t)</th>{% endif %}<th>{% trans "Water" %}</th><th>{% trans "Source" %}</th></tr></thead>
+    {% for d in draughts.current %}<tr>
+      <td><b>{{ d.get_condition_display }}</b></td><td>{{ d.fwd_m }}</td><td>{{ d.aft_m }}</td>{% if draughts.full %}<td>{{ d.mid_m|default_if_none:"—" }}</td>{% endif %}
+      <td><b>{{ d.mean_m }}</b></td><td>{{ d.trim_m }}</td>{% if draughts.full %}<td>{{ d.displacement_t|default_if_none:"—" }}</td>{% endif %}
+      <td>{% if d.water_density %}{{ d.water_density }}{% else %}—{% endif %}</td>
+      <td class="small">{{ d.get_source_display }}<div class="muted">{{ d.recorded_by_label }} — <time>{{ d.recorded_at|date:"d/m H:i" }}</time></div></td></tr>{% endfor %}
+  </table></div>
+  {% for f in draughts.findings %}<p class="small"><span class="chip {% if f.level == 'stop' %}contested{% elif f.level == 'warn' %}hold{% elif f.level == 'ok' %}done{% else %}pending{% endif %}">{% if f.level == 'stop' %}{% trans "over a limit" %}{% elif f.level == 'warn' %}{% trans "to check" %}{% elif f.level == 'ok' %}{% trans "consistent" %}{% else %}{% trans "note" %}{% endif %}</span> {% if LANGUAGE_CODE == "en" %}{{ f.en }}{% else %}{{ f.fr }}{% endif %}</p>{% endfor %}
+  {% else %}<p class="muted">{% trans "No draught stated yet." %}</p>{% endif %}
+  {% if draughts.can_state and can_act_here %}
+  <details class="action"><summary>{% trans "State a draught" %}</summary><div>
+    <form method="post" action="{% url 'registry:call_action' call.pk 'draught_declare' %}" class="form"><input type="hidden" name="back" value="?tab=apercu#tirants-d-eau">{% csrf_token %}
+      <div class="row">
+        <div><label for="dg_condition">{% trans "Phase" %}</label><select id="dg_condition" name="condition" required>{% for value, label in draught_conditions %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+        <div><label for="dg_fwd">{% trans "Forward draught (m)" %}</label><input id="dg_fwd" name="fwd" inputmode="decimal" required></div>
+        <div><label for="dg_aft">{% trans "Aft draught (m)" %}</label><input id="dg_aft" name="aft" inputmode="decimal" required></div>
+        <div><label for="dg_mid">{% trans "Midship draught (m)" %}</label><input id="dg_mid" name="mid" inputmode="decimal"></div>
+      </div>
+      <div class="row">
+        {% if draughts.full %}<div><label for="dg_disp">{% trans "Displacement (t)" %}</label><input id="dg_disp" name="displacement" inputmode="numeric"></div>{% endif %}
+        <div><label for="dg_density">{% trans "Density of the water (t/m³)" %}</label><input id="dg_density" name="density" inputmode="decimal" placeholder="1.025"></div>
+        <div><label for="dg_source">{% trans "Source" %}</label><select id="dg_source" name="source">{% for s in draughts.sources %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></div>
+        <div><label for="dg_note">{% trans "Note" %}</label><input id="dg_note" name="note" maxlength="300"></div>
+      </div>
+      <p class="hint">{% trans "With the midship reading the mean is the draft survey's mean of means. A density under 1.025 (river berth) lets the vessel float a little deeper without passing her load line." %}</p>
+      <button class="btn secondary">{% trans "Record the draught" %}</button></form></div></details>
+  {% endif %}
+  {% if draughts.history|length > draughts.current|length %}
+  <details class="action"><summary>{% trans "Every statement made" %} ({{ draughts.history|length }})</summary><div>
+    <ul class="calllist">{% for d in draughts.history %}<li><div>{{ d.get_condition_display }} — {{ d.fwd_m }} / {{ d.aft_m }} m (<b>{{ d.mean_m }}</b>)<div class="small muted">{{ d.get_source_display }} — {{ d.recorded_by_label }}{% if d.note %} — {{ d.note }}{% endif %}</div></div><time class="small">{{ d.recorded_at|date:"d/m H:i" }}</time></li>{% endfor %}</ul></div></details>
+  {% endif %}
+</section>

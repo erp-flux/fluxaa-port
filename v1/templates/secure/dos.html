@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{{ item.reference }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>{% trans "Declaration of security" %} <span class="ref">{{ item.reference }}</span></h1>
+  <p>{{ item.vessel_name }} — <span class="code">{{ item.call_reference }}</span> — {% trans "asked by" %} {{ item.submitted_by_label }} ({{ item.submitted_role }}), <time>{{ item.submitted_at|date:"d/m/Y H:i" }}</time></p></div>
+  {% include "secure/_dos_state.html" %}
+</div>
+<div class="split">
+  <section class="section">
+    <h2>{% trans "Content" %}</h2>
+    <dl>
+      <dt class="label">{% trans "Between" %}</dt><dd>{{ payload.ship_name }}{% if payload.imo %} (IMO {{ payload.imo }}){% endif %} — {% if payload.interface == "SHIP_SHIP" %}{{ payload.other_ship_name }}{% if payload.other_ship_imo %} (IMO {{ payload.other_ship_imo }}){% endif %}{% else %}{{ payload.facility }}{% endif %}</dd>
+      <dt class="label">{% trans "Valid" %}</dt><dd>{{ item.valid_from|date:"d/m/Y H:i" }} → {{ item.valid_until|date:"d/m/Y H:i" }}{% if payload.continuous %} — <b>{% trans "continuous" %}</b>{% endif %}</dd>
+      <dt class="label">{% trans "Security levels" %}</dt><dd>{% trans "ship" %} {{ payload.ship_level }} / {% trans "other side" %} {{ payload.facility_level }}</dd>
+      <dt class="label">{% trans "Reasons" %}</dt><dd>{{ reasons|join:" · " }}{% if payload.reason_note %} — {{ payload.reason_note }}{% endif %}</dd>
+      <dt class="label">{% trans "Activities" %}</dt><dd>{{ activities|join:" · " }}{% if payload.activity_note %} — {{ payload.activity_note }}{% endif %}</dd>
+    </dl>
+    <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Security duty" %}</th><th>{% trans "Answered by" %}</th></tr></thead>
+      {% for m in measures %}<tr><td>{{ m.label }}</td><td>{% if m.side == "FACILITY" %}{% trans "Port facility" %}{% elif m.side == "SHIP" %}{% trans "Ship" %}{% elif m.side == "BOTH" %}{% trans "Both" %}{% else %}<span class="chip pending">{% trans "not answered" %}</span>{% endif %}</td></tr>{% endfor %}
+    </table></div>
+    {% if payload.annex %}<h3 style="margin-top:12px">{% trans "Annex" %}</h3><p>{{ payload.annex|linebreaksbr }}</p>{% endif %}
+    <h3 style="margin-top:12px">{% trans "Contacts" %}</h3>
+    <dl>{% for k, v in contacts %}<dt class="label">{{ k }}</dt><dd>{{ v }}</dd>{% empty %}<dd class="muted">—</dd>{% endfor %}</dl>
+    <h3 style="margin-top:12px">{% trans "Signatures" %}</h3>
+    <ul class="calllist">
+      <li><div>{% trans "For the ship" %}</div><div>{% if item.signed_ship_at %}{{ item.signed_ship_by }} — <time>{{ item.signed_ship_at|date:"d/m/Y H:i" }}</time> ✓{% else %}<span class="chip pending">{% trans "to sign" %}</span>{% endif %}</div></li>
+      <li><div>{% trans "For the port facility" %}</div><div>{% if item.signed_facility_at %}{{ item.signed_facility_by }} — <time>{{ item.signed_facility_at|date:"d/m/Y H:i" }}</time> ✓{% else %}<span class="chip pending">{% trans "to sign" %}</span>{% endif %}</div></li>
+    </ul>
+    {% if decision.modalities and item.status == "REFUSED" %}<p><b>{% trans "Refused" %}</b> — {{ decision.modalities|linebreaksbr }}</p>{% endif %}
+    {% if payload.revisions %}<details class="action"><summary>{% trans "Changes made" %} ({{ payload.revisions|length }})</summary><div><ul>{% for r in payload.revisions %}<li class="small">{{ r.at|slice:":16" }} — {{ r.by }} : {{ r.changed|join:", " }}</li>{% endfor %}</ul></div></details>{% endif %}
+    <p class="small muted">{% blocktrans with years=port.retention_years %}Kept {{ years }} years after its end — until {{ retention_until }} — as the port's retention period requires (ISPS Code part A §5.6, SOLAS XI-2/9.2.3).{% endblocktrans %}</p>
+    <h3 style="margin-top:12px">{% trans "Attachments" %}</h3>
+    <ul>{% for a in attachments %}<li><a href="{% url 'secure:attachment' a.pk %}">{{ a.name }}</a> <span class="hashline">{{ a.sha256 }}</span></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
+    <form method="post" enctype="multipart/form-data" class="actions">{% csrf_token %}<input type="hidden" name="action" value="attach"><input type="file" name="file" required aria-label="{% trans 'File' %}"><button class="btn secondary small">{% trans "Add (encrypted)" %}</button></form>
+  </section>
+  <aside>
+    {% if role == "SUR" %}
+    <section class="section"><h2>{% trans "Port facility security officer" %}</h2>
+      <div class="actions">
+        {% if item.status == "SUBMITTED" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="dos_ack"><button class="btn secondary">{% trans "Acknowledge the request" %}</button></form>{% endif %}
+        {% if open and not item.signed_facility_at %}<form method="post" data-confirm="{% trans 'Sign for the port facility?' %}">{% csrf_token %}<input type="hidden" name="action" value="dos_sign"><input name="signatory" placeholder="{% trans 'Name of the signatory' %}" value="{{ user.full_name }}" aria-label="{% trans 'Name of the signatory' %}"><button class="btn">{% trans "Sign for the facility" %}</button></form>{% endif %}
+        {% if state == "IN_FORCE" or state == "SIGNED" or state == "EXPIRED" %}<form method="post" data-confirm="{% trans 'Close this declaration?' %}">{% csrf_token %}<input type="hidden" name="action" value="dos_close"><button class="btn secondary">{% trans "Close (activities over)" %}</button></form>{% endif %}
+      </div>
+      {% if open %}<details class="action"><summary>{% trans "Refuse" %}</summary><div><form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="dos_refuse"><div><label for="refuse_reason">{% trans "Reason" %}</label><input id="refuse_reason" name="reason" required></div><button class="btn danger">{% trans "Refuse the declaration" %}</button></form></div></details>{% endif %}
+    </section>
+    {% if amendable %}
+    <section class="section"><h2>{% trans "Amend" %}</h2>
+      <p class="small muted">{% trans "A change after a signature voids both signatures." %}</p>
+      <form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="dos_amend">{% include "secure/_dos_form.html" %}<button class="btn secondary">{% trans "Record the changes" %}</button></form>
+    </section>{% endif %}
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

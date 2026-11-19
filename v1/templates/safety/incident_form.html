@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{% trans "Declare an incident" %}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>{% if LANGUAGE_CODE == 'en' %}{{ cat.2 }}{% else %}{{ cat.1 }}{% endif %}</h1><p class="small muted">{{ cat.5 }}</p>
+{% if cat.3 == 'SEC' %}<p class="chip hold">{% trans "Filed in the security space (N4): encrypted, read by the port security officer and the harbour master only." %}</p>
+{% elif cat.6 == 0 %}<p class="small">{% trans "Tell the harbour master at once, by VHF or telephone first, then declare the event here." %}</p>
+{% else %}<p class="small">{% blocktrans with h=cat.6 %}Tell the harbour master no later than {{ h }} h after the event.{% endblocktrans %}</p>{% endif %}</div>
+<div class="actions"><a class="btn secondary" href="{% url 'safety:incident_new' %}">{% trans "Change category" %}</a></div></div>
+<form method="post" class="form" data-confirm="{% trans 'Send this declaration?' %}">{% csrf_token %}<input type="hidden" name="category" value="{{ category }}">
+<section class="section"><h2>{% trans "The event" %}</h2><div class="row" style="flex-wrap:wrap;gap:12px 16px">
+  <div style="flex:2 1 320px"><label for="title">{% trans "Short title" %}</label><input id="title" name="title" required maxlength="200" value="{{ posted.title }}"></div>
+  <div style="flex:1 1 220px"><label for="severity">{% trans "Severity (IMO classification)" %}</label><select id="severity" name="severity" required>{% for s in severities %}<option value="{{ s.0 }}" {% if posted.severity == s.0 %}selected{% elif not posted.severity and s.0 == 'MARINE_INCIDENT' %}selected{% endif %}>{% if LANGUAGE_CODE == 'en' %}{{ s.2 }}{% else %}{{ s.1 }}{% endif %}</option>{% endfor %}</select></div>
+  <div style="flex:1 1 220px"><label for="occurred_at">{% trans "Occurred at (port time)" %}</label><input type="datetime-local" id="occurred_at" name="occurred_at" required max="{{ now|date:'Y-m-d\TH:i' }}" value="{{ posted.occurred_at }}"></div>
+  <div style="flex:1 1 220px"><label for="call">{% trans "Call concerned" %}</label><select id="call" name="call"><option value="">— {% trans "none" %} —</option>{% for c in calls %}<option value="{{ c.pk }}" {% if posted.call == c.pk|stringformat:'s' or call_id == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.reference }} — {{ c.vessel.name }}</option>{% endfor %}</select></div>
+  <div style="flex:1 1 220px"><label for="vessel_label">{% trans "Vessel, if no call" %}</label><input id="vessel_label" name="vessel_label" maxlength="160" value="{{ posted.vessel_label }}"></div>
+  <div style="flex:1 1 220px"><label for="location">{% trans "Place (berth, position, area)" %}</label><input id="location" name="location" maxlength="200" value="{{ posted.location }}"></div>
+  <div style="flex:1 1 100%"><label for="description">{% trans "What happened" %}</label><textarea id="description" name="description" rows="5" required>{{ posted.description }}</textarea></div>
+</div></section>
+{% include "safety/_fields.html" %}
+<button class="btn">{% trans "Send the declaration" %}</button></form>
+{% endblock %}

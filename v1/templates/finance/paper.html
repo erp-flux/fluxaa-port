@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block head %}{% if wide %}<style media="print">@page { size: A4 landscape; margin: 11mm 10mm 12mm; }</style>{% endif %}{% endblock %}
+{% block content %}
+<div class="report-tools noprint">
+  <p class="crumb"><a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a> › {% if kind != "proforma" %}<a href="{{ back }}">{% if kind == "laytime" %}{% trans "Laytime simulator" %}{% else %}{% trans "Port account" %}{% endif %}</a> › {% endif %}{{ report.title }}</p>
+  <div class="report-actions" style="border-top:0;margin-top:0;padding-top:0">
+    <button type="button" class="btn secondary" data-print>{% trans "Print" %}</button>
+    <a class="btn secondary" href="?{% if kind == 'pda' or kind == 'fda' %}paper={{ kind }}&amp;{% elif kind == 'laytime' %}paper=1&amp;{% endif %}format=pdf">{% trans "PDF" %}</a>
+    <a class="btn secondary" href="?{% if kind == 'pda' or kind == 'fda' %}paper={{ kind }}&amp;{% elif kind == 'laytime' %}paper=1&amp;{% endif %}format=xlsx">{% trans "Workbook (.xlsx)" %}</a>
+    <a class="btn secondary" href="{{ back }}">{% trans "Back" %}</a>
+  </div>
+</div>
+{% include "reporting/_report.html" %}
+{% endblock %}

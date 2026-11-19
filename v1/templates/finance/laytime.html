@@ -1,0 +1,75 @@
+{% extends "base.html" %}{% load i18n reports fluxaa %}
+{% block title %}{% trans "Laytime simulator" %} — {{ call.reference }}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><p class="crumb"><a href="{% url 'finance:hub' %}">{% trans "Finances" %}</a> › <a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a> › {% trans "Laytime simulator" %}</p>
+  <h1>{% trans "Laytime simulator" %} — {{ call.vessel.name }}</h1>
+  <p style="max-width:84ch">{% trans "Laytime counted on the times of the registry with the terms of your own charter-party. It is a simulation for your organisation alone: nothing of it is recorded in the call and nobody else reads it, until you choose to propose the statement to the other party, under the result. The charter-party and the signed statement of facts prevail." %}</p></div>
+  {% if result %}<div class="actions"><a class="btn secondary small" href="?paper=1">{% trans "Statement to print" %}</a></div>{% endif %}</div>
+
+<section class="section"><h2>{% trans "Times of the registry" %}</h2>
+  <dl class="anchors"><div><dt>NOR</dt><dd>{{ facts.nor|date:"d/m H:i"|default:"—" }}</dd></div><div><dt>{% trans "All fast" %}</dt><dd>{{ facts.all_fast|date:"d/m H:i"|default:"—" }}</dd></div>
+    <div><dt>{% trans "Start of transfer" %}</dt><dd>{{ facts.start|date:"d/m H:i"|default:"—" }}</dd></div><div><dt>{% trans "End of transfer" %}</dt><dd>{{ facts.end|date:"d/m H:i"|default:"—" }}</dd></div>
+    <div><dt>{% trans "Stops" %}</dt><dd>{{ facts.stops|length }}</dd></div></dl>
+</section>
+
+<section class="section"><h2>{% trans "Terms of the charter-party" %}</h2>
+  {% if read %}<p class="small assistant-note">{% trans "Figures read in your clauses by the assistant — check each against the contract:" %} {{ read.evidence|default:"" }}</p>{% endif %}
+  <form method="post" class="form" style="max-width:none">{% csrf_token %}
+    <div class="row"><div><label for="la">{% trans "Laytime allowed (hours)" %}</label><input id="la" name="allowed_hours" inputmode="decimal" value="{{ params.allowed_hours }}"></div>
+      <div><label for="lq">{% trans "or quantity" %}</label><input id="lq" name="quantity" inputmode="decimal" value="{{ params.quantity }}"></div>
+      <div><label for="lr">{% trans "and rate per day" %}</label><input id="lr" name="rate_per_day" inputmode="decimal" value="{{ params.rate_per_day }}"></div>
+      <div><label for="ln">{% trans "Notice time (hours)" %}</label><input id="ln" name="notice_hours" inputmode="decimal" value="{{ params.notice_hours }}"></div></div>
+    <div class="row"><div style="flex:2"><label for="ls">{% trans "Laytime starts at" %}</label><select id="ls" name="start_rule">{% for value, label in start_rules %}<option value="{{ value }}" {% if params.start_rule == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="lf">{% trans "Hours counted after the end of the transfer" %}</label><input id="lf" name="after_hours" inputmode="decimal" value="{{ params.after_hours }}"></div></div>
+    <div class="row"><div><label for="ld">{% trans "Demurrage per day" %}</label><input id="ld" name="demurrage_per_day" inputmode="decimal" value="{{ params.demurrage_per_day }}"></div>
+      <div><label for="lp">{% trans "Despatch per day" %}</label><input id="lp" name="despatch_per_day" inputmode="decimal" value="{{ params.despatch_per_day }}"></div>
+      <div><label for="lc">{% trans "Currency" %}</label><input id="lc" name="currency" maxlength="3" size="4" value="{{ params.currency }}"></div></div>
+    <input type="hidden" name="counts" value="1">
+    <fieldset><legend>{% trans "A stop counts as laytime when it is attributable to" %}</legend>
+      <label class="check"><input type="checkbox" name="count_SHIP" value="1" {% if params.count_SHIP %}checked{% endif %}> {% trans "the ship" %}</label>
+      <label class="check"><input type="checkbox" name="count_SHORE" value="1" {% if params.count_SHORE %}checked{% endif %}> {% trans "the shore" %}</label>
+      <label class="check"><input type="checkbox" name="count_WEATHER" value="1" {% if params.count_WEATHER %}checked{% endif %}> {% trans "the weather" %}</label>
+      <label class="check"><input type="checkbox" name="count_THIRD" value="1" {% if params.count_THIRD %}checked{% endif %}> {% trans "a third party" %}</label>
+      <label class="check"><input type="checkbox" name="count_" value="1" {% if params.count_ %}checked{% endif %}> {% trans "not stated" %}</label></fieldset>
+    <div class="row" style="align-items:end"><div><button class="btn" name="do" value="compute">{% trans "Compute" %}</button></div>
+      <div style="flex:2"><label for="sn">{% trans "Keep as a scenario of my organisation" %}</label><input id="sn" name="name" maxlength="120" value="{{ chosen.name }}" placeholder="{% trans 'Charter-party of 12/11, clause 7' %}"></div>
+      <div><button class="btn secondary" name="do" value="save" formnovalidate>{% trans "Keep the scenario" %}</button></div></div>
+  </form>
+  {% if assistant %}<details class="action" style="margin-top:12px"><summary>{% trans "Read my clauses with the assistant" %}</summary><div><form method="post" class="form" style="max-width:none">{% csrf_token %}<input type="hidden" name="do" value="clauses">
+    <label for="cl">{% trans "Laytime and demurrage clauses of the charter-party" %}</label><textarea id="cl" name="clauses" rows="6" required maxlength="6000"></textarea>
+    <p class="small muted">{% trans "Only the text you paste is sent to the assistant, to fill the form above. You check every figure." %}</p>
+    <button class="btn secondary">{% trans "Read the clauses" %}</button></form></div></details>{% endif %}
+</section>
+
+{% if problem %}<div class="flash error" role="alert">{{ problem }}</div>{% endif %}
+{% if result %}
+<section class="section"><h2>{% trans "Result" %}</h2>
+  <div class="stat-tiles">
+    <div><strong class="num">{{ result.allowed_hours|figure }}</strong><span>{% trans "h allowed" %} · {{ result.how_allowed }}</span></div>
+    <div><strong class="num">{{ result.used_hours|figure }}</strong><span>{% trans "h used" %}{% if result.running %} · {% trans "still running" %}{% endif %}</span></div>
+    <div><strong class="num">{{ result.balance_hours|figure }}</strong><span>{% if result.on_demurrage %}<span class="chip late">{% trans "on demurrage" %}</span>{% else %}<span class="chip done">{% trans "within laytime" %}</span>{% endif %}</span></div>
+    {% if result.demurrage is not None %}<div><strong class="num">{{ result.demurrage|figure }}</strong><span>{% trans "demurrage" %} ({{ result.currency }})</span></div>{% endif %}
+    {% if result.despatch is not None %}<div><strong class="num">{{ result.despatch|figure }}</strong><span>{% trans "despatch" %} ({{ result.currency }})</span></div>{% endif %}
+  </div>
+  <p>{% blocktrans with s=result.start|date:"d/m/Y H:i" e=result.end|date:"d/m/Y H:i" how=result.how_start g=result.gross_hours|figure x=result.excluded_hours|figure %}Laytime starts on {{ s }} ({{ how }}) and ends on {{ e }}: {{ g }} h, of which {{ x }} h of stops do not count.{% endblocktrans %}</p>
+  {% if result.stops %}<div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "From" %}</th><th>{% trans "To" %}</th><th>{% trans "Attributable to" %}</th><th>{% trans "Cause" %}</th><th class="num">{% trans "Hours within the laytime" %}</th><th>{% trans "In this calculation" %}</th></tr></thead>
+  {% for s in result.stops %}<tr><td><time>{{ s.from|date:"d/m H:i" }}</time></td><td><time>{{ s.to|date:"d/m H:i"|default:"—" }}</time></td><td>{{ attribution_names|get:s.attribution }}</td><td>{{ s.cause|default:"" }}</td><td class="num">{{ s.hours_in_laytime|figure }}</td><td>{% if s.counts %}{% trans "counts" %}{% else %}<b>{% trans "does not count" %}</b>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+</section>{% endif %}
+
+{% if result or proposals %}<section class="section"><h2>{% trans "Propose the statement to the other party" %}</h2>
+  <p style="max-width:84ch">{% blocktrans with other=other_party %}A simulation stays yours. To put a statement before {{ other }}, propose it: it is filed under the documents of the call, read by your organisation and by {{ other }} only, and {{ other }} is asked to sign it. Signed by both, it binds you both; the platform computes and records, it never decides between two statements.{% endblocktrans %}</p>
+  {% if result %}{% if frozen %}<p class="small muted">{% trans "This call is closed: it receives no more documents. The statement can still be printed, above; it is then exchanged outside the platform." %}</p>
+  {% elif result.running %}<p class="small muted">{% trans "A statement is proposed once the transfer is ended: until then the laytime is still running." %}</p>
+  {% else %}<form method="post" class="inline-form" data-confirm="{% blocktrans with other=other_party %}Propose this statement to {{ other }}? It is filed under the documents of the call.{% endblocktrans %}">{% csrf_token %}
+    {% for key, value in params.items %}{% if value is True %}<input type="hidden" name="{{ key }}" value="1">{% elif value is not False and value is not None %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+    <input type="hidden" name="counts" value="1"><button class="btn" name="do" value="propose">{% blocktrans with other=other_party %}Propose this statement to {{ other }}{% endblocktrans %}</button></form>{% endif %}{% endif %}
+  {% if proposals %}<div class="tablewrap" style="margin-top:12px"><table class="grid"><thead><tr><th>{% trans "Proposed on" %}</th><th>{% trans "Statement" context "laytime" %}</th><th>{% trans "By" %}</th><th>{% trans "State" %}</th><th></th></tr></thead>
+  {% for d in proposals %}<tr><td><time>{{ d.issued_at|date:"d/m/Y H:i" }}</time></td><td>{{ d.title }} <span class="small muted">v{{ d.version }}</span></td><td>{{ d.issuer_label }}</td>
+    <td><span class="chip status st-{{ d.status }}">{{ d.get_status_display }}</span>{% for s in d.signatures.all %} <span class="small muted">{% blocktrans with who=s.signer_label t=s.signed_at|date:"d/m H:i" %}signed by {{ who }} on {{ t }}{% endblocktrans %}</span>{% endfor %}</td>
+    <td><a href="{% url 'registry:call_detail' call.pk %}?tab=documents#d{{ d.pk }}">{% trans "Open under the documents" %}</a></td></tr>{% endfor %}</table></div>{% endif %}
+</section>{% endif %}
+
+{% if scenarios %}<section class="section"><h2>{% trans "Scenarios kept by your organisation" %}</h2>
+<ul class="calllist">{% for s in scenarios %}<li><a href="?scenario={{ s.pk }}">{{ s.name }}</a> <span class="small muted">{% if s.result.on_demurrage %}{% trans "on demurrage" %}{% else %}{% trans "within laytime" %}{% endif %} · {{ s.result.used_hours|figure }} / {{ s.result.allowed_hours|figure }} h</span>
+  <form method="post" class="inline-form" data-confirm="{% trans 'Forget this scenario?' %}">{% csrf_token %}<input type="hidden" name="scenario" value="{{ s.pk }}"><button class="linkbtn" name="do" value="forget">{% trans "Forget" %}</button></form><time class="small">{{ s.updated_at|date:"d/m H:i" }}</time></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

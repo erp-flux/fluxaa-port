@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{{ list.name }}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><p class="crumb"><a href="{% url 'compliance:hub' %}">{% trans "Vessel compliance" %}</a> › <a href="{% url 'compliance:lists' %}">{% trans "Screening lists" %}</a> › {{ list.name }}</p><h1>{{ list.name }}</h1>
+  <p>{{ list.get_kind_display }} — {% trans "kept by" %} {{ list.owner_org|default:_("the port") }}{% if list.source %} — {{ list.source }}{% endif %}. {{ total }} {% trans "entries in force" %}.</p></div>
+  {% if manage %}<div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="do" value="active"><button class="btn small secondary" name="is_active" value="{% if list.is_active %}0{% else %}1{% endif %}">{% if list.is_active %}{% trans "Take out of force" %}{% else %}{% trans "Put in force" %}{% endif %}</button></form></div>{% endif %}</div>
+<form method="get" class="listfilter" role="search">
+  <div class="grow"><label for="q">{% trans "Search" %}</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="{% trans 'IMO number, vessel, company, reference' %}"></div>
+  <div><label for="st">{% trans "State" %}</label><select id="st" name="state"><option value="listed" {% if state == "listed" %}selected{% endif %}>{% trans "listed" %}</option><option value="delisted" {% if state == "delisted" %}selected{% endif %}>{% trans "removed" %}</option><option value="all" {% if state == "all" %}selected{% endif %}>{% trans "all" %}</option></select></div>
+  <div class="go"><button class="btn secondary">{% trans "Filter" %}</button> <a class="btn secondary" href="{% url 'compliance:list_detail' list.pk %}">{% trans "Clear" %}</a></div></form>
+<p class="small muted">{{ entries|length }} {% trans "result(s)" %}</p>
+<div class="tablewrap"><table class="grid"><thead><tr><th>IMO</th><th>{% trans "Vessel" %}</th><th>{% trans "Company" %}</th><th>{% trans "Reason" %}</th><th>{% trans "Reference" %}</th><th>{% trans "Listed on" %}</th>{% if manage %}<th></th>{% endif %}</tr></thead>
+{% for e in entries %}<tr{% if e.delisted_at %} class="muted"{% endif %}><td class="code">{{ e.imo }}</td><td>{{ e.vessel_name }}</td><td>{{ e.company }}</td><td>{{ e.reason }}</td><td class="small">{{ e.reference }}</td><td>{{ e.listed_on|date:"d/m/Y" }}{% if e.delisted_at %} <span class="chip pending">{% trans "removed" %} {{ e.delisted_at|date:"d/m/Y" }}</span>{% endif %}</td>
+  {% if manage %}<td>{% if not e.delisted_at %}<form method="post" data-confirm="{% trans 'Remove this entry from the list?' %}">{% csrf_token %}<input type="hidden" name="entry" value="{{ e.pk }}"><button class="linkbtn" name="do" value="delist">{% trans "Remove" %}</button></form>{% endif %}</td>{% endif %}</tr>
+{% empty %}<tr><td colspan="7" class="muted">{% trans "No entry matches." %}</td></tr>{% endfor %}</table></div>
+{% if manage %}<section class="section" style="margin-top:16px"><div class="report-actions" style="border-top:0;padding-top:0;margin-top:0">
+<details class="action"><summary>{% trans "Add an entry" %}</summary><div><form method="post" class="form" style="max-width:none">{% csrf_token %}<input type="hidden" name="do" value="add">
+  <div class="row"><div><label>IMO</label><input name="imo" maxlength="7" inputmode="numeric"></div><div><label>{% trans "Vessel" %}</label><input name="vessel_name" maxlength="160"></div><div><label>{% trans "Company" %}</label><input name="company" maxlength="200"></div></div>
+  <div class="row"><div style="flex:2"><label>{% trans "Reason" %}</label><input name="reason" maxlength="300"></div><div><label>{% trans "Reference" %}</label><input name="reference" maxlength="120"></div><div><label>{% trans "Listed on" %}</label><input type="date" name="listed_on"></div></div>
+  <div><button class="btn">{% trans "Add" %}</button></div></form></div></details>
+<details class="action"><summary>{% trans "Paste several entries" %}</summary><div><form method="post" class="form" style="max-width:none">{% csrf_token %}<input type="hidden" name="do" value="import">
+  <label for="il">{% trans "One entry per line: IMO ; vessel ; company ; reason ; reference ; date" %}</label><textarea id="il" name="lines" rows="8" required placeholder="9123456;MT EXAMPLE;Example Shipping Ltd;Listed by …;REF-2026-014;2026-03-01"></textarea>
+  <p class="small muted">{% trans "Separated by semicolons, commas or tabs, as copied from a spreadsheet; a heading line is recognised. Entries already on the list are not added twice. The calls under way are screened again at once." %}</p>
+  <div><button class="btn">{% trans "Add the entries" %}</button></div></form></div></details></div></section>{% endif %}
+{% endblock %}
