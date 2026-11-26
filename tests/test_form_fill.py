@@ -31,11 +31,12 @@ def declared(world, **kwargs):
 
 
 def first_blank_field(call, code):
-    """The key and label of the first field the registry leaves blank."""
+    """The key and label of the first field the registry leaves blank and a person types freely (since 1.10 a
+    field may be a date, a number, a choice from a list or a computation: those take values of their kind)."""
     for s in forms.keyed_sections(call, code):
         if s["kind"] == "fields":
             for item in s["items"]:
-                if not item["value"]:
+                if not item["value"] and item.get("kind", "text") == "text" and not item.get("calc"):
                     return item["key"], item["en"]
     raise AssertionError(f"no blank field on {code}")
 
@@ -175,24 +176,65 @@ def test_a_box_takes_one_of_the_states_offered(world, client):
     assert "✔" in forms.render(call, code, values={cell["key"]: "YES"})
 
 
+def a_value_for(place: dict, n: int, code: str) -> tuple[str, str]:
+    """What a person may type in a place of this kind (v1.10), and what the filed form must then show of it."""
+    kind = place["kind"]
+    if kind == "box":
+        return "YES", "✔"
+    if kind == "datetime":
+        return "2026-03-04T05:06", "05:06"  # 04/03/2026 05:06 UTC, or 04/03 05:06 in the columns of a log
+    if kind == "date":
+        return "2026-03-04", "04/03/2026"
+    if kind == "time":
+        return "05:06", "05:06"
+    if kind == "number":
+        return f"{n}.5", f"{n}.5"
+    if kind == "duration":
+        return "1:15", "1:15"
+    if kind == "choice" and not place.get("open"):
+        chosen = place["choices"][0]
+        return chosen[0], chosen[1]
+    return f"typed{n}-{code}", f"typed{n}-{code}"
+
+
 @pytest.mark.django_db
 def test_every_form_can_be_completed(world):
-    """Each of the standard forms lays out its places, takes typed values over its registry values and renders
-    them — and stays within what one post may carry."""
+    """Each of the standard forms lays out its places, takes typed values of the kind of each place over its
+    registry values and renders them — and stays within what one post may carry."""
     call = declared(world)
     for code in forms.FORMS:
         sections = forms.keyed_sections(call, code)
-        post, n = {}, 0
-        for key, kind in fill.places(sections):
+        post, shown, n = {}, [], 0
+        for place in fill._places(sections):
             n += 1
-            post[f"v_{key}"] = "YES" if kind == "box" else f"typed{n}-{code}"
-        assert n < settings.DATA_UPLOAD_MAX_NUMBER_FIELDS // 2, (code, n)
+            post[f"v_{place['key']}"], expected = a_value_for(place, n, code)
+            shown.append(expected)
+        assert n == len(list(fill.places(sections)))
+        assert n < settings.DATA_UPLOAD_MAX_NUMBER_FIELDS // 4, (code, n)
         values = fill.parse(sections, post)
-        assert len(values) == n
+        # a place posted as the registry filled it (the first choice of a list, when it is the registry's) is no value typed
+        as_given = sum(1 for place in fill._places(sections) if place.get("given") == post[f"v_{place['key']}"])
+        assert len(values) == n - as_given and as_given <= 2, (code, n, as_given)
         html = forms.render(call, code, values=values)
-        for value in values.values():
-            assert ("✔" if value == "YES" else value) in html, (code, value)
+        for expected in shown:
+            assert expected in html, (code, expected)
         assert fill.sections_for(call, code, values)
+
+
+@pytest.mark.django_db
+def test_a_form_grown_to_the_most_still_fits_in_one_post(world):
+    """Rows, paragraphs, checks and headings added up to the most each section takes: the page still posts fewer
+    fields than the platform accepts in one request (v1.10)."""
+    call = declared(world)
+    worst = ("", 0)
+    for code in forms.FORMS:
+        sections = forms.keyed_sections(call, code)
+        most = {f"#{what}:{s['skey']}": str(fill.MOST[what]) for s in sections for what in fill.MOST}
+        grown = list(fill._places(forms.keyed_sections(call, code, values=most)))
+        served = sum(1 for place in grown if place.get("field") and "given" in place)  # what the registry said, posted beside its field
+        n = len(grown) + served + len(most)
+        worst = max(worst, (code, n), key=lambda x: x[1])
+    assert worst[1] < settings.DATA_UPLOAD_MAX_NUMBER_FIELDS, worst
 
 
 # ------------------------------------------------------------------------------------------------ who files, who signs

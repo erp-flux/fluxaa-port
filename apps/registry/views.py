@@ -1567,8 +1567,8 @@ def call_action(request, pk, action):
                                 counterpart_role=data.get("counterpart_role", ""), task=t, previous=previous)
         done = _("Document issued and fingerprinted.")
     elif action == "document_sign":
-        doc_svc.sign_document(visible_document(), actor, signature_image=data.get("signature_image", ""))
-        done = _("Document signed.")
+        doc_svc.sign_document(visible_document(), actor, signature_image=data.get("signature_image", ""), reservation=data.get("reservation", ""))
+        done = _("Document signed under reserve: your reservation is recorded with your signature.") if (data.get("reservation") or "").strip() else _("Document signed.")
     elif action == "document_cancel":
         doc_svc.cancel_document(visible_document(), actor, data.get("reason", ""))
     elif action == "statement":
@@ -1770,23 +1770,106 @@ def form_list(request, pk):
 
 @account_or_master
 def form_preview(request, pk, code):
+    """The form as it would be filed, to read or print: as the registry gives it, or — ``?draft=1`` — with what the
+    person has typed in its draft (v1.10)."""
+    from apps.registry.services.forms import fill
+
     call, actor = resolve(request, pk)
     form = form_svc.FORMS.get(code)
     if form is None or form not in form_svc.available(call, actor):
         raise Http404
     journal.audit(port=call.port, call=call, user=actor.user, master=actor.master, action="view", obj=call,
                   object_kind=f"form:{code}", request=request)
-    return HttpResponse(form_svc.render(call, code, actor))
+    values, roles = None, sorted(set(actor.roles) & form.roles)
+    if request.GET.get("draft"):
+        entry = fill.current(call, actor, code)
+        values = dict(entry.values) if entry else fill.starting_values(call, actor, code)[0]
+    return HttpResponse(form_svc.render(call, code, actor, values=values, policy=fill.policy_of(call, actor, code),
+                                        issuer_role=roles[0] if roles else ""))
+
+
+def _form_registry(call, actor, form) -> dict:
+    """What this person may record in the registry without leaving the form (v1.10): an event of the time sheet, a
+    reading of the pumping log, a tank of the gauging report. The registry keeps its own rules — who emits what,
+    hold points, countersignatures, the surveyor's validation: the form only brings the entry beside the document."""
+    out = {}
+    if call.is_terminal_state or not form.registry_entry:
+        return out
+    if "milestone" in form.registry_entry and rights.can_act_in(actor, call, "jalons"):
+        types = []
+        for t in MilestoneType.objects.filter(port=call.port, is_active=True).exclude(emitter_role=MilestoneType.SYSTEM).order_by("order"):
+            if t.emitter_role == MilestoneType.ORIGIN:
+                if set(actor.roles) & set(ms_svc.ORIGIN_ROLES) and not actor.has("COM"):
+                    types.append(t)
+            elif t.emitter_role in actor.roles and t.field_entry:
+                types.append(t)
+        if types:
+            starts = list(rights.visible_milestones(actor, call).filter(type__code="INTERRUPTION_START"))
+            ended = set(call.milestones.filter(type__code="INTERRUPTION_END").values_list("related_id", flat=True))
+            out["milestone"] = {"types": types, "causes": InterruptionCause.objects.filter(port=call.port, is_active=True),
+                                "open_stops": [m for m in starts if m.pk not in ended]}
+    side = "SHIP" if actor.has("NAV") else ("SHORE" if actor.has("TER") and rights.speaks_for_shore(actor, "TER", call) else "")
+    if side and rights.can_act_in(actor, call, "mesures"):
+        if "pumping" in form.registry_entry:
+            out["pumping"] = {"side": side, "sheets": list(call.pumping_sheets.filter(side=side, closed_at__isnull=True))}
+        if "tank" in form.registry_entry and rights.measurements_visible(actor):
+            measurements = list(call.measurements.all().order_by("created_at"))
+            if measurements:
+                out["tank"] = {"side": side, "measurements": measurements}
+    return out
+
+
+def _record_from_form(request, call, actor, what: str) -> str:
+    """Record in the registry the fact typed in the entry panel of a form (fields ``reg_…``). Returns the message."""
+    data = request.POST
+    if what == "milestone":
+        rights.require_act(actor, call, "jalons")
+        related = Milestone.objects.filter(call=call, pk=pk_of(data.get("reg_related"))).first() if data.get("reg_related") else None
+        ms_svc.record_milestone(call, actor, data.get("reg_type", ""), parse_local(data.get("reg_at")) or timezone.now(),
+                                cause_code=data.get("reg_cause", ""), cause_reason=data.get("reg_cause_reason", ""),
+                                note=data.get("reg_note", ""), related=related)
+        return _("Event recorded in the registry: it now stands in the form, and the parties concerned are asked to countersign it.")
+    rights.require_act(actor, call, "mesures")
+    if what == "pumping":
+        sheet = PumpingLogSheet.objects.filter(call=call, pk=pk_of(data.get("reg_sheet"))).first() if data.get("reg_sheet") else None
+        meas_svc.add_pumping_entry(call, actor, declared_at=parse_local(data.get("reg_at")) or timezone.now(), sheet=sheet,
+                                   level_mm=data.get("reg_level_mm"), hourly_m3=data.get("reg_hourly_m3"),
+                                   cumulative_m3=data.get("reg_cumulative_m3"), manifold_pressure_bar=data.get("reg_pressure_bar"),
+                                   flow_rate_m3h=data.get("reg_rate_m3h"), temperature_c=data.get("reg_temperature_c"),
+                                   note=data.get("reg_note", ""))
+        return _("Reading recorded in the pumping log of the registry: it now stands in the form.")
+    if what == "tank":
+        if not rights.measurements_visible(actor):
+            raise NotVisible()
+        measurement = Measurement.objects.filter(call=call, pk=pk_of(data.get("reg_measurement"))).first()
+        if measurement is None:
+            raise NotVisible()
+        figures = {name: data.get(f"reg_{name}") for name in meas_svc.TANK_FIELDS}
+        meas_svc.add_tank_reading(measurement, actor, tank=data.get("reg_tank", ""), declared_at=parse_local(data.get("reg_at")),
+                                  note=data.get("reg_note", ""), **figures)
+        return _("Tank reading recorded in the registry: it stands in the form once the surveyor has validated it.")
+    raise RuleViolation(_("Nothing to record."))
+
+
+ABILITY_LABELS = [
+    ("texts", gettext_lazy("rewrite, remove or add paragraphs")), ("rows", gettext_lazy("add rows to the tables")),
+    ("items", gettext_lazy("add checks or tests")), ("fields", gettext_lazy("add headings")),
+    ("amend", gettext_lazy("correct the values of the registry (the document shows both)")),
+    ("templates", gettext_lazy("keep and use models")),
+]
 
 
 @account_or_master
 def form_fill(request, pk, code):
     """Complete a standard form on the screen (v1.8): the fields, tables and boxes are typed here, kept as a draft,
-    submitted (filed into the call as a generated document, a new version each time) and signed. The ship/shore
-    safety checklists have their own page, where each side answers for itself: the form leads there."""
+    submitted (filed into the call as a generated document, a new version each time) and signed. Since 1.10 the
+    issuer makes the form its own within what the port allows its role — wording, rows, checks, headings,
+    corrections, models —, the places have a kind and the computations are made by the server as the person types.
+    The ship/shore safety checklists have their own page, where each side answers for itself: the form leads there."""
     from urllib.parse import quote
 
-    from apps.core.roles import role_label
+    from django.utils.html import format_html_join
+
     from apps.registry import checklists
     from apps.registry.services.forms import fill
 
@@ -1798,17 +1881,24 @@ def form_fill(request, pk, code):
         messages.info(request, _("The safety checklist is completed on its own page, each side for itself; the form is filed from it once signed."))
         return redirect("registry:checklist", pk=call.pk)
     can_file = rights.can_act_in(actor, call, "documents") and not call.is_terminal_state  # a frozen call takes no form
+    language = "en" if (get_language() or "fr").startswith("en") else "fr"
+    here = reverse("registry:form_fill", args=[call.pk, code])
     entry = fill.current(call, actor, code)
     base = fill.last_submitted(call, actor, code)
-    values = dict(entry.values) if entry else (dict(base.values) if base else {})
+    values, origin = (dict(entry.values), "draft") if entry else fill.starting_values(call, actor, code)
     if request.method == "POST":
         do = request.POST.get("do", "save")
+        if do == "calc":  # the computed places, recomputed from what is on the page — nothing is kept
+            shown = fill.sections_for(call, code, fill.read_post(call, actor, code, values, request.POST, strict=False), actor, language)
+            return HttpResponse(format_html_join("", '<output id="{}" class="computed" hx-swap-oob="true">{}</output>',
+                                                 fill.computed_places(shown).items()))
         try:
             if call.is_terminal_state:
                 raise RuleViolation(_("The call is closed."))
             if not can_file:
                 raise PermissionRefused(_("Your access to this call is read-only."))
             entry = fill.open_entry(call, actor, code)
+            part = do.split(":")
             if do == "discard":
                 fill.discard(call, actor, entry)
                 messages.success(request, _("Draft discarded."))
@@ -1819,32 +1909,76 @@ def form_fill(request, pk, code):
                 messages.success(request, (_("Form %(title)s filed and signed (version %(version)s).") if do == "submit_sign"
                                            else _("Form %(title)s filed in the call's documents (version %(version)s), awaiting signatures.")) % {"title": doc.display_title, "version": doc.version})
                 return redirect(call_url(call, "documents") + f"#d{doc.pk}")
+            if part[0] == "more" and len(part) == 3:  # more rows, paragraphs, checks, headings in a section
+                fill.add_places(call, actor, entry, request.POST, part[1], part[2])
+                return redirect(f"{here}#s-{part[2]}")
+            if part[0] in ("amend", "amend_off") and len(part) == 2:
+                fill.open_corrections(call, actor, entry, request.POST, part[1], on=part[0] == "amend")
+                return redirect(f"{here}#s-{part[1]}")
+            if part[0] == "restore" and len(part) == 3 and part[2].isdigit():
+                fill.restore_text(call, actor, entry, request.POST, part[1], int(part[2]))
+                return redirect(f"{here}#s-{part[1]}")
+            if do == "model:use":
+                fill.start_from(call, actor, entry, request.POST.get("model", ""))
+                messages.success(request, _("The draft starts again from the model chosen."))
+                return redirect(here)
+            if do == "model:keep":
+                template = fill.keep_model(call, actor, entry, request.POST, request.POST.get("model_name", ""),
+                                           usual=bool(request.POST.get("model_usual")))
+                messages.success(request, _("Model “%(name)s” kept for your organisation: your next forms of this kind can start from it.") % {"name": template.name})
+                return redirect(here)
+            if part[0] == "model" and part[1:2] == ["retire"] and len(part) == 3:
+                fill.keep(call, actor, entry, request.POST)
+                fill.retire_model(call, actor, part[2])
+                messages.success(request, _("Model withdrawn."))
+                return redirect(here)
+            if part[0] == "reg" and len(part) == 2:  # a fact of the registry, recorded from the form: the draft is kept first
+                fill.keep(call, actor, entry, request.POST)
+                messages.success(request, _record_from_form(request, call, actor, part[1]))
+                return redirect(f"{here}#registry")
+            if do == "preview":
+                fill.keep(call, actor, entry, request.POST)
+                return redirect(reverse("registry:form_preview", args=[call.pk, code]) + "?draft=1")
             fill.save(call, actor, entry, request.POST)
             messages.success(request, _("Draft saved."))
             return redirect("registry:form_fill", pk=call.pk, code=code)
         except StrongAuthRequired:
             messages.warning(request, _("Confirm your identity with your second factor to take this decision."))
             return redirect(f"{reverse('core:mfa_verify')}?next={quote(request.get_full_path())}")
+        except ValidationError as exc:
+            messages.error(request, " ".join(exc.messages))
+            values = fill.read_post(call, actor, code, entry.values if entry else values, request.POST, strict=False)
+        except HoldPointRefused as exc:
+            messages.error(request, exc.message)
+            values = fill.read_post(call, actor, code, entry.values if entry else values, request.POST, strict=False)
         except RegistryError as exc:
             messages.error(request, exc.message)
-            values = {**values, **fill.parse(form_svc.keyed_sections(call, code), request.POST, strict=False)}
-    sections = fill.sections_for(call, code, values)
+            values = fill.read_post(call, actor, code, entry.values if entry else values, request.POST, strict=False)
+    policy = fill.policy_of(call, actor, code)
+    sections = fill.sections_for(call, code, values, actor, language)
     journal.audit(port=call.port, call=call, user=actor.user, master=actor.master, action="view", obj=call,
                   object_kind=f"form:{code}", request=request)
     title_prefix = f"{form.title[0]} / {form.title[1]}"
     filed = [d for d in rights.visible_documents(actor, call) if d.generated and d.title.startswith(title_prefix)]
     to_sign = [d for d in filed if d.status == "ISSUED"
                and set(d.required_signers) - set(d.signatures.values_list("role", flat=True)) & set(actor.roles)]
-    signers = [(role, role_label(role), fr, en) for role, (fr, en) in form.signers]
+    my_roles = sorted(set(actor.roles) & form.roles)
+    block = fill.signature_block(call, form, values, my_roles[0] if my_roles else "")
+    signers = [(role, role_label(role) if role else "", fr, en) for role, (fr, en) in block]
     number = call.documents.filter(type__code=form.document_type, title__startswith=form.title[0]).count() + 1
     present = fill.present_roles(call)
     return render(request, "registry/form_fill.html", {
         "call": call, "actor": actor, "form": form, "sections": sections, "entry": entry, "base": base, "can_file": can_file, "frozen": call.is_terminal_state,
+        "ro": not can_file,
         "number": f"{form.code}-{call.reference}-{number:02d}", "signers": signers, "filed": filed[:6], "to_sign": to_sign,
-        "absent_signers": [r for r, _l in form.signers if r not in present],
-        "my_roles": sorted(set(actor.roles) & form.roles),
-        "can_sign_roles": [] if call.is_terminal_state else sorted(set(actor.roles) & {r for r, _l in form.signers}),
-        "section": "calls"})
+        "absent_signers": [r for r, _l in block if r and r not in present],
+        "my_roles": my_roles, "origin": origin, "model_name": values.get("#model", ""),
+        "can_sign_roles": [] if call.is_terminal_state else sorted(set(actor.roles) & {r for r, _l in block if r}),
+        "policy": policy, "abilities": [(label, policy.allows(name)) for name, label in ABILITY_LABELS],
+        "models": fill.models_for(call, actor, code) if can_file else {"any": False},
+        "has_calc": bool(fill.computed_places(sections)), "port_tz": call.port.timezone,
+        "registry": _form_registry(call, actor, form) if can_file else {}, "made": fill.said(sections),
+        "left_to_registry": fill.left_to_registry(sections), "section": "calls"})
 
 
 @account_or_master
@@ -1912,7 +2046,9 @@ def board_occupation(request):
     try:
         end = datetime.strptime(request.GET.get("end", ""), "%Y-%m-%d").replace(hour=23, minute=59, tzinfo=dt_timezone.utc)
     except ValueError:
-        end = (start + timedelta(days=45)).replace(day=1) - timedelta(minutes=1)
+        # the month of the start and the one after it: on the 25th the arrivals of next week are in the plan (until 1.9
+        # the period ended with the calendar month, and the plan emptied as the month went by)
+        end = (start + timedelta(days=62)).replace(day=1) - timedelta(minutes=1)
     if request.GET.get("format") == "csv":
         response = HttpResponse(board_svc.occupation_csv(user.port, user, start, end), content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="plan-occupation-{user.port.code}-{start:%Y%m}.csv"'

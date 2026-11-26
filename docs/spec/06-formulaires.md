@@ -3,6 +3,8 @@
 
 Les 101 formulaires sont générés par le paquet `services/forms/` (un module par partie émettrice : `standard`, `authority`, `agency`, `ship`, `terminal`, `surveyor`, `services`, `provider`, `owner`) dans **une structure unique** (`templates/registry/reports/form.html`) : bandeau d'en-tête, corps en sections, bloc de signatures, pied scellé. Chaque partie émet depuis la plateforme les documents que l'escale lui demande (tâches « fournir un document » et décisions sur les demandes), et la plateforme les archive. Pour chaque champ : libellé FR / EN et **source** de préremplissage (champ du modèle, jalon ou calcul) ; un champ sans source est complété à la main sur le papier. Les listes de contrôle ont une case par colonne (partie) et une colonne « remarques » ; la section `qr` dessine le code de vérification publique d'une autorisation.
 
+Depuis la 1.10, l'émetteur d'un formulaire **le fait sien** en le remplissant en ligne, dans ce que le port permet à son rôle (`FormPolicy` : par formulaire et par rôle, tout est permis sans règle) : il réécrit, retire ou ajoute les paragraphes d'une déclaration, d'un mandat ou d'une réserve ; ajoute des lignes aux tableaux (événements du time sheet, relevés du journal de pompage, citernes d'un jaugeage), des contrôles ou des essais aux listes, des rubriques aux sections de champs ; corrige une valeur donnée par le registre. Rien de cela ne modifie le registre : le document déposé marque les lignes ajoutées (« ＋ … absente du registre »), la rédaction propre à l'émetteur (trait en marge) et les valeurs corrigées (« registre : … »), et le journal en garde le décompte. Chaque emplacement a un **type de saisie** (texte, date et heure à l'heure du port imprimée en UTC, date, heure, nombre, durée h:mm, liste fermée ou liste ouverte de suggestions) et peut être **calculé** par le serveur (`services/forms/calc.py` : durée écoulée, quantité depuis le relevé précédent — par le niveau du bac et son barème, ou par les cumuls —, débit, écart, facteur de correction du volume des tables 54A et 54B, masse et poids, total, moyenne, dernière valeur, fin estimée) — les colonnes ci-dessous donnent le type, la liste et l'expression, qui nomme les emplacements par le nom noté entre parenthèses (`prev.` : la ligne précédente ; `above.colonne` : la ligne la plus proche au-dessus où cette colonne est remplie, et `above.colonne.autre` une autre colonne de cette même ligne — le relevé précédent du même bord ; un nom qui n'est pas une colonne du tableau est un champ nommé du formulaire — le barème du bac, la table choisie ; `tableau.colonne` : toutes les lignes d'un tableau). Un calcul « saisie possible » cède à ce que l'émetteur tape. L'organisation garde ses rédactions comme **modèles** (`FormTemplate`), le port peut en publier, et certains formulaires offrent des **versions prêtes** alimentées par les faits du registre.
+
 ## 6.1 Structure commune (toutes les feuilles)
 
 | Zone | Contenu | Source |
@@ -10,7 +12,8 @@ Les 101 formulaires sont générés par le paquet `services/forms/` (un module p
 | Bandeau | Port (nom, code) · titre FR / EN · standard de référence · n° `CODE-RÉFÉRENCE-nn` · date et heure de génération (UTC) | Port, Form.title, Form.standard, nombre de documents du type déjà déposés + 1, `timezone.now()` |
 | Méta | Navire (nom, OMI, pavillon) · escale (référence, voyage) · zone ou poste (+ étape si l'escale en a plusieurs) · arrivée (ATA ou ETA) | Vessel, PortCall, CallStage en cours, PortCall.ata / eta |
 | Corps | Sections `fields` (champs), `table` (colonnes, lignes préremplies, lignes vierges), `checklist` (points, colonnes à cocher, remarques), `text` (paragraphes FR / EN) ; note facultative par section | fonction `build_<code>(call)` du formulaire |
-| Signatures | Une colonne par rôle signataire : libellé du standard FR / EN, rôle FLUXAA, « nom, date, heure » | Form.signers |
+| Signatures | Une colonne par rôle signataire : libellé du standard FR / EN, rôle FLUXAA, « nom, date, heure » ; un signataire sans rôle signe sur le papier ; le bloc peut dépendre de la saisie (destinataire d'une lettre de protestation choisi parmi les parties) ; un signataire peut signer « sous réserve » (réserve scellée avec sa signature) | Form.signers, Form.signers_from, DocumentSignature.reservation |
+| Contenu de l'émetteur (1.10) | Lignes ajoutées (marque ＋), paragraphes propres (trait en marge), contrôles et rubriques ajoutés (marque ＋), valeurs du registre corrigées (« registre : … »), valeurs calculées (colonnes nommées sous le tableau) ; au pied : « Contenu adapté par l'émetteur : … » et le modèle utilisé | FormEntry.values, services/forms/fill.py (apply_values, said), FormPolicy |
 | Pied scellé | Généré par (acteur) · dernière écriture du journal (n° et empreinte SHA-256) · nombre de signatures électroniques enregistrées · n° du formulaire | JournalEntry (seq, hash), MilestoneSignature.count |
 | Impression | A4 portrait (paysage pour le time sheet et le rapport de jaugeage), marges 10 mm, sections insécables | Form.landscape |
 
@@ -20,7 +23,7 @@ Les 101 formulaires sont générés par le paquet `services/forms/` (un module p
 |---|---|---|---|---|---|---|---|
 | **AGE** | **Agence maritime** (17) |  |  |  |  |  |  |
 | `TIME_SHEET` | `TIME_SHEET` | Time sheet / Time sheet — Le time sheet de l'escale lu par toutes les parties : activités standard, arrêts et retards comptés, quantités et performance, récapitulatif des temps. | Structure des time sheets des terminaux (analyse des surestaries) — BIMCO Laytime Definitions for Charter Parties 2013 | AGE, NAV, TER | NAV (Pour le navire), INS (Pour l'inspecteur), AGE (Pour l'agent), TER (Pour le terminal) | `M0:37` | toujours |
-| `PROTEST` | `PROTEST` | Lettre de protestation / Letter of protest — La lettre de protestation d'une partie, avec réserve de droits et accusé de réception. | Usage maritime — réserve de droits, sans reconnaissance de responsabilité | AGE, INS, NAV, PRE, TER | AGE (Expéditeur), TER (Destinataire — reçu) | `M1:1.19`, `M4:4.09`, `MB1:B1.17`, `MB2:B2.19`, `MG1:G1.14`, `MR1:R1.12` | toujours |
+| `PROTEST` | `PROTEST` | Lettre de protestation / Letter of protest — La lettre de protestation d'une partie, avec réserve de droits et accusé de réception. | Usage maritime — réserve de droits, sans reconnaissance de responsabilité | AGE, INS, NAV, PRE, TER | AGE (Expéditeur),  (Destinataire — reçu) | `M1:1.19`, `M4:4.09`, `MB1:B1.17`, `MB2:B2.19`, `MG1:G1.14`, `MR1:R1.12` | toujours |
 | `FAL` | `FAL_FORMS` | Formulaires FAL — déclaration générale et liste d'équipage / FAL forms — general declaration and crew list — La déclaration générale et la liste d'équipage des formulaires FAL de l'OMI. | Convention FAL de l'OMI, formulaires 1 et 5 (modèles 2024) | AGE, NAV | NAV (Capitaine ou agent autorisé) | `M0:13` | toujours |
 | `ARRIVAL_NOTICE` | `ARRIVAL_NOTICE` | Avis d'arrivée (préavis 72 / 48 / 24 h) / Arrival notice (72 / 48 / 24 h pre-arrival notification) — Le préavis d'arrivée de l'agence : navire, heures prévues, opérations, services et formalités sollicités. | Pratique portuaire — règlement d'exploitation du port ; Convention FAL (notification préalable) | AGE | AGE (Agence maritime), CAP (Capitainerie — reçu) | `M0:01`, `M0:08` | toujours |
 | `SANCTIONS_CHECK` | `SANCTIONS_CHECK` | Attestation de contrôle des listes de sanctions / Sanctions screening attestation — L'attestation par laquelle l'agence confirme le contrôle des listes de sanctions du navire, de ses intérêts et de la cargaison. | OFAC Sanctions Advisory for the Maritime Industry (2020) ; guides BIMCO / ICS de conformité aux sanctions | AGE | AGE (Agence — responsable conformité) | `M0:05` | toujours |
@@ -139,26 +142,26 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Pratique des chartes-
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / Flag | Vessel.flag | demi |
-| Voyage / Voyage | PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Produit / Product | PortCall.product | demi |
-| Quantité nominée / Nominated quantity | PortCall.quantity, PortCall.quantity_unit | demi |
-| Opération / Operation | PortCall.template_codes (M2 = chargement, sinon déchargement) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / Flag | Vessel.flag | texte | demi |
+| Voyage / Voyage | PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Quantité nominée / Nominated quantity | PortCall.quantity, PortCall.quantity_unit | texte | demi |
+| Opération / Operation | PortCall.template_codes (M2 = chargement, sinon déchargement) | texte | demi |
 
 **Section (champs) — Heures / Times**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Arrivée à la limite du port (ATA) / Arrival at the port limit (ATA) | jalon ARRIVAL.declared_at, sinon PortCall.ata | demi |
-| Mouillage / Anchored | jalon ANCHORED.declared_at | demi |
-| NOR remise le / NOR tendered on | jalon NOR_TENDERED.declared_at, sinon PortCall.nor_at | demi |
-| Remise par / Tendered by | jalon NOR_TENDERED.emitter_label | demi |
-| Destinataires / Addressed to | CallParty TER et COM actives (Organization.name) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Arrivée à la limite du port (ATA) / Arrival at the port limit (ATA) | jalon ARRIVAL.declared_at, sinon PortCall.ata | texte | demi |
+| Mouillage / Anchored | jalon ANCHORED.declared_at | texte | demi |
+| NOR remise le / NOR tendered on | jalon NOR_TENDERED.declared_at, sinon PortCall.nor_at | texte | demi |
+| Remise par / Tendered by | jalon NOR_TENDERED.emitter_label | texte | demi |
+| Destinataires / Addressed to | CallParty TER et COM actives (Organization.name) | texte | pleine |
 
 **Section (texte) — Déclaration / Statement**
 
@@ -173,11 +176,11 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Pratique des chartes-
 
 **Section (champs) — Accusé de réception / Acknowledgement of receipt**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Reçue le (date, heure) / Received on (date, time) | — (à compléter sur le papier) | demi |
-| Acceptée / acceptée sous réserve / Accepted / accepted under reserve | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Reçue le (date, heure) / Received on (date, time) | — (à compléter sur le papier) | date et heure | demi |
+| Acceptée / acceptée sous réserve / Accepted / accepted under reserve | — (à compléter sur le papier) | liste : acceptée · acceptée sous réserve · refusée · reçue, sans acceptation | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : NAV — Capitaine / Master · TER — Terminal — réception / Terminal — receipt · COM — Affréteur / réceptionnaire / Charterer / receiver
 
@@ -185,75 +188,95 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Pratique des chartes-
 
 Partie émettrice : AGE — Agence maritime. Standard : Structure des time sheets des terminaux (analyse des surestaries) — BIMCO Laytime Definitions for Charter Parties 2013 / Structure of the terminal vessel time sheets (demurrage analysis) — BIMCO Laytime Definitions for Charter Parties 2013. Rôles émetteurs : AGE, NAV, TER. Type de document : `TIME_SHEET`. Répond à : `M0:37`. Offert : toujours. Orientation : paysage. Objet : Le time sheet de l'escale lu par toutes les parties : activités standard, arrêts et retards comptés, quantités et performance, récapitulatif des temps.
 
+Saisie au registre depuis la page du formulaire : un événement (jalon).
+
 **Section (champs) — A · Informations générales / A · General information**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name | texte | demi |
+| Pavillon / Flag | Vessel.flag | texte | demi |
+| Numéro OMI / IMO number | Vessel.imo | texte | demi |
+| Poste / Berth | PortCall.berth ou CallStage.berth_kind | texte | demi |
+| Fin de traversée (E.O.S.P.) / E.O. sea passage | jalon ARRIVAL.declared_at, sinon PortCall.ata | texte | demi |
+| NOR remise / N.O.R. tendered | jalon NOR_TENDERED.declared_at | texte | demi |
+| NOR reçue / N.O.R. received | contresignature TER du jalon NOR_TENDERED (MilestoneSignature.at) | texte | demi |
+| Négociant (trader) / Trader | CallParty COM (kind TRADER / CHARTERER / SHIPPER / RECEIVER) | texte | demi |
+| Agent / Agent | PortCall.agency | texte | demi |
+| Inspecteur / Surveyor | CallParty INS active | texte | demi |
+| Subrécargue / Supercargo | CallParty COM (kind SUPERCARGO / SUPERINTENDENT) | texte | demi |
+| Déplacement (t) / Displacement (t) | — (à compléter sur le papier) | nombre | demi |
+| Tirant d'eau à l'arrivée (m) / Draft — arrival (m) | — (à compléter sur le papier) | nombre | demi |
+| Tirant d'eau au départ (m) / Draft — departure (m) | — (à compléter sur le papier) | nombre | demi |
+| Produit 1 / Product 1 | Measurement.product, sinon PortCall.product | texte | demi |
+| Produit 2 / Product 2 | Measurement.product | texte | demi |
+| Produit 3 / Product 3 | Measurement.product | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Port en lourd (t) / Deadweight (t) | Vessel.dwt | texte | demi |
+| Temps de pompage prévu (h) / Planned pump time (h) | PortCall.planned_pump_hours | texte | demi |
+| Référence du lot / Batch reference | PortCall.batch_reference | texte | demi |
+
+**Section (tableau `activities`) — B · Activités standard / B · Standard activities**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Navire / Vessel | Vessel.name | demi |
-| Pavillon / Flag | Vessel.flag | demi |
-| Numéro OMI / IMO number | Vessel.imo | demi |
-| Poste / Berth | PortCall.berth ou CallStage.berth_kind | demi |
-| Fin de traversée (E.O.S.P.) / E.O. sea passage | jalon ARRIVAL.declared_at, sinon PortCall.ata | demi |
-| NOR remise / N.O.R. tendered | jalon NOR_TENDERED.declared_at | demi |
-| NOR reçue / N.O.R. received | contresignature TER du jalon NOR_TENDERED (MilestoneSignature.at) | demi |
-| Négociant (trader) / Trader | CallParty COM (kind TRADER / CHARTERER / SHIPPER / RECEIVER) | demi |
-| Agent / Agent | PortCall.agency | demi |
-| Inspecteur / Surveyor | CallParty INS active | demi |
-| Subrécargue / Supercargo | CallParty COM (kind SUPERCARGO / SUPERINTENDENT) | demi |
-| Déplacement (t) / Displacement (t) | — (à compléter sur le papier) | demi |
-| Tirant d'eau à l'arrivée (m) / Draft — arrival (m) | — (à compléter sur le papier) | demi |
-| Tirant d'eau au départ (m) / Draft — departure (m) | — (à compléter sur le papier) | demi |
-| Produit 1 / Product 1 | Measurement.product, sinon PortCall.product | demi |
-| Produit 2 / Product 2 | Measurement.product | demi |
-| Produit 3 / Product 3 | Measurement.product | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Port en lourd (t) / Deadweight (t) | Vessel.dwt | demi |
-| Temps de pompage prévu (h) / Planned pump time (h) | PortCall.planned_pump_hours | demi |
-| Référence du lot / Batch reference | PortCall.batch_reference | demi |
+| N° / No. (`n`) | nombre — calcul `add(ifblank(prev.n, 0), 1)` (toutes les lignes) | — |
+| Du / From (`start`) | date et heure | — |
+| Au / To (`end`) | date et heure | — |
+| Durée / Elapsed (`elapsed`) | durée h:mm — calcul `elapsed(start, end)` | — |
+| Opération / Operation | liste ouverte (18 suggestions) | — |
+| Observations / Comments / remarks | texte | — |
 
-**Section (tableau) — B · Activités standard / B · Standard activities**
+Lignes préremplies : jalons du registre (declared_at, emitter_label) et contresignatures ; durée = au − du, calculée pour les lignes ajoutées ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre) ; pied fixe : Temps total à quai / Total time alongside · ALL_FAST → LAST_LINE.
 
-Colonnes : N° / No. · Du / From · Au / To · Durée / Elapsed · Opération / Operation · Observations / Comments / remarks.
+Note de section : Les activités standard viennent du registre. Une activité ajoutée par l'émetteur (inspection, échantillonnage, attente…) prend la suite, numérotée et sa durée calculée ; elle est marquée sur le document comme absente du registre. / The standard activities come from the registry. An activity added by the issuer (inspection, sampling, waiting…) follows them, numbered and its duration computed; the document marks it as absent from the registry.
 
-Lignes préremplies : jalons du registre (declared_at, emitter_label) et contresignatures ; durée = au − du ; lignes vierges ajoutées : 0.
+**Section (tableau `stops`) — C · Activités non standard et arrêts / C · Non-standard activities and stoppages**
 
-**Section (tableau) — C · Activités non standard et arrêts / C · Non-standard activities and stoppages**
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| N° / No. (`n`) | nombre — calcul `add(ifblank(prev.n, 0), 1)` (toutes les lignes) | — |
+| Du / From (`start`) | date et heure | — |
+| Au / To (`end`) | date et heure | — |
+| Durée / Elapsed (`elapsed`) | durée h:mm — calcul `elapsed(start, end)` | total |
+| Retard compté / Delay counted (`counted`) | durée h:mm | total |
+| Imputable à / Attributable to (`side`) | liste : navire · terre · tiers · météo | — |
+| Description / Description | liste ouverte (17 suggestions) | — |
 
-Colonnes : N° / No. · Du / From · Au / To · Durée / Elapsed · Retard compté / Delay counted · Imputable à / Attributable to · Description / Description.
+Lignes préremplies : reports.interruptions : jalons INTERRUPTION_START/END, InterruptionCause.attributable_to ; retard compté = durée des interruptions à cause établie contradictoirement ; durée et totaux calculés ; lignes vierges ajoutées : 2 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre) ; ordre d'impression : colonne « Du ».
 
-Lignes préremplies : reports.interruptions : jalons INTERRUPTION_START/END, InterruptionCause.attributable_to ; retard compté = durée des interruptions à cause établie contradictoirement ; lignes vierges ajoutées : 2.
-
-Note de section : Le retard compté est pré-rempli pour les interruptions dont la cause est établie contradictoirement ; une interruption contestée ou tacite est laissée à l'appréciation des signataires. / The delay counted is pre-filled for the stoppages whose cause is established contradictorily; a contested or tacit stoppage is left to the signatories.
+Note de section : Le retard compté est pré-rempli pour les interruptions dont la cause est établie contradictoirement ; une interruption contestée ou tacite est laissée à l'appréciation des signataires. Les lignes suivent l'ordre des heures ; la durée et les totaux sont calculés. / The delay counted is pre-filled for the stoppages whose cause is established contradictorily; a contested or tacit stoppage is left to the signatories. The rows follow the order of the times; the duration and the totals are computed.
 
 **Section (tableau) — D · Quantités et performance / D · Quantities and performance**
 
 Colonnes : Produit / Product · Quantité B/L / B/L quantity · Quantité bord / Ship quantity · Quantité terre / Shore quantity · Débit moyen / Average rate · Débit requis / Required rate · Pression moyenne / Average pressure.
 
-Lignes préremplies : Measurement BL / FINAL (valeurs bord et terre), débit moyen = quantité terre ÷ temps net, débit requis = quantité ÷ temps de pompage prévu, pression = journal de pompage ; lignes vierges ajoutées : 0.
+Lignes préremplies : Measurement BL / FINAL (valeurs bord et terre), débit moyen = quantité terre ÷ temps net, débit requis = quantité ÷ temps de pompage prévu, pression = journal de pompage ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — E · Récapitulatif des temps / E · Time summary**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Début de l'opération / Operation started | PortCall.t0 | demi |
-| Fin de l'opération / Operation completed | PortCall.t1 | demi |
-| Temps total à quai / Total time alongside | ALL_FAST → LAST_LINE | demi |
-| Total des retards comptés / Total delays counted | section C | demi |
-| Temps net d'opération / Total net operating time | (T1 − T0) − retards comptés | demi |
-| Temps de pompage prévu (h) / Planned pump time (h) | PortCall.planned_pump_hours | demi |
-| Attente en rade / Waiting at anchorage | reports.time_sheet : ATB − ATA | demi |
-| Validité de l'annonce (facturation) / Validity of the announcement (billing) | PortCall.validity_days, created_at, valid_until | demi |
-| Dépassement de la validité (h) / Overrun of the validity (h) | PortCall.billing_basis() | demi |
-| Temps de planche utilisé — selon charte-partie / Laytime used — per charter-party | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Début de l'opération / Operation started (`t0`) | PortCall.t0 | date et heure | demi |
+| Fin de l'opération / Operation completed (`t1`) | PortCall.t1 | date et heure | demi |
+| Temps total à quai / Total time alongside | ALL_FAST → LAST_LINE | texte | demi |
+| Total des retards comptés (h) / Total delays counted (h) (`counted`) | section C : somme des retards comptés | nombre — calcul `ifblank(hours(sum(stops.counted)), 0)` | demi |
+| dont imputables à terre (h) / of which attributable to shore (h) | section C : retards comptés imputables à terre | nombre — calcul `ifblank(hours(sumif(stops.counted, stops.side, 'SHORE')), 0)` | demi |
+| Temps net d'opération (h) / Total net operating time (h) | (fin − début de l'opération) − retards comptés | nombre — calcul `sub(hours(elapsed(t0, t1)), counted)` | demi |
+| Temps de pompage prévu (h) / Planned pump time (h) | PortCall.planned_pump_hours | texte | demi |
+| Attente en rade / Waiting at anchorage | reports.time_sheet : ATB − ATA | texte | demi |
+| Validité de l'annonce (facturation) / Validity of the announcement (billing) | PortCall.validity_days, created_at, valid_until | texte | demi |
+| Dépassement de la validité (h) / Overrun of the validity (h) | PortCall.billing_basis() | texte | demi |
+| Temps de planche utilisé — selon charte-partie / Laytime used — per charter-party | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Le décompte du temps de planche et des surestaries suit la charte-partie et les BIMCO Laytime Definitions for Charter Parties 2013 ; la plateforme fournit les heures contradictoires, jamais le décompte. / Laytime and demurrage follow the charter-party and the BIMCO Laytime Definitions for Charter Parties 2013; the platform supplies the contradictory times, never the count.
 
 **Section (champs) — F · Exclusions, commentaires et remarques / F · Exclusions, comments and remarks**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Ce time sheet n'inclut pas / This time sheet does not include | — (à compléter sur le papier) | pleine |
-| Commentaires et remarques / Comments and remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Ce time sheet n'inclut pas / This time sheet does not include | — (à compléter sur le papier) | texte | pleine |
+| Commentaires et remarques / Comments and remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : NAV — Pour le navire / For ship · INS — Pour l'inspecteur / For surveyor · AGE — Pour l'agent / For agent · TER — Pour le terminal / For shore
 
@@ -261,56 +284,88 @@ Note de section : Le décompte du temps de planche et des surestaries suit la ch
 
 Partie émettrice : TER — Terminal / dépôt. Standard : Structure des journaux de pompage des terminaux ; ISGOTT, 6e édition (surveillance du transfert) / Structure of the terminal pumping logs; ISGOTT, 6th edition (monitoring of the transfer). Rôles émetteurs : NAV, TER. Type de document : `PUMPING_LOG`. Répond à : `M1:1.11`, `M2:2.11`. Offert : toujours. Orientation : paysage. Objet : Le journal de pompage tenu par le navire et par le terminal, relevé par relevé, avec l'écart terre − bord et le seuil d'arrêt pour investigation.
 
+Saisie au registre depuis la page du formulaire : un relevé de pompage.
+
 **Section (champs) — Feuille Terre — bac récepteur / livreur / Sheet Shore — receiving / delivering tank**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Citerne / bac / Tank | PumpingLogSheet.tank | demi |
-| Produit / Product | PumpingLogSheet.product | demi |
-| Niveau de départ (mm) / Start dip (mm) | PumpingLogSheet.start_level_mm | demi |
-| Niveau d'arrêt prévu (mm) / Expected stop dip (mm) | PumpingLogSheet.expected_stop_level_mm | demi |
-| Quantité par mètre (m³/m) / Quantity per metre (m³/m) | PumpingLogSheet.m3_per_metre | demi |
-| Densité (t/m³) / VCF / Density (t/m³) / VCF | PumpingLogSheet.density, vcf | demi |
-| Tonnes par mètre / Tons per metre | m³/m × densité × VCF | demi |
-| Quantité prévue (m³ / t) / Planned quantity (m³ / t) | PumpingLogSheet.planned_quantity_m3, planned_quantity_mt | demi |
-| Débit / pression attendus / Expected rate / pressure | PumpingLogSheet.expected_rate_m3h, expected_pressure_bar | demi |
-| Début / fin estimés / Estimated start / completion | PumpingLogSheet.estimated_start, estimated_completion | demi |
-| Niveau d'arrêt réel (mm) / volume final (m³) / Actual stop dip (mm) / final volume (m³) | PumpingLogSheet.actual_stop_level_mm, final_volume_m3 | demi |
-| Ouverte par / Opened by | PumpingLogSheet.opened_label | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Citerne / bac / Tank | PumpingLogSheet.tank | texte | demi |
+| Produit / Product | PumpingLogSheet.product | texte | demi |
+| Niveau de départ (mm) / Start dip (mm) (`start_dip`) | PumpingLogSheet.start_level_mm | nombre | demi |
+| Niveau d'arrêt prévu (mm) / Expected stop dip (mm) | PumpingLogSheet.expected_stop_level_mm | nombre | demi |
+| Quantité par mètre (m³/m) / Quantity per metre (m³/m) (`m3_per_m`) | PumpingLogSheet.m3_per_metre | nombre | demi |
+| Densité (t/m³) / Density (t/m³) (`density`) | PumpingLogSheet.density | nombre | demi |
+| VCF / VCF (`vcf`) | PumpingLogSheet.vcf | nombre | demi |
+| Tonnes par mètre / Tons per metre | m³/m × densité × VCF | nombre — calcul `mul(m3_per_m, density, ifblank(vcf, 1))` | demi |
+| Quantité prévue (m³) / Planned quantity (m³) (`planned_m3`) | PumpingLogSheet.planned_quantity_m3 | nombre | demi |
+| Quantité prévue (t) / Planned quantity (t) (`planned_t`) | PumpingLogSheet.planned_quantity_mt, sinon m³ × densité × VCF | nombre — calcul `mul(planned_m3, density, ifblank(vcf, 1))` (saisie possible) | demi |
+| Débit / pression attendus / Expected rate / pressure | PumpingLogSheet.expected_rate_m3h, expected_pressure_bar | texte | demi |
+| Début / fin estimés / Estimated start / completion | PumpingLogSheet.estimated_start, estimated_completion | texte | demi |
+| Niveau d'arrêt réel (mm) / volume final (m³) / Actual stop dip (mm) / final volume (m³) | PumpingLogSheet.actual_stop_level_mm, final_volume_m3 | texte | demi |
+| Ouverte par / Opened by | PumpingLogSheet.opened_label | texte | demi |
 
 **Section (champs) — Feuille Bord — citernes / Sheet Ship — cargo tanks**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Citerne / bac / Tank | PumpingLogSheet.tank | texte | demi |
+| Produit / Product | PumpingLogSheet.product | texte | demi |
+| Niveau de départ (mm) / Start dip (mm) | PumpingLogSheet.start_level_mm | nombre | demi |
+| Niveau d'arrêt prévu (mm) / Expected stop dip (mm) | PumpingLogSheet.expected_stop_level_mm | nombre | demi |
+| Quantité par mètre (m³/m) / Quantity per metre (m³/m) | PumpingLogSheet.m3_per_metre | nombre | demi |
+| Densité (t/m³) / Density (t/m³) | PumpingLogSheet.density | nombre | demi |
+| VCF / VCF | PumpingLogSheet.vcf | nombre | demi |
+| Tonnes par mètre / Tons per metre | m³/m × densité × VCF | nombre | demi |
+| Quantité prévue (m³) / Planned quantity (m³) | PumpingLogSheet.planned_quantity_m3 | nombre | demi |
+| Quantité prévue (t) / Planned quantity (t) | PumpingLogSheet.planned_quantity_mt, sinon m³ × densité × VCF | nombre | demi |
+| Débit / pression attendus / Expected rate / pressure | PumpingLogSheet.expected_rate_m3h, expected_pressure_bar | texte | demi |
+| Début / fin estimés / Estimated start / completion | PumpingLogSheet.estimated_start, estimated_completion | texte | demi |
+| Niveau d'arrêt réel (mm) / volume final (m³) / Actual stop dip (mm) / final volume (m³) | PumpingLogSheet.actual_stop_level_mm, final_volume_m3 | texte | demi |
+| Ouverte par / Opened by | PumpingLogSheet.opened_label | texte | demi |
+
+**Section (tableau `readings`) — Relevés horaires — bord et terre / Hourly readings — ship and shore**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Citerne / bac / Tank | PumpingLogSheet.tank | demi |
-| Produit / Product | PumpingLogSheet.product | demi |
-| Niveau de départ (mm) / Start dip (mm) | PumpingLogSheet.start_level_mm | demi |
-| Niveau d'arrêt prévu (mm) / Expected stop dip (mm) | PumpingLogSheet.expected_stop_level_mm | demi |
-| Quantité par mètre (m³/m) / Quantity per metre (m³/m) | PumpingLogSheet.m3_per_metre | demi |
-| Densité (t/m³) / VCF / Density (t/m³) / VCF | PumpingLogSheet.density, vcf | demi |
-| Tonnes par mètre / Tons per metre | m³/m × densité × VCF | demi |
-| Quantité prévue (m³ / t) / Planned quantity (m³ / t) | PumpingLogSheet.planned_quantity_m3, planned_quantity_mt | demi |
-| Débit / pression attendus / Expected rate / pressure | PumpingLogSheet.expected_rate_m3h, expected_pressure_bar | demi |
-| Début / fin estimés / Estimated start / completion | PumpingLogSheet.estimated_start, estimated_completion | demi |
-| Niveau d'arrêt réel (mm) / volume final (m³) / Actual stop dip (mm) / final volume (m³) | PumpingLogSheet.actual_stop_level_mm, final_volume_m3 | demi |
-| Ouverte par / Opened by | PumpingLogSheet.opened_label | demi |
+| Heure / Time (`at`) | date et heure (jj/mm hh:mm) | — |
+| Pression terre (bar) / Shore pressure (bar) (`shore_p`) | nombre | moyenne |
+| Niveau terre (mm) / Shore dip (mm) (`shore_dip`) | nombre | — |
+| Reçu / livré terre (m³) / Shore moved (m³) (`shore_moved`) | nombre — calcul `ifblank(mul(div(abs(sub(shore_dip, ifblank(above.shore_dip, start_dip))), 1000), m3_per_m), sub(shore_cum, above.shore_cum))` (saisie possible) | — |
+| Cumul terre (m³) / Shore cumulated (m³) (`shore_cum`) | nombre — calcul `add(ifblank(above.shore_cum, 0), shore_moved)` (saisie possible) | dernière valeur |
+| Cumul terre (t) / Shore cumulated (t) (`shore_cum_t`) | nombre — calcul `mul(shore_cum, density, ifblank(vcf, 1))` (saisie possible) | dernière valeur |
+| Débit terre (m³/h) / Shore rate (m³/h) (`shore_rate`) | nombre — calcul `div(shore_moved, hours(elapsed(above.shore_cum.at, at)))` (saisie possible) | moyenne |
+| Livré / reçu bord (m³) / Ship moved (m³) (`ship_moved`) | nombre — calcul `sub(ship_cum, above.ship_cum)` (saisie possible) | — |
+| Cumul bord (m³) / Ship cumulated (m³) (`ship_cum`) | nombre — calcul `add(ifblank(above.ship_cum, 0), ship_moved)` (saisie possible) | dernière valeur |
+| Écart (m³) / Deviation (m³) (`dev`) | nombre — calcul `sub(ifsame(above.shore_cum.at, above.ship_cum.at, shore_moved), ship_moved)` | — |
+| Écart horaire (%) / Hourly deviation (%) | nombre — calcul `pct(ifsame(above.shore_cum.at, above.ship_cum.at, shore_moved), ship_moved)` | — |
+| Écart cumulé (%) / Cumulated deviation (%) | nombre — calcul `pct(shore_cum, ship_cum)` | — |
+| Observations / Remarks | texte | — |
 
-**Section (tableau) — Relevés horaires — bord et terre / Hourly readings — ship and shore**
+Lignes préremplies : PumpingLogEntry des deux côtés appariés par heure (measurements.compare_sides) ; écart = terre − bord ; sur les lignes ajoutées : quantité terre = (niveau − niveau précédent) ÷ 1000 × m³ par mètre de la feuille terre, sinon cumul − cumul du relevé précédent du même bord ; cumul = cumul précédent + quantité ; tonnes = m³ × densité × VCF ; débit = quantité ÷ temps écoulé depuis ce relevé ; écart horaire non calculé quand les deux bords ont pris leur relevé précédent sur des lignes différentes, écart cumulé toujours ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre) ; ordre d'impression : colonne « Heure ».
 
-Colonnes : Heure / Time · Pression terre (bar) / Shore pressure (bar) · Niveau terre (mm) / Shore dip (mm) · Reçu / livré terre (m³) / Shore moved (m³) · Cumul terre (m³) / Shore cumulated (m³) · Cumul terre (t) / Shore cumulated (t) · Débit terre (m³/h) / Shore rate (m³/h) · Livré / reçu bord (m³) / Ship moved (m³) · Cumul bord (m³) / Ship cumulated (m³) · Écart (m³) / Deviation (m³) · Écart horaire (%) / Hourly deviation (%) · Écart cumulé (%) / Cumulated deviation (%) · Observations / Remarks.
-
-Lignes préremplies : PumpingLogEntry des deux côtés appariés par heure (measurements.compare_sides) ; écart = terre − bord ; lignes vierges ajoutées : 0.
-
-Note de section : Arrêter le transfert pour investigation si l'écart dépasse 0.300 % (pratique des terminaux, tolérance du port) ; la plateforme signale, ne tranche pas. / Stop the transfer for investigation if the deviation exceeds 0.300% (terminal practice, the port's tolerance); the platform flags, never decides.
+Note de section : Arrêter le transfert pour investigation si l'écart dépasse 0.300 % (pratique des terminaux, tolérance du port) ; la plateforme signale (!), ne tranche pas. Sur une ligne ajoutée, saisir l'heure et le niveau du bac — ou les cumuls : la quantité reçue ou livrée, le cumul en m³ et en tonnes et le débit sont calculés avec le barème, la densité et le VCF de la feuille terre, depuis le relevé précédent du même bord ; une valeur saisie l'emporte. L'écart horaire ne compare pas des quantités de périodes différentes : quand les deux bords n'ont pas pris ensemble leur relevé précédent — après un relevé manqué —, il reste vide, et l'écart cumulé seul est comparé. / Stop the transfer for investigation if the deviation exceeds 0.300% (terminal practice, the port's tolerance); the platform flags (!), never decides. On an added row, type the time and the dip of the tank — or the cumulated quantities: the quantity received or delivered, the cumulated m³ and tonnes and the rate are computed with the calibration, the density and the VCF of the shore sheet, since the previous reading of the same side; a typed value wins. The hourly deviation does not compare quantities of different periods: when the two sides did not take their previous readings together — after a skipped reading — it stays empty, and the cumulated deviation alone is compared.
 
 **Section (champs) — Totaux / Totals**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Cumul terre (m³ / t) / Shore cumulated (m³ / t) | dernier relevé terre | demi |
-| Cumul bord (m³ / t) / Ship cumulated (m³ / t) | dernier relevé bord | demi |
-| Pression moyenne terre / bord (bar) / Average pressure shore / ship (bar) | moyenne des relevés | demi |
-| Débit moyen terre / bord (m³/h) / Average rate shore / ship (m³/h) | moyenne des relevés | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Cumul terre (m³) / Shore cumulated (m³) (`shore_total`) | dernier relevé terre (registre et lignes ajoutées) | nombre — calcul `last(readings.shore_cum)` | demi |
+| Cumul terre (t) / Shore cumulated (t) (`shore_total_t`) | dernier relevé terre | nombre — calcul `last(readings.shore_cum_t)` | demi |
+| Cumul bord (m³) / Ship cumulated (m³) (`ship_total`) | dernier relevé bord (registre et lignes ajoutées) | nombre — calcul `last(readings.ship_cum)` | demi |
+| Écart cumulé terre − bord (m³) / Cumulated deviation shore − ship (m³) | cumul terre − cumul bord, au dernier relevé pris par les deux bords | nombre — calcul `sub(lastwhere(readings.shore_cum, readings.ship_cum), lastwhere(readings.ship_cum, readings.shore_cum))` | demi |
+| Écart cumulé (%) / Cumulated deviation (%) | (cumul terre − cumul bord) ÷ cumul bord, au dernier relevé pris par les deux bords | nombre — calcul `pct(lastwhere(readings.shore_cum, readings.ship_cum), lastwhere(readings.ship_cum, readings.shore_cum))` | demi |
+| Écart cumulé relevé à / Cumulated deviation read at | heure du dernier relevé pris par les deux bords | date et heure — calcul `lastwhere(readings.at, readings.shore_cum, readings.ship_cum)` | demi |
+| Reste à transférer (m³) / Remaining to transfer (m³) (`remaining_m3`) | quantité prévue de la feuille terre − cumul terre | nombre — calcul `sub(planned_m3, shore_total)` | demi |
+| Reste à transférer (t) / Remaining to transfer (t) | quantité prévue (t) − cumul terre (t) | nombre — calcul `sub(planned_t, shore_total_t)` | demi |
+| Durée du pompage relevé / Duration of the pumping logged | dernier relevé − premier relevé | durée h:mm — calcul `elapsed(first(readings.at), last(readings.at))` | demi |
+| Débit moyen terre (m³/h) / Average shore rate (m³/h) (`shore_rate_avg`) | moyenne des débits terre des relevés (registre et lignes ajoutées) | nombre — calcul `avg(readings.shore_rate)` | demi |
+| Fin estimée au débit moyen / Estimated completion at the average rate | dernier relevé terre + reste à transférer ÷ débit moyen terre | date et heure — calcul `after(lastwhere(readings.at, readings.shore_cum), div(remaining_m3, shore_rate_avg))` | demi |
+| Pression moyenne terre (bar) / Average shore pressure (bar) | moyenne des pressions terre des relevés (registre et lignes ajoutées) | nombre — calcul `avg(readings.shore_p)` | demi |
+| Pression moyenne bord (bar) / Average ship pressure (bar) | moyenne des relevés bord du registre | texte | demi |
+| Débit moyen bord (m³/h) / Average ship rate (m³/h) | moyenne des relevés bord du registre | texte | demi |
+
+Note de section : L'écart cumulé compare les cumuls du dernier relevé que les deux bords ont pris à la même heure — pas le dernier de chacun : un relevé de la terre seule, une heure après celui du bord, ferait passer l'heure pompée pour un écart. Les moyennes de la terre sont celles des lignes du document, relevés du registre et lignes ajoutées ; celles du bord, qui n'a pas de colonne de pression ni de débit ici, viennent du registre. Le reste à transférer et la fin estimée supposent la quantité prévue de la feuille terre ; la fin estimée prolonge le débit moyen des relevés — une estimation, jamais un engagement. / The cumulated deviation compares the cumulated quantities of the last reading both sides took at the same hour — not the last of each: a reading of the shore alone, an hour after the ship's, would show the hour pumped as a deviation. The averages of the shore are those of the rows of the document, readings of the registry and rows added; those of the ship, which has no column for pressure or rate here, come from the registry. The remaining quantity and the estimated completion need the planned quantity of the shore sheet; the estimated completion extends the average rate of the readings — an estimate, never a commitment.
 
 **Signatures** : TER — Pour le terminal / For shore · NAV — Pour le navire / For ship · INS — Pour l'inspecteur / For surveyor
 
@@ -320,16 +375,16 @@ Partie émettrice : TER — Terminal / dépôt. Standard : Structure de l'ISGOTT
 
 **Section (champs) — Identification / Identification**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Produit / Product | PortCall.product | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Date et heure d'arrivée au poste (ATB) / Date and time of berthing (ATB) | PortCall.atb | demi |
-| Terminal / Terminal | CallParty TER active (Organization.name) | demi |
-| Liste de contrôle en ligne / On-line checklist | SafetyChecklist.version, status, signed_at | demi |
-| Intervalle des vérifications répétées (h) / Interval of the repetitive checks (h) | SafetyChecklist.repeat_interval_h | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Date et heure d'arrivée au poste (ATB) / Date and time of berthing (ATB) | PortCall.atb | texte | demi |
+| Terminal / Terminal | CallParty TER active (Organization.name) | texte | demi |
+| Liste de contrôle en ligne / On-line checklist | SafetyChecklist.version, status, signed_at | texte | demi |
+| Intervalle des vérifications répétées (h) / Interval of the repetitive checks (h) | SafetyChecklist.repeat_interval_h | texte | demi |
 
 **Section (liste de contrôle) — Partie 1A — Navire : vérifications avant l'arrivée / Part 1A — Tanker: checks pre-arrival**
 
@@ -408,16 +463,16 @@ Note de section : (R) : point répété pendant les opérations à l'intervalle 
 
 **Section (champs) — Partie 5A — Accords écrits de la réunion pré-transfert / Part 5A — Written agreements of the pre-transfer conference**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Débit initial / maximal / de fin (m³/h) / Initial / maximum / topping-off rate (m³/h) | SafetyCheckAnswer.value (point 5A.1) | demi |
-| Pression maximale au collecteur (bar) / Maximum manifold pressure (bar) | SafetyCheckAnswer.value (point 5A.2) | demi |
-| Température maximale du produit (°C) / Maximum product temperature (°C) | SafetyCheckAnswer.value (point 5A.3) | demi |
-| Temps de fermeture des vannes bord / terre (s) / Ship / shore valve closure time (s) | SafetyCheckAnswer.value (point 5A.4) | pleine |
-| Séquence des citernes et des bacs ; échantillonnage et jaugeage / Tank and shore tank sequence; sampling and gauging | SafetyCheckAnswer.value (point 5A.5) | pleine |
-| Limites d'interruption : vent (nd), houle (m), foudre, visibilité / Stop limits: wind (kn), swell (m), lightning, visibility | SafetyCheckAnswer.value (point 5A.6) | pleine |
-| Canal VHF principal / de secours ; langue / Primary / backup VHF channel; language | SafetyCheckAnswer.value (point 5A.7) | pleine |
-| Intervalle des vérifications répétées (h) / Interval of the repetitive checks (h) | SafetyCheckAnswer.value (point 5A.8) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Débit initial / maximal / de fin (m³/h) / Initial / maximum / topping-off rate (m³/h) | SafetyCheckAnswer.value (point 5A.1) | texte | demi |
+| Pression maximale au collecteur (bar) / Maximum manifold pressure (bar) | SafetyCheckAnswer.value (point 5A.2) | texte | demi |
+| Température maximale du produit (°C) / Maximum product temperature (°C) | SafetyCheckAnswer.value (point 5A.3) | texte | demi |
+| Temps de fermeture des vannes bord / terre (s) / Ship / shore valve closure time (s) | SafetyCheckAnswer.value (point 5A.4) | texte | pleine |
+| Séquence des citernes et des bacs ; échantillonnage et jaugeage / Tank and shore tank sequence; sampling and gauging | SafetyCheckAnswer.value (point 5A.5) | texte | pleine |
+| Limites d'interruption : vent (nd), houle (m), foudre, visibilité / Stop limits: wind (kn), swell (m), lightning, visibility | SafetyCheckAnswer.value (point 5A.6) | texte | pleine |
+| Canal VHF principal / de secours ; langue / Primary / backup VHF channel; language | SafetyCheckAnswer.value (point 5A.7) | texte | pleine |
+| Intervalle des vérifications répétées (h) / Interval of the repetitive checks (h) | SafetyCheckAnswer.value (point 5A.8) | texte | pleine |
 
 **Section (liste de contrôle) — Partie 6 — Vérifications répétées pendant et après le transfert / Part 6 — Repetitive checks during and after the transfer**
 
@@ -437,7 +492,7 @@ Note de section : (R) : point répété pendant les opérations à l'intervalle 
 
 Colonnes : Côté / Side · Signataire / Signed by · Heure (UTC) / Time (UTC) · Sceau / Seal.
 
-Lignes préremplies : SafetyChecklistSignature ; lignes vierges ajoutées : 0.
+Lignes préremplies : SafetyChecklistSignature ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Déclaration / Declaration**
 
@@ -456,16 +511,16 @@ Partie émettrice : TER — Terminal / dépôt. Standard : Code BLU de l'OMI (r�
 
 **Section (champs) — Identification / Identification**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Produit / Product | PortCall.product | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Date et heure d'arrivée au poste (ATB) / Date and time of berthing (ATB) | PortCall.atb | demi |
-| Terminal / Terminal | CallParty TER active (Organization.name) | demi |
-| Liste de contrôle en ligne / On-line checklist | SafetyChecklist.version, status, signed_at | demi |
-| Intervalle des vérifications répétées (h) / Interval of the repetitive checks (h) | SafetyChecklist.repeat_interval_h | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Date et heure d'arrivée au poste (ATB) / Date and time of berthing (ATB) | PortCall.atb | texte | demi |
+| Terminal / Terminal | CallParty TER active (Organization.name) | texte | demi |
+| Liste de contrôle en ligne / On-line checklist | SafetyChecklist.version, status, signed_at | texte | demi |
+| Intervalle des vérifications répétées (h) / Interval of the repetitive checks (h) | SafetyChecklist.repeat_interval_h | texte | demi |
 
 **Section (liste de contrôle) — Partie 1 — Navire : vérifications avant les opérations / Part 1 — Ship: checks before the operations**
 
@@ -542,16 +597,16 @@ Partie émettrice : TER — Terminal / dépôt. Standard : Recueil de directives
 
 **Section (champs) — Identification / Identification**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Produit / Product | PortCall.product | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Date et heure d'arrivée au poste (ATB) / Date and time of berthing (ATB) | PortCall.atb | demi |
-| Terminal / Terminal | CallParty TER active (Organization.name) | demi |
-| Liste de contrôle en ligne / On-line checklist | SafetyChecklist.version, status, signed_at | demi |
-| Intervalle des vérifications répétées (h) / Interval of the repetitive checks (h) | SafetyChecklist.repeat_interval_h | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Date et heure d'arrivée au poste (ATB) / Date and time of berthing (ATB) | PortCall.atb | texte | demi |
+| Terminal / Terminal | CallParty TER active (Organization.name) | texte | demi |
+| Liste de contrôle en ligne / On-line checklist | SafetyChecklist.version, status, signed_at | texte | demi |
+| Intervalle des vérifications répétées (h) / Interval of the repetitive checks (h) | SafetyChecklist.repeat_interval_h | texte | demi |
 
 **Section (liste de contrôle) — Partie A — Navire : vérifications avant les opérations / Part A — Ship: checks before the operations**
 
@@ -626,41 +681,41 @@ Partie émettrice : TER — Terminal / dépôt. Standard : ISGOTT, 6e édition, 
 
 **Section (champs) — Réunion / Meeting**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Terminal / Terminal | CallParty TER active (Organization.name) | demi |
-| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Date et heure / Date and time | — (à compléter sur le papier) | demi |
-| Produit / Product | PortCall.product | demi |
-| Quantité / Quantity | PortCall.quantity, PortCall.quantity_unit | demi |
-| Participants (nom, fonction) / Attendees (name, capacity) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Terminal / Terminal | CallParty TER active (Organization.name) | texte | demi |
+| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Date et heure / Date and time | — (à compléter sur le papier) | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Quantité / Quantity | PortCall.quantity, PortCall.quantity_unit | texte | demi |
+| Participants (nom, fonction) / Attendees (name, capacity) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (champs) — Paramètres de transfert convenus / Agreed transfer parameters**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Débit initial (m³/h) / Initial rate (m³/h) | — (à compléter sur le papier) | demi |
-| Débit maximal (m³/h) / Maximum rate (m³/h) | — (à compléter sur le papier) | demi |
-| Débit de fin / topping-off (m³/h) / Topping-off rate (m³/h) | — (à compléter sur le papier) | demi |
-| Pression maximale au collecteur (bar) / Maximum manifold pressure (bar) | — (à compléter sur le papier) | demi |
-| Température maximale (°C) / Maximum temperature (°C) | — (à compléter sur le papier) | demi |
-| Nombre de lignes / bras / Number of lines / arms | — (à compléter sur le papier) | demi |
-| Séquence des citernes bord / Ship tank sequence | — (à compléter sur le papier) | pleine |
-| Séquence des bacs terre / Shore tank sequence | — (à compléter sur le papier) | pleine |
-| Ballastage / déballastage simultané / Simultaneous ballast operations | — (à compléter sur le papier) | demi |
-| Échantillonnage (points, moments) / Sampling (points, times) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Débit initial (m³/h) / Initial rate (m³/h) | — (à compléter sur le papier) | texte | demi |
+| Débit maximal (m³/h) / Maximum rate (m³/h) | — (à compléter sur le papier) | texte | demi |
+| Débit de fin / topping-off (m³/h) / Topping-off rate (m³/h) | — (à compléter sur le papier) | texte | demi |
+| Pression maximale au collecteur (bar) / Maximum manifold pressure (bar) | — (à compléter sur le papier) | texte | demi |
+| Température maximale (°C) / Maximum temperature (°C) | — (à compléter sur le papier) | texte | demi |
+| Nombre de lignes / bras / Number of lines / arms | — (à compléter sur le papier) | texte | demi |
+| Séquence des citernes bord / Ship tank sequence | — (à compléter sur le papier) | texte | pleine |
+| Séquence des bacs terre / Shore tank sequence | — (à compléter sur le papier) | texte | pleine |
+| Ballastage / déballastage simultané / Simultaneous ballast operations | — (à compléter sur le papier) | texte | demi |
+| Échantillonnage (points, moments) / Sampling (points, times) | — (à compléter sur le papier) | texte | demi |
 
 **Section (champs) — Communication et urgence / Communication and emergency**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Canal VHF principal / de secours / Primary / backup VHF channel | — (à compléter sur le papier) | demi |
-| Signal d'arrêt d'urgence / Emergency stop signal | — (à compléter sur le papier) | demi |
-| Temps de fermeture des vannes (s) / Valve closure time (s) | — (à compléter sur le papier) | demi |
-| Procédure ESD testée à (heure) / ESD tested at (time) | jalon ESD_TEST.declared_at | demi |
-| Limites d'arrêt : vent (nd), houle (m), foudre, visibilité / Stop limits: wind (kn), swell (m), lightning, visibility | — (à compléter sur le papier) | pleine |
-| Personnes de permanence (navire / terminal) / Persons on duty (ship / terminal) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Canal VHF principal / de secours / Primary / backup VHF channel | — (à compléter sur le papier) | texte | demi |
+| Signal d'arrêt d'urgence / Emergency stop signal | — (à compléter sur le papier) | texte | demi |
+| Temps de fermeture des vannes (s) / Valve closure time (s) | — (à compléter sur le papier) | texte | demi |
+| Procédure ESD testée à (heure) / ESD tested at (time) | jalon ESD_TEST.declared_at | texte | demi |
+| Limites d'arrêt : vent (nd), houle (m), foudre, visibilité / Stop limits: wind (kn), swell (m), lightning, visibility | — (à compléter sur le papier) | texte | pleine |
+| Personnes de permanence (navire / terminal) / Persons on duty (ship / terminal) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Accord / Agreement**
 
@@ -675,45 +730,107 @@ Partie émettrice : TER — Terminal / dépôt. Standard : ISGOTT, 6e édition, 
 
 Partie émettrice : INS — Inspecteur et laboratoire. Standard : API MPMS chapitre 17.1 et 17.2 (inspection des cargaisons maritimes) ; EI HM 28 ; tables ASTM D1250 / API MPMS chapters 17.1 and 17.2 (marine cargo inspection); EI HM 28; ASTM D1250 tables. Rôles émetteurs : INS, NAV, TER. Type de document : `ULLAGE_REPORT`. Répond à : `M1:1.05`, `M1:1.15`, `M2:2.05`, `M2:2.14`, `M3:3.14`. Offert : toujours. Orientation : paysage. Objet : Le relevé de jaugeage des citernes, avec les quantités bord, terre et inspecteur du registre.
 
+Saisie au registre depuis la page du formulaire : une citerne jaugée.
+
 **Section (champs) — Jaugeage / Gauging**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Nature / Kind | — (à compléter sur le papier) | liste : jaugeage initial · jaugeage final · OBQ — quantité à bord avant chargement · ROB — reste à bord après déchargement | demi |
+| Date et heure du jaugeage / Date and time of gauging | — (à compléter sur le papier) | date et heure | demi |
+| Méthode (ruban UTI, radar, ATG…) / Method (UTI tape, radar, ATG…) | — (à compléter sur le papier) | liste ouverte (5 suggestions) | demi |
+| Table de correction du volume (VCF) / Volume correction table (VCF) (`vcf_table`) | — (à compléter sur le papier) | liste : table 54B — produits raffinés (essences, kérosènes, gazoles, fiouls) · table 54A — pétroles bruts | demi |
+| Tirant d'eau AV / AR (m) / Draft fwd / aft (m) | — (à compléter sur le papier) | texte | demi |
+| Gîte / assiette / List / trim | — (à compléter sur le papier) | texte | demi |
+| Inspecteur / Surveyor | CallParty INS active (Organization.name) | texte | demi |
+| Facteur d'expérience navire (VEF) / Vessel experience factor (VEF) | — (à compléter sur le papier) | nombre | demi |
+
+**Section (tableau `tanks`) — Citernes / Tanks**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Produit / Product | PortCall.product | demi |
-| Nature / Kind | — (à compléter sur le papier) | demi |
-| Date et heure du jaugeage / Date and time of gauging | — (à compléter sur le papier) | demi |
-| Méthode (ruban UTI, radar, ATG…) / Method (UTI tape, radar, ATG…) | — (à compléter sur le papier) | demi |
-| Tirant d'eau AV / AR (m) / Draft fwd / aft (m) | — (à compléter sur le papier) | demi |
-| Gîte / assiette / List / trim | — (à compléter sur le papier) | demi |
-| Inspecteur / Surveyor | CallParty INS active (Organization.name) | demi |
-| Facteur d'expérience navire (VEF) / Vessel experience factor (VEF) | — (à compléter sur le papier) | demi |
+| Citerne / Tank | texte | — |
+| Creux / innage (m) / Ullage / innage (m) | nombre | — |
+| Température (°C) / Temperature (°C) (`temp`) | nombre | — |
+| Eau libre (m) / Free water (m) | nombre | — |
+| Eau libre (m³) / Free water (m³) (`water`) | nombre | total |
+| Densité @15 °C / API / Density @15 °C / API (`density`) | nombre | — |
+| TOV (m³) / TOV (m³) (`tov`) | nombre | total |
+| GOV (m³) / GOV (m³) (`gov`) | nombre — calcul `sub(tov, ifblank(water, 0))` (saisie possible) | total |
+| VCF / VCF (`vcf`) | nombre — calcul `vcf(vcf_table, density, temp)` (saisie possible) | — |
+| GSV (m³) / GSV (m³) (`gsv`) | nombre — calcul `mul(gov, vcf)` (saisie possible) | total |
+| Masse (t) / Mass (t) (`weight`) | nombre — calcul `mul(gsv, tm3(density))` (saisie possible) | total |
 
-**Section (tableau) — Citernes / Tanks**
+Lignes préremplies : saisie de l'émetteur ; GOV = TOV − eau libre, VCF de la table choisie (54A ou 54B, ASTM D1250-80) avec la température et la densité à 15 °C, GSV = GOV × VCF et masse = GSV × densité, calculés quand ils ne sont pas saisis ; totaux calculés ; lignes vierges ajoutées : 14 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
-Colonnes : Citerne / Tank · Creux / innage (m) / Ullage / innage (m) · Température (°C) / Temperature (°C) · Eau libre (m) / Free water (m) · Densité @15 °C / API / Density @15 °C / API · TOV (m³) / TOV (m³) · GOV (m³) / GOV (m³) · VCF / VCF · GSV (m³) / GSV (m³) · Masse (t) / Weight (t).
+Note de section : Calculs selon API MPMS ch. 11 et 12 : quand ils ne sont pas saisis, le GOV est le TOV moins l'eau libre, le VCF est celui de la table choisie plus haut (54B produits raffinés, 54A pétroles bruts — ASTM D1250-80, densité prise à 0,5 kg/m³ près, température à 0,05 °C près, quatre décimales), le GSV est le GOV × VCF et la masse le GSV × densité (t/m³, dans le vide). Une valeur saisie l'emporte toujours ; sans table choisie, aucun VCF n'est supposé. Les totaux et leurs conversions sont reportés ci-dessous. / Calculations under API MPMS ch. 11 and 12: when they are not typed, the GOV is the TOV less the free water, the VCF is that of the table chosen above (54B refined products, 54A crude oils — ASTM D1250-80, density taken to 0.5 kg/m³, temperature to 0.05 °C, four decimals), the GSV is GOV × VCF and the mass GSV × density (t/m³, in vacuum). A typed value always wins; with no table chosen, no VCF is supposed. The totals and their conversions are carried below.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 14.
+**Section (tableau) — Citernes bord relevées au registre — Jaugeage initial — Gasoil 10 ppm / Ship tanks read in the registry — Jaugeage initial — Gasoil 10 ppm**
 
-Note de section : Calculs selon API MPMS ch. 11 et 12 (tables ASTM D1250) ; totaux reportés dans la section des quantités. / Calculations under API MPMS ch. 11 and 12 (ASTM D1250 tables); totals carried to the quantities section.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Citerne / Tank | texte | — |
+| Creux / innage (m) / Ullage / innage (m) | nombre | — |
+| Température (°C) / Temperature (°C) (`temp`) | nombre | — |
+| Eau libre (m) / Free water (m) | nombre | — |
+| Eau libre (m³) / Free water (m³) (`water`) | nombre | total |
+| Densité @15 °C / API / Density @15 °C / API (`density`) | nombre | — |
+| TOV (m³) / TOV (m³) (`tov`) | nombre | total |
+| GOV (m³) / GOV (m³) (`gov`) | nombre — calcul `sub(tov, ifblank(water, 0))` (saisie possible) | total |
+| VCF / VCF (`vcf`) | nombre — calcul `vcf(vcf_table, density, temp)` (saisie possible) | — |
+| GSV (m³) / GSV (m³) (`gsv`) | nombre — calcul `mul(gov, vcf)` (saisie possible) | total |
+| Masse (t) / Mass (t) (`weight`) | nombre — calcul `mul(gsv, tm3(density))` (saisie possible) | total |
+
+Lignes préremplies : TankReading validées par l'inspecteur (measurements.current_readings) ; eau libre (m³) = TOV − GOV du registre ; totaux calculés ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : non.
+
+Note de section : Relevés saisis au registre par le bord ou le terminal et validés par l'inspecteur ; une citerne s'ajoute au registre, pas ici. / Readings entered in the registry by the ship or the terminal and validated by the surveyor; a tank is added in the registry, not here.
+
+**Section (tableau) — Citernes terre relevées au registre — Jaugeage initial — Gasoil 10 ppm / Shore tanks read in the registry — Jaugeage initial — Gasoil 10 ppm**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Citerne / Tank | texte | — |
+| Creux / innage (m) / Ullage / innage (m) | nombre | — |
+| Température (°C) / Temperature (°C) (`temp`) | nombre | — |
+| Eau libre (m) / Free water (m) | nombre | — |
+| Eau libre (m³) / Free water (m³) (`water`) | nombre | total |
+| Densité @15 °C / API / Density @15 °C / API (`density`) | nombre | — |
+| TOV (m³) / TOV (m³) (`tov`) | nombre | total |
+| GOV (m³) / GOV (m³) (`gov`) | nombre — calcul `sub(tov, ifblank(water, 0))` (saisie possible) | total |
+| VCF / VCF (`vcf`) | nombre — calcul `vcf(vcf_table, density, temp)` (saisie possible) | — |
+| GSV (m³) / GSV (m³) (`gsv`) | nombre — calcul `mul(gov, vcf)` (saisie possible) | total |
+| Masse (t) / Mass (t) (`weight`) | nombre — calcul `mul(gsv, tm3(density))` (saisie possible) | total |
+
+Lignes préremplies : TankReading validées par l'inspecteur (measurements.current_readings) ; eau libre (m³) = TOV − GOV du registre ; totaux calculés ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : non.
+
+Note de section : Relevés saisis au registre par le bord ou le terminal et validés par l'inspecteur ; une citerne s'ajoute au registre, pas ici. / Readings entered in the registry by the ship or the terminal and validated by the surveyor; a tank is added in the registry, not here.
 
 **Section (tableau) — Quantités enregistrées au registre / Quantities recorded in the registry**
 
 Colonnes : Mesure / Measurement · Produit / Product · Unité / Unit · Bord / Ship · Terre / Shore · Inspecteur / Surveyor.
 
-Lignes préremplies : Measurement (kind, product, unit) et MeasurementValue courante par partie (value, temperature_c, density) ; lignes vierges ajoutées : 1.
+Lignes préremplies : Measurement (kind, product, unit) et MeasurementValue courante par partie (value, temperature_c, density) ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Totaux / Totals**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| TOV total (m³) / Total TOV (m³) | — (à compléter sur le papier) | demi |
-| Eau libre totale (m³) / Total free water (m³) | — (à compléter sur le papier) | demi |
-| GSV total (m³ @15 °C) / Total GSV (m³ @15 °C) | — (à compléter sur le papier) | demi |
-| Masse totale (t air) / Total weight (t in air) | — (à compléter sur le papier) | demi |
-| Écart bord/terre (%) / Ship/shore difference (%) | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| TOV total (m³) / Total TOV (m³) | somme des citernes saisies | nombre — calcul `sum(tanks.tov)` (saisie possible) | demi |
+| Eau libre totale (m³) / Total free water (m³) | somme des citernes saisies | nombre — calcul `sum(tanks.water)` (saisie possible) | demi |
+| GOV total (m³) / Total GOV (m³) | somme des citernes saisies | nombre — calcul `sum(tanks.gov)` (saisie possible) | demi |
+| GSV total (m³ @15 °C) / Total GSV (m³ @15 °C) (`gsv_total`) | somme des citernes saisies | nombre — calcul `sum(tanks.gsv)` (saisie possible) | demi |
+| Masse totale (t, dans le vide) / Total mass (t, in vacuum) (`mass`) | somme des masses des citernes : GSV × densité à 15 °C | nombre — calcul `sum(tanks.weight)` (saisie possible) | demi |
+| Poids total (t, dans l'air) / Total weight (t, in air) (`air`) | table 56, méthode courte : GSV × (densité − 0,0011), soit masse − 0,0011 × GSV total | nombre — calcul `sub(mass, mul(0.0011, gsv_total))` (saisie possible) | demi |
+| Tonnes longues / Long tons | poids dans l'air × 0,984206 | nombre — calcul `mul(air, 0.984206)` (saisie possible) | demi |
+| Facteur m³ @15 °C → barils US @60 °F (table 52) / Factor m³ @15 °C → US barrels @60 °F (table 52) (`t52`) | 6,293 par défaut ; une autre valeur se saisit | nombre — calcul `6.293` (saisie possible) | demi |
+| Barils US @60 °F / US barrels @60 °F | GSV total × facteur de la table 52 | nombre — calcul `mul(gsv_total, t52)` (saisie possible) | demi |
+| Écart bord/terre (%) / Ship/shore difference (%) | — (à compléter sur le papier) | nombre | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
+
+Note de section : La masse est dans le vide (GSV × densité à 15 °C) ; le poids dans l'air en est déduit par la méthode courte de la table 56 (densité − 0,0011). Le facteur de la table 52 dépend du produit : 6,293 est proposé, la valeur du certificat se saisit. / The mass is in vacuum (GSV × density at 15 °C); the weight in air is derived from it by the short method of table 56 (density − 0.0011). The factor of table 52 depends on the product: 6.293 is offered, the figure of the certificate is typed.
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Officier de quart / chef de cargaison / Chief officer · TER — Terminal / Terminal
 
@@ -723,30 +840,38 @@ Partie émettrice : TER — Terminal / dépôt. Standard : ISGOTT, 6e édition (
 
 **Section (champs) — Raccordement / Connection**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Produit / Product | PortCall.product | demi |
-| Terminal / Terminal | CallParty TER active (Organization.name) | demi |
-| Type : flexibles ☐ bras de chargement ☐ / Type: hoses ☐ loading arms ☐ | — (à compléter sur le papier) | demi |
-| Réduction au collecteur / Manifold reducer | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Terminal / Terminal | CallParty TER active (Organization.name) | texte | demi |
+| Type de raccordement / Type of connection | — (à compléter sur le papier) | liste : flexibles · bras de chargement · flexibles et bras | demi |
+| Réduction au collecteur / Manifold reducer | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Lignes / Lines**
 
-Colonnes : N° / No. · Identifiant flexible / bras / Hose / arm id · Diamètre (po) / Size (in) · Dernier essai de pression (date, bar) / Last pressure test (date, bar) · Connecté le / Connected at · Déconnecté le / Disconnected at · Vidangé / purgé / Drained / purged.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| N° / No. | texte | — |
+| Identifiant flexible / bras / Hose / arm id | texte | — |
+| Diamètre (po) / Size (in) | nombre | — |
+| Dernier essai de pression (date, bar) / Last pressure test (date, bar) | texte | — |
+| Connecté le / Connected at (`on`) | date et heure | — |
+| Déconnecté le / Disconnected at (`off`) | date et heure | — |
+| Vidangé / purgé / Drained / purged | liste : oui · non · sans objet | — |
 
-Lignes préremplies : jalons HOSES_CONNECTED et HOSES_DISCONNECTED (declared_at) pour la ligne 1 ; lignes vierges ajoutées : 5.
+Lignes préremplies : jalons HOSES_CONNECTED et HOSES_DISCONNECTED (declared_at) pour la ligne 1 ; lignes vierges ajoutées : 5 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Contrôles / Checks**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Joints et boulonnage vérifiés / Gaskets and bolting checked | — (à compléter sur le papier) | demi |
-| Mise à la masse / joint isolant / Bonding / insulating flange | — (à compléter sur le papier) | demi |
-| Essai d'étanchéité en pression (bar, durée) / Leak test under pressure (bar, duration) | — (à compléter sur le papier) | demi |
-| Supports et rayon de courbure conformes / Supports and bend radius compliant | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Joints et boulonnage vérifiés / Gaskets and bolting checked | — (à compléter sur le papier) | texte | demi |
+| Mise à la masse / joint isolant / Bonding / insulating flange | — (à compléter sur le papier) | texte | demi |
+| Essai d'étanchéité en pression (bar, durée) / Leak test under pressure (bar, duration) | — (à compléter sur le papier) | texte | demi |
+| Supports et rayon de courbure conformes / Supports and bend radius compliant | — (à compléter sur le papier) | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : TER — Terminal / Terminal · NAV — Navire / Ship
 
@@ -754,30 +879,41 @@ Lignes préremplies : jalons HOSES_CONNECTED et HOSES_DISCONNECTED (declared_at)
 
 Partie émettrice : AGE — Agence maritime. Standard : Usage maritime — réserve de droits, sans reconnaissance de responsabilité / Maritime practice — reservation of rights without admission of liability. Rôles émetteurs : AGE, INS, NAV, PRE, TER. Type de document : `PROTEST`. Répond à : `M1:1.19`, `M4:4.09`, `MB1:B1.17`, `MB2:B2.19`, `MG1:G1.14`, `MR1:R1.12`. Offert : toujours. Orientation : portrait. Objet : La lettre de protestation d'une partie, avec réserve de droits et accusé de réception.
 
+Versions prêtes (faits du registre) : Attente de poste et retard / Waiting for berth and delay · Arrêts des opérations (faits du registre) / Stoppages of the operations (facts of the registry) · Écart de quantité bord / terre (mesures du registre) / Ship / shore quantity difference (measurements of the registry) · Débit de pompage insuffisant (journal de pompage) / Slow pumping rate (pumping log).
+
 **Section (champs) — Expéditeur et destinataire / From and to**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| De (organisation, rôle, nom) / From (organisation, role, name) | — (à compléter sur le papier) | texte | pleine |
+| Destinataire — partie de l'escale / Recipient — party of the call (`recipient`) | CallParty actives de l'escale ; le destinataire choisi est appelé à accuser réception en ligne | liste : Douanes, immigration et santé (démo) — Douanes, immigration, santé · Agence maritime (démo) — Agence maritime · Autorité portuaire (démo) — Autorité portuaire · Autorité portuaire (démo) — Capitainerie · Armateur / affréteur (démo) — Armateur / affréteur … (15) | demi |
+| Autre destinataire ou copie à (organisation, rôle) / Other recipient or copy to (organisation, role) | — (à compléter sur le papier) | texte | demi |
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Escale / Call | PortCall.reference | texte | demi |
+| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Date / Date | — (à compléter sur le papier) | date | demi |
+| Objet / Subject (`subject`) | — (à compléter sur le papier) | liste ouverte (12 suggestions) | pleine |
+
+**Section (texte) — Protestation / Protest**
+
+> Je soussigné proteste par la présente contre les faits suivants, constatés lors de l'escale référencée, et me réserve, au nom de mes mandants, tous droits de recours pour les pertes, retards et dommages qui en résulteraient.
+>
+> *I, the undersigned, hereby protest against the following facts, observed during the referenced call, and reserve, on behalf of my principals, all rights of recourse for any loss, delay or damage arising therefrom.*
+
+
+**Section (tableau `facts`) — Faits constatés / Facts observed**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| De (organisation, rôle, nom) / From (organisation, role, name) | — (à compléter sur le papier) | pleine |
-| À (organisation, rôle) / To (organisation, role) | — (à compléter sur le papier) | pleine |
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Escale / Call | PortCall.reference | demi |
-| Poste / Berth | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Date / Date | — (à compléter sur le papier) | demi |
+| Date et heure / Date and time (`at`) | date et heure | — |
+| Fait constaté / Fact observed (`fact`) | texte | — |
+| Référence au registre (jalon, mesure, document) / Registry reference (milestone, measurement, document) (`ref`) | texte | — |
 
-**Section (texte) — Objet et faits / Subject and facts**
+Lignes préremplies : aucune ; lignes vierges ajoutées : 3 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre) ; ordre d'impression : colonne « Date et heure ».
 
-> Objet : ______________________________________________
->
-> *Subject: ______________________________________________*
+Note de section : Un fait par ligne, dans l'ordre des heures. Les versions prêtes du formulaire reprennent les faits du registre : attente, arrêts, écarts de quantité, débit. / One fact per row, in the order of the times. The ready-made versions of the form take the facts from the registry: waiting, stoppages, quantity differences, rate.
 
-> Je soussigné proteste par la présente contre les faits suivants, constatés lors de l'escale référencée, et me réserve, au nom de mes mandants, tous droits de recours pour les pertes, retards et dommages qui en résulteraient :
->
-> *I, the undersigned, hereby protest against the following facts, observed during the referenced call, and reserve, on behalf of my principals, all rights of recourse for any loss, delay or damage arising therefrom:*
-
-> Faits (dates, heures, références des jalons du registre) : ________________________________________________________________
->
-> *Facts (dates, times, references of the registry milestones): ________________________________________________________________*
+**Section (texte) — Réserves / Reservations**
 
 > La présente lettre ne constitue ni une reconnaissance de responsabilité ni une renonciation à un droit.
 >
@@ -786,13 +922,15 @@ Partie émettrice : AGE — Agence maritime. Standard : Usage maritime — rése
 
 **Section (champs) — Réception / Receipt**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Reçue le (date, heure) / Received on (date, time) | — (à compléter sur le papier) | demi |
-| Par (nom, fonction) / By (name, capacity) | — (à compléter sur le papier) | demi |
-| Observations du destinataire (« reçu sous réserve »…) / Recipient's remarks (“received under protest”…) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Reçue le (date, heure) / Received on (date, time) | — (à compléter sur le papier) | date et heure | demi |
+| Par (nom, fonction) / By (name, capacity) | — (à compléter sur le papier) | texte | demi |
+| Observations du destinataire (« reçu sous réserve »…) / Recipient's remarks (“received under protest”…) | — (à compléter sur le papier) | texte | pleine |
 
-**Signatures** : AGE — Expéditeur / Issuer · TER — Destinataire — reçu / Recipient — received
+Note de section : Le destinataire choisi parmi les parties de l'escale signe en ligne : sa signature vaut accusé de réception, et il peut l'assortir d'une réserve. / The recipient chosen among the parties of the call signs on line: its signature is the acknowledgement of receipt, and it may add a reservation to it.
+
+**Signatures** : AGE — Expéditeur / Issuer · sur papier — Destinataire — reçu / Recipient — received (le bloc suit la saisie : l'émetteur, puis le destinataire choisi)
 
 ## 6.13 `FAL` — Formulaires FAL — déclaration générale et liste d'équipage / FAL forms — general declaration and crew list
 
@@ -800,25 +938,25 @@ Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI,
 
 **Section (champs) — FAL 1 — Déclaration générale / FAL form 1 — General declaration**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom et type du navire / Name and type of ship | Vessel.name, Vessel.vessel_type | demi |
-| Numéro OMI / IMO number | Vessel.imo | demi |
-| Indicatif d'appel / Call sign | Vessel.call_sign | demi |
-| Numéro du voyage / Voyage number | PortCall.voyage_number | demi |
-| Port d'arrivée / de départ / Port of arrival / departure | Port.name, Port.code | demi |
-| Date et heure d'arrivée / de départ / Date and time of arrival / departure | PortCall.ata, sinon PortCall.eta | demi |
-| Pavillon / Flag State of ship | Vessel.flag | demi |
-| Nom du capitaine / Name of master | — (à compléter sur le papier) | demi |
-| Dernier port d'escale / prochain port / Last port of call / next port of call | PortCall.last_port, PortCall.next_port | demi |
-| Certificat d'immatriculation (port, date, numéro) / Certificate of registry (port, date, number) | — (à compléter sur le papier) | demi |
-| Jauge brute / nette / Gross / net tonnage | — (à compléter sur le papier) | demi |
-| Position du navire dans le port / Position of the ship in the port | PortCall.berth ou zone de l'étape en cours | demi |
-| Brève description du voyage / Brief particulars of voyage | — (à compléter sur le papier) | pleine |
-| Brève description de la cargaison / Brief description of the cargo | PortCall.product, quantity, quantity_unit | pleine |
-| Nombre de membres d'équipage / passagers / Number of crew / passengers | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
-| Agent du navire (nom, coordonnées) / Ship's agent (name, contact details) | PortCall.agency (Organization.name) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom et type du navire / Name and type of ship | Vessel.name, Vessel.vessel_type | texte | demi |
+| Numéro OMI / IMO number | Vessel.imo | texte | demi |
+| Indicatif d'appel / Call sign | Vessel.call_sign | texte | demi |
+| Numéro du voyage / Voyage number | PortCall.voyage_number | texte | demi |
+| Port d'arrivée / de départ / Port of arrival / departure | Port.name, Port.code | texte | demi |
+| Date et heure d'arrivée / de départ / Date and time of arrival / departure | PortCall.ata, sinon PortCall.eta | texte | demi |
+| Pavillon / Flag State of ship | Vessel.flag | texte | demi |
+| Nom du capitaine / Name of master | — (à compléter sur le papier) | texte | demi |
+| Dernier port d'escale / prochain port / Last port of call / next port of call | PortCall.last_port, PortCall.next_port | texte | demi |
+| Certificat d'immatriculation (port, date, numéro) / Certificate of registry (port, date, number) | — (à compléter sur le papier) | texte | demi |
+| Jauge brute / nette / Gross / net tonnage | — (à compléter sur le papier) | texte | demi |
+| Position du navire dans le port / Position of the ship in the port | PortCall.berth ou zone de l'étape en cours | texte | demi |
+| Brève description du voyage / Brief particulars of voyage | — (à compléter sur le papier) | texte | pleine |
+| Brève description de la cargaison / Brief description of the cargo | PortCall.product, quantity, quantity_unit | texte | pleine |
+| Nombre de membres d'équipage / passagers / Number of crew / passengers | — (à compléter sur le papier) | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
+| Agent du navire (nom, coordonnées) / Ship's agent (name, contact details) | PortCall.agency (Organization.name) | texte | pleine |
 
 Note de section : Documents joints : FAL 2 déclaration de cargaison, FAL 3 provisions de bord, FAL 4 effets de l'équipage, FAL 5 liste d'équipage, FAL 6 liste des passagers, FAL 7 marchandises dangereuses, déclaration maritime de santé. / Attached documents: FAL 2 cargo declaration, FAL 3 ship's stores, FAL 4 crew's effects, FAL 5 crew list, FAL 6 passenger list, FAL 7 dangerous goods manifest, maritime declaration of health.
 
@@ -826,7 +964,7 @@ Note de section : Documents joints : FAL 2 déclaration de cargaison, FAL 3 prov
 
 Colonnes : N° / No. · Nom de famille / Family name · Prénoms / Given names · Fonction / Rank or rating · Nationalité / Nationality · Date et lieu de naissance / Date and place of birth · Pièce d'identité (nature, numéro) / Identity document (nature, number).
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 12.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 12 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 Note de section : Les formulaires FAL sont déposés au guichet unique de l'État ; la plateforme les prépare et conserve la preuve du dépôt (document « preuve de dépôt FAL »), elle ne les transmet pas (règle d'or : aucune formalité FAL reproduite). / FAL forms are filed with the State's single window; the platform prepares them and keeps the proof of filing (document “proof of FAL filing”), it does not transmit them (golden rule: no FAL formality reproduced).
 
@@ -838,16 +976,16 @@ Partie émettrice : SUR — Sûreté. Standard : Code ISPS, partie B, appendice 
 
 **Section (champs) — Parties / Parties**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom du navire / Name of ship | Vessel.name | demi |
-| Port d'immatriculation / Port of registry | — (à compléter sur le papier) | demi |
-| Numéro OMI / IMO number | Vessel.imo | demi |
-| Installation portuaire / Name of port facility | Port.name, poste ou zone de l'étape en cours | demi |
-| Validité : du / au / Valid from / to | — (à compléter sur le papier) | demi |
-| Activités couvertes / Activities covered | PortCall.product | demi |
-| Niveau de sûreté du navire / Security level for the ship | — (à compléter sur le papier) | demi |
-| Niveau de sûreté de l'installation / Security level for the port facility | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom du navire / Name of ship | Vessel.name | texte | demi |
+| Port d'immatriculation / Port of registry | — (à compléter sur le papier) | texte | demi |
+| Numéro OMI / IMO number | Vessel.imo | texte | demi |
+| Installation portuaire / Name of port facility | Port.name, poste ou zone de l'étape en cours | texte | demi |
+| Validité : du / au / Valid from / to | — (à compléter sur le papier) | texte | demi |
+| Activités couvertes / Activities covered | PortCall.product | texte | demi |
+| Niveau de sûreté du navire / Security level for the ship | — (à compléter sur le papier) | texte | demi |
+| Niveau de sûreté de l'installation / Security level for the port facility | — (à compléter sur le papier) | texte | demi |
 
 **Section (liste de contrôle) — Responsabilités convenues (ISPS, partie B, appendice 1) / Agreed responsibilities (ISPS Code, part B, appendix 1)**
 
@@ -871,10 +1009,10 @@ Note de section : Les signataires certifient que les mesures et dispositions de 
 
 **Section (champs) — Contacts de sûreté (24 h) / Security contacts (24 h)**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Agent de sûreté de l'installation (PFSO) / Port facility security officer (PFSO) | — (à compléter sur le papier) | pleine |
-| Agent de sûreté du navire (SSO) / Ship security officer (SSO) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Agent de sûreté de l'installation (PFSO) / Port facility security officer (PFSO) | — (à compléter sur le papier) | texte | pleine |
+| Agent de sûreté du navire (SSO) / Ship security officer (SSO) | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : SUR — Agent de sûreté de l'installation portuaire (PFSO) / Port facility security officer (PFSO) · NAV — Agent de sûreté du navire (SSO) / capitaine / Ship security officer (SSO) / master
 
@@ -884,19 +1022,19 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Règlement sanitaire 
 
 **Section (champs) — Navire / Ship**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom du navire / Name of ship | Vessel.name | demi |
-| Numéro OMI / IMO number | Vessel.imo | demi |
-| Pavillon / Flag | Vessel.flag | demi |
-| Port d'arrivée / Port of arrival | Port.name | demi |
-| Date / Date | PortCall.ata, sinon PortCall.eta | demi |
-| Venant de / allant à / From / to | PortCall.last_port, PortCall.next_port | demi |
-| Nom du capitaine / Master's name | — (à compléter sur le papier) | demi |
-| Jauge brute / Gross tonnage | — (à compléter sur le papier) | demi |
-| Certificat de contrôle sanitaire / d'exemption valide (lieu, date) / Valid sanitation control / exemption certificate (place, date) | — (à compléter sur le papier) | pleine |
-| Nombre de membres d'équipage / de passagers / Number of crew / passengers | — (à compléter sur le papier) | demi |
-| Ports d'escale depuis le début du voyage, avec dates / Ports of call since the start of the voyage, with dates | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom du navire / Name of ship | Vessel.name | texte | demi |
+| Numéro OMI / IMO number | Vessel.imo | texte | demi |
+| Pavillon / Flag | Vessel.flag | texte | demi |
+| Port d'arrivée / Port of arrival | Port.name | texte | demi |
+| Date / Date | PortCall.ata, sinon PortCall.eta | texte | demi |
+| Venant de / allant à / From / to | PortCall.last_port, PortCall.next_port | texte | demi |
+| Nom du capitaine / Master's name | — (à compléter sur le papier) | texte | demi |
+| Jauge brute / Gross tonnage | — (à compléter sur le papier) | texte | demi |
+| Certificat de contrôle sanitaire / d'exemption valide (lieu, date) / Valid sanitation control / exemption certificate (place, date) | — (à compléter sur le papier) | texte | pleine |
+| Nombre de membres d'équipage / de passagers / Number of crew / passengers | — (à compléter sur le papier) | texte | demi |
+| Ports d'escale depuis le début du voyage, avec dates / Ports of call since the start of the voyage, with dates | — (à compléter sur le papier) | texte | pleine |
 
 **Section (liste de contrôle) — Questions sanitaires (répondre oui ou non) / Health questions (answer yes or no)**
 
@@ -931,23 +1069,23 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Circulaire OMI MEPC.1
 
 **Section (champs) — Navire et escale / Ship and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom du navire / Name of ship | Vessel.name | demi |
-| Numéro OMI / IMO number | Vessel.imo | demi |
-| Pavillon / Flag State | Vessel.flag | demi |
-| Heure d'arrivée prévue / Estimated time of arrival | PortCall.eta | demi |
-| Heure de départ prévue / Estimated time of departure | PortCall.etd | demi |
-| Dernier port d'escale / prochain port / Last port of call / next port | PortCall.last_port, PortCall.next_port | demi |
-| Dernier port et date de dépôt des déchets / Last port and date of waste delivery | — (à compléter sur le papier) | demi |
-| Agent / Agent | PortCall.agency (Organization.name) | demi |
-| Dépôt : tout ☐ une partie ☐ aucun ☐ / Delivering: all ☐ some ☐ none ☐ | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom du navire / Name of ship | Vessel.name | texte | demi |
+| Numéro OMI / IMO number | Vessel.imo | texte | demi |
+| Pavillon / Flag State | Vessel.flag | texte | demi |
+| Heure d'arrivée prévue / Estimated time of arrival | PortCall.eta | texte | demi |
+| Heure de départ prévue / Estimated time of departure | PortCall.etd | texte | demi |
+| Dernier port d'escale / prochain port / Last port of call / next port | PortCall.last_port, PortCall.next_port | texte | demi |
+| Dernier port et date de dépôt des déchets / Last port and date of waste delivery | — (à compléter sur le papier) | texte | demi |
+| Agent / Agent | PortCall.agency (Organization.name) | texte | demi |
+| Dépôt / Delivering | — (à compléter sur le papier) | liste : tout · une partie · aucun | demi |
 
 **Section (tableau) — Type et quantité de déchets / Type and amount of waste**
 
 Colonnes : Type / Type · À déposer (m³) / To be delivered (m³) · Capacité de stockage max. (m³) / Max. storage capacity (m³) · Quantité conservée à bord (m³) / Amount retained on board (m³) · Port de dépôt du reste / Port of delivery of remaining waste · Quantité estimée produite d'ici le prochain port (m³) / Estimated amount generated before next port (m³).
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 0.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 Note de section : Modèle de l'appendice 1 de la circulaire OMI MEPC.1/Circ.834/Rev.1 ; à transmettre au moins 24 h avant l'arrivée au prestataire et à l'autorité portuaire. / Model of appendix 1 of IMO circular MEPC.1/Circ.834/Rev.1; to be sent at least 24 h before arrival to the provider and the port authority.
 
@@ -966,16 +1104,16 @@ Partie émettrice : PRE — Prestataires. Standard : Structure du Ship to Ship T
 
 **Section (champs) — Opération STS / STS operation**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire (ce dossier) / Vessel (this file) | Vessel.name, Vessel.imo | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call → Vessel.name, imo, PortCall.reference | demi |
-| Zone STS / STS area | PortCall.berth ou zone de l'étape en cours | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
-| Prestataire STS / POAC / STS provider / POAC | CallParty PRE active (Organization.name) | demi |
-| Mouillage ou en route / At anchor or under way | — (à compléter sur le papier) | demi |
-| Limites météo convenues (vent, houle) / Agreed weather limits (wind, swell) | — (à compléter sur le papier) | demi |
-| Défenses et flexibles (type, certificats) / Fenders and hoses (type, certificates) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire (ce dossier) / Vessel (this file) | Vessel.name, Vessel.imo | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call → Vessel.name, imo, PortCall.reference | texte | demi |
+| Zone STS / STS area | PortCall.berth ou zone de l'étape en cours | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
+| Prestataire STS / POAC / STS provider / POAC | CallParty PRE active (Organization.name) | texte | demi |
+| Mouillage ou en route / At anchor or under way | — (à compléter sur le papier) | texte | demi |
+| Limites météo convenues (vent, houle) / Agreed weather limits (wind, swell) | — (à compléter sur le papier) | texte | demi |
+| Défenses et flexibles (type, certificats) / Fenders and hoses (type, certificates) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (liste de contrôle) — Liste 1 — Avant l'opération (compatibilité, plan, notifications) / Checklist 1 — Before operations (compatibility, plan, notifications)**
 
@@ -1030,37 +1168,37 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Résolution OMI A.960
 
 **Section (champs) — Navire / Ship's particulars**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom du navire / Ship's name | Vessel.name | demi |
-| Indicatif / Call sign | Vessel.call_sign | demi |
-| Date / Date | PortCall.ata, sinon PortCall.eta | demi |
-| Déplacement (t) / Displacement (t) | — (à compléter sur le papier) | demi |
-| Port en lourd (t) / Deadweight (t) | Vessel.dwt | demi |
-| Année de construction / Year built | Vessel.built_year | demi |
-| Longueur hors tout (m) / Length overall (m) | Vessel.loa_m | demi |
-| Largeur (m) / Breadth (m) | Vessel.beam_m | demi |
-| Tirant d'eau AV / AR (m) / Draft fwd / aft (m) | — (à compléter sur le papier) | demi |
-| Tirant d'air (m) / Air draft (m) | — (à compléter sur le papier) | demi |
-| Type d'ancre ; chaîne (maillons) / Anchor type; chain (shackles) | — (à compléter sur le papier) | demi |
-| Propulseur d'étrave / arrière (kW) / Bow / stern thruster (kW) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom du navire / Ship's name | Vessel.name | texte | demi |
+| Indicatif / Call sign | Vessel.call_sign | texte | demi |
+| Date / Date | PortCall.ata, sinon PortCall.eta | texte | demi |
+| Déplacement (t) / Displacement (t) | — (à compléter sur le papier) | texte | demi |
+| Port en lourd (t) / Deadweight (t) | Vessel.dwt | texte | demi |
+| Année de construction / Year built | Vessel.built_year | texte | demi |
+| Longueur hors tout (m) / Length overall (m) | Vessel.loa_m | texte | demi |
+| Largeur (m) / Breadth (m) | Vessel.beam_m | texte | demi |
+| Tirant d'eau AV / AR (m) / Draft fwd / aft (m) | — (à compléter sur le papier) | texte | demi |
+| Tirant d'air (m) / Air draft (m) | — (à compléter sur le papier) | texte | demi |
+| Type d'ancre ; chaîne (maillons) / Anchor type; chain (shackles) | — (à compléter sur le papier) | texte | demi |
+| Propulseur d'étrave / arrière (kW) / Bow / stern thruster (kW) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Propulsion et vitesses de manœuvre / Propulsion and manoeuvring speeds**
 
 Colonnes : Allure / Order · Tours/min / RPM · Vitesse chargé (nd) / Speed loaded (kn) · Vitesse lège (nd) / Speed ballast (kn).
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 0.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Appareil à gouverner et équipements / Steering and equipment**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Type de machine ; puissance maximale (kW) / Engine type; maximum power (kW) | — (à compléter sur le papier) | demi |
-| Hélice (pas fixe / variable, sens de rotation) / Propeller (fixed / CPP, direction of rotation) | — (à compléter sur le papier) | demi |
-| Angle maximal de barre ; temps bâbord-tribord (s) / Maximum rudder angle; hard-over to hard-over time (s) | — (à compléter sur le papier) | demi |
-| Délai machine : arrêt → arrière toute (s) / Engine: stop to full astern (s) | — (à compléter sur le papier) | demi |
-| Équipements vérifiés : ancres, indicateur de barre, gyrocompas, radars, VHF, loch, écho-sondeur, AIS, corne / Equipment checked: anchors, rudder indicator, gyro, radars, VHF, speed log, echo sounder, AIS, whistle | — (à compléter sur le papier) | pleine |
-| Particularités de manœuvre / Manoeuvring peculiarities | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Type de machine ; puissance maximale (kW) / Engine type; maximum power (kW) | — (à compléter sur le papier) | texte | demi |
+| Hélice (pas fixe / variable, sens de rotation) / Propeller (fixed / CPP, direction of rotation) | — (à compléter sur le papier) | texte | demi |
+| Angle maximal de barre ; temps bâbord-tribord (s) / Maximum rudder angle; hard-over to hard-over time (s) | — (à compléter sur le papier) | texte | demi |
+| Délai machine : arrêt → arrière toute (s) / Engine: stop to full astern (s) | — (à compléter sur le papier) | texte | demi |
+| Équipements vérifiés : ancres, indicateur de barre, gyrocompas, radars, VHF, loch, écho-sondeur, AIS, corne / Equipment checked: anchors, rudder indicator, gyro, radars, VHF, speed log, echo sounder, AIS, whistle | — (à compléter sur le papier) | texte | pleine |
+| Particularités de manœuvre / Manoeuvring peculiarities | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : Modèle de la fiche pilote de l'annexe 2 de la résolution OMI A.960(23) ; l'échange d'informations capitaine-pilote se fait à l'embarquement. / Model of the pilot card of annex 2 to IMO resolution A.960(23); the master-pilot exchange takes place on boarding.
 
@@ -1072,17 +1210,17 @@ Partie émettrice : PRE — Prestataires. Standard : MARPOL, annexe VI, appendic
 
 **Section (champs) — Livraison de soutes / Bunker delivery**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom et numéro OMI du navire receveur / Name and IMO number of receiving ship | Vessel.name, Vessel.imo | demi |
-| Port / Port | Port.name | demi |
-| Date de début de la livraison / Date of commencement of delivery | — (à compléter sur le papier) | demi |
-| Fournisseur (nom, adresse, téléphone) / Supplier (name, address, telephone) | CallParty PRE active (Organization.name) | pleine |
-| Produit(s) / Product name(s) | — (à compléter sur le papier) | demi |
-| Quantité (tonnes métriques) / Quantity (metric tons) | — (à compléter sur le papier) | demi |
-| Masse volumique à 15 °C (kg/m³) / Density at 15 °C (kg/m³) | — (à compléter sur le papier) | demi |
-| Teneur en soufre (% m/m) / Sulphur content (% m/m) | — (à compléter sur le papier) | demi |
-| Échantillon MARPOL (numéro du scellé) / MARPOL sample (seal number) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom et numéro OMI du navire receveur / Name and IMO number of receiving ship | Vessel.name, Vessel.imo | texte | demi |
+| Port / Port | Port.name | texte | demi |
+| Date de début de la livraison / Date of commencement of delivery | — (à compléter sur le papier) | texte | demi |
+| Fournisseur (nom, adresse, téléphone) / Supplier (name, address, telephone) | CallParty PRE active (Organization.name) | texte | pleine |
+| Produit(s) / Product name(s) | — (à compléter sur le papier) | texte | demi |
+| Quantité (tonnes métriques) / Quantity (metric tons) | — (à compléter sur le papier) | texte | demi |
+| Masse volumique à 15 °C (kg/m³) / Density at 15 °C (kg/m³) | — (à compléter sur le papier) | texte | demi |
+| Teneur en soufre (% m/m) / Sulphur content (% m/m) | — (à compléter sur le papier) | texte | demi |
+| Échantillon MARPOL (numéro du scellé) / MARPOL sample (seal number) | — (à compléter sur le papier) | texte | demi |
 
 **Section (texte) — Déclaration du fournisseur / Supplier's declaration**
 
@@ -1101,55 +1239,55 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
-| Produit / Produit | ServiceRequest.data[product] | demi |
-| Rapport SIRE 2.0 / CDI — date et observations en cours / Rapport SIRE 2.0 / CDI — date et observations en cours | ServiceRequest.data[inspection] | demi |
-| Trois dernières cargaisons / Trois dernières cargaisons | ServiceRequest.data[last_cargoes] | demi |
-| Résultat du vetting interne et conditions proposées / Résultat du vetting interne et conditions proposées | ServiceRequest.data[vetting_result] | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
+| Produit / Produit | ServiceRequest.data[product] | texte | demi |
+| Rapport SIRE 2.0 / CDI — date et observations en cours / Rapport SIRE 2.0 / CDI — date et observations en cours | ServiceRequest.data[inspection] | texte | demi |
+| Trois dernières cargaisons / Trois dernières cargaisons | ServiceRequest.data[last_cargoes] | texte | demi |
+| Résultat du vetting interne et conditions proposées / Résultat du vetting interne et conditions proposées | ServiceRequest.data[vetting_result] | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Acceptation du navire / Vessel acceptance**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Rapport SIRE / CDI pris en compte (date) / SIRE / CDI report considered (date) | — (à compléter sur le papier) | demi |
-| Validité de l'acceptation / Validity of the acceptance | — (à compléter sur le papier) | demi |
-| Conditions d'exploitation imposées / Operating conditions imposed | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Rapport SIRE / CDI pris en compte (date) / SIRE / CDI report considered (date) | — (à compléter sur le papier) | texte | demi |
+| Validité de l'acceptation / Validity of the acceptance | — (à compléter sur le papier) | texte | demi |
+| Conditions d'exploitation imposées / Operating conditions imposed | — (à compléter sur le papier) | texte | pleine |
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code GTK3TRAMWB — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code RK6PMHEA9P — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1170,50 +1308,50 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Feu vert / Green light**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Données navire et certificats vérifiés par / Vessel data and certificates checked by | — (à compléter sur le papier) | demi |
-| Contrôle des listes de sanctions confirmé le / Sanctions screening confirmed on | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Données navire et certificats vérifiés par / Vessel data and certificates checked by | — (à compléter sur le papier) | texte | demi |
+| Contrôle des listes de sanctions confirmé le / Sanctions screening confirmed on | — (à compléter sur le papier) | texte | demi |
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code ZSW69NC2QS — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code WJUJ22T28T — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1234,55 +1372,55 @@ Partie émettrice : APO — Autorité portuaire. Standard : Acte écrit de la d�
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
-| Créneau souhaité — début / Créneau souhaité — début | ServiceRequest.data[window_from] | demi |
-| Tirant d'eau à l'arrivée (m) / Tirant d'eau à l'arrivée (m) | ServiceRequest.data[arrival_draft] | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
+| Créneau souhaité — début / Créneau souhaité — début | ServiceRequest.data[window_from] | texte | demi |
+| Tirant d'eau à l'arrivée (m) / Tirant d'eau à l'arrivée (m) | ServiceRequest.data[arrival_draft] | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Poste attribué / Berth assigned | Authorization.berth | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Poste attribué / Berth assigned | Authorization.berth | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Attribution de poste et de créneau / Berth and slot assignment**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Poste ou zone attribué / Berth or area assigned | Authorization.berth | demi |
-| Créneau attribué (de / à) / Slot assigned (from / to) | — (à compléter sur le papier) | demi |
-| Tirant d'eau maximal admis (m) / Maximum draft admitted (m) | — (à compléter sur le papier) | demi |
-| Conditions d'accostage / Berthing conditions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Poste ou zone attribué / Berth or area assigned | Authorization.berth | texte | demi |
+| Créneau attribué (de / à) / Slot assigned (from / to) | — (à compléter sur le papier) | texte | demi |
+| Tirant d'eau maximal admis (m) / Maximum draft admitted (m) | — (à compléter sur le papier) | texte | demi |
+| Conditions d'accostage / Berthing conditions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code T58JTUFAAK — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code NHNTZ65AHW — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1303,56 +1441,56 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
-| Mouvement / Mouvement | ServiceRequest.data[movement] | demi |
-| Heure souhaitée / Heure souhaitée | ServiceRequest.data[requested_time] | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
+| Mouvement / Mouvement | ServiceRequest.data[movement] | texte | demi |
+| Heure souhaitée / Heure souhaitée | ServiceRequest.data[requested_time] | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Autorisation de mouvement / Movement authorization**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Mouvement (de / à) / Movement (from / to) | — (à compléter sur le papier) | demi |
-| Heure autorisée / Authorized time | — (à compléter sur le papier) | demi |
-| Pilote / Pilot | — (à compléter sur le papier) | demi |
-| Remorqueurs / Tugs | — (à compléter sur le papier) | demi |
-| Lamaneurs / Mooring gang | — (à compléter sur le papier) | demi |
-| Conditions (visibilité, vent, marée) / Conditions (visibility, wind, tide) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Mouvement (de / à) / Movement (from / to) | — (à compléter sur le papier) | texte | demi |
+| Heure autorisée / Authorized time | — (à compléter sur le papier) | texte | demi |
+| Pilote / Pilot | — (à compléter sur le papier) | texte | demi |
+| Remorqueurs / Tugs | — (à compléter sur le papier) | texte | demi |
+| Lamaneurs / Mooring gang | — (à compléter sur le papier) | texte | demi |
+| Conditions (visibilité, vent, marée) / Conditions (visibility, wind, tide) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code 5ANH3TTF69 — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code RTAWJVS8TD — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1373,55 +1511,55 @@ Partie émettrice : ADM — Douanes, immigration, santé. Standard : Acte écrit
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
-| Équipage à bord / Équipage à bord | ServiceRequest.data[crew] | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
+| Équipage à bord / Équipage à bord | ServiceRequest.data[crew] | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Libre pratique / Free pratique**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Déclaration maritime de santé reçue le / Maritime declaration of health received on | — (à compléter sur le papier) | demi |
-| Inspection sanitaire : non requise ☐ réalisée ☐ / Health inspection: not required ☐ carried out ☐ | — (à compléter sur le papier) | demi |
-| Certificat de contrôle sanitaire du navire (validité) / Ship sanitation certificate (validity) | — (à compléter sur le papier) | demi |
-| Mesures sanitaires prescrites / Health measures prescribed | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Déclaration maritime de santé reçue le / Maritime declaration of health received on | — (à compléter sur le papier) | texte | demi |
+| Inspection sanitaire / Health inspection | — (à compléter sur le papier) | liste : non requise · réalisée | demi |
+| Certificat de contrôle sanitaire du navire (validité) / Ship sanitation certificate (validity) | — (à compléter sur le papier) | texte | demi |
+| Mesures sanitaires prescrites / Health measures prescribed | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : Règlement sanitaire international (2005), articles 27 et 28 : la libre pratique est accordée sur la base de la déclaration maritime de santé, sauf inspection. / International Health Regulations (2005), articles 27 and 28: free pratique is granted on the maritime declaration of health unless an inspection is required.
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code 9MDPY3NZ4P — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code GK8X5DHKRX — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1442,59 +1580,65 @@ Partie émettrice : ADM — Douanes, immigration, santé. Standard : Acte écrit
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
-| Liste d'équipage déposée au guichet unique / Liste d'équipage déposée au guichet unique | ServiceRequest.data[crew_list] | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
+| Liste d'équipage déposée au guichet unique / Liste d'équipage déposée au guichet unique | ServiceRequest.data[crew_list] | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Formalités douanières et d'immigration — arrivée / Customs and immigration formalities — arrival**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Déclaration générale (FAL 1) reçue le / General declaration (FAL 1) received on | — (à compléter sur le papier) | demi |
-| Liste d'équipage (FAL 5) visée / Crew list (FAL 5) endorsed | — (à compléter sur le papier) | demi |
-| Provisions de bord (FAL 3) et effets (FAL 4) contrôlés / Ship's stores (FAL 3) and crew's effects (FAL 4) checked | — (à compléter sur le papier) | demi |
-| Laissez-passer à terre délivrés (nombre) / Shore passes issued (number) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Déclaration générale (FAL 1) reçue le / General declaration (FAL 1) received on | — (à compléter sur le papier) | texte | demi |
+| Liste d'équipage (FAL 5) visée / Crew list (FAL 5) endorsed | — (à compléter sur le papier) | texte | demi |
+| Provisions de bord (FAL 3) et effets (FAL 4) contrôlés / Ship's stores (FAL 3) and crew's effects (FAL 4) checked | — (à compléter sur le papier) | texte | demi |
+| Laissez-passer à terre délivrés (nombre) / Shore passes issued (number) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Scellés relevés et apposés / Seals removed and applied**
 
-Colonnes : Local / magasin / Store / compartment · N° de scellé / Seal number · Apposé ☐ / relevé ☐ / Applied ☐ / removed ☐ · Heure / Time · Agent / Officer.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Local / magasin / Store / compartment | texte | — |
+| N° de scellé / Seal number | texte | — |
+| Apposé ☐ / relevé ☐ / Applied ☐ / removed ☐ | liste : apposé · relevé | — |
+| Heure / Time | texte | — |
+| Agent / Officer | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 5.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 5 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code BPBFSE5GNM — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code H2N2FFH7M4 — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -1515,49 +1659,49 @@ Partie émettrice : ADM — Douanes, immigration, santé. Standard : Acte écrit
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Formalités de sortie / Outward formalities**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Prochain port / Next port | — (à compléter sur le papier) | demi |
-| Déclaration de sortie n° / Outward declaration no. | — (à compléter sur le papier) | demi |
-| Manifeste de sortie / cargaison déclarée / Outward manifest / cargo declared | — (à compléter sur le papier) | demi |
-| Scellés contrôlés à la sortie / Seals checked on departure | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Prochain port / Next port | — (à compléter sur le papier) | texte | demi |
+| Déclaration de sortie n° / Outward declaration no. | — (à compléter sur le papier) | texte | demi |
+| Manifeste de sortie / cargaison déclarée / Outward manifest / cargo declared | — (à compléter sur le papier) | texte | demi |
+| Scellés contrôlés à la sortie / Seals checked on departure | — (à compléter sur le papier) | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -1578,50 +1722,50 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Congé de départ / Departure clearance**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Formalités de sortie accomplies le / Outward formalities completed on | — (à compléter sur le papier) | demi |
-| Déchets remis — bordereau n° / Waste delivered — receipt no. | — (à compléter sur le papier) | demi |
-| Redevances et frais portuaires / Port dues and charges | — (à compléter sur le papier) | demi |
-| Heure d'appareillage autorisée / Authorized time of departure | — (à compléter sur le papier) | demi |
-| Prochain port / Next port | — (à compléter sur le papier) | demi |
-| Conditions / Conditions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Formalités de sortie accomplies le / Outward formalities completed on | — (à compléter sur le papier) | texte | demi |
+| Déchets remis — bordereau n° / Waste delivered — receipt no. | — (à compléter sur le papier) | texte | demi |
+| Redevances et frais portuaires / Port dues and charges | — (à compléter sur le papier) | texte | demi |
+| Heure d'appareillage autorisée / Authorized time of departure | — (à compléter sur le papier) | texte | demi |
+| Prochain port / Next port | — (à compléter sur le papier) | texte | demi |
+| Conditions / Conditions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -1642,50 +1786,50 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Position de mouillage / Anchorage position**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Zone de mouillage / Anchorage area | — (à compléter sur le papier) | demi |
-| Position (latitude, longitude) / Position (latitude, longitude) | — (à compléter sur le papier) | demi |
-| Rayon d'évitage (m) / Swinging radius (m) | — (à compléter sur le papier) | demi |
-| Veille VHF (canal) / VHF watch (channel) | — (à compléter sur le papier) | demi |
-| Durée autorisée / Authorized duration | — (à compléter sur le papier) | demi |
-| Consignes / Instructions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Zone de mouillage / Anchorage area | — (à compléter sur le papier) | texte | demi |
+| Position (latitude, longitude) / Position (latitude, longitude) | — (à compléter sur le papier) | texte | demi |
+| Rayon d'évitage (m) / Swinging radius (m) | — (à compléter sur le papier) | texte | demi |
+| Veille VHF (canal) / VHF watch (channel) | — (à compléter sur le papier) | texte | demi |
+| Durée autorisée / Authorized duration | — (à compléter sur le papier) | texte | demi |
+| Consignes / Instructions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -1706,50 +1850,50 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Autorisation de zone et de fenêtre STS / STS area and window authorization**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Zone STS / STS area | — (à compléter sur le papier) | demi |
-| Fenêtre autorisée (de / à) / Authorized window (from / to) | — (à compléter sur le papier) | demi |
-| Navire partenaire / Partner vessel | — (à compléter sur le papier) | demi |
-| Prestataire STS / POAC / STS provider / POAC | — (à compléter sur le papier) | demi |
-| Limites météo (vent, houle) / Weather limits (wind, swell) | — (à compléter sur le papier) | demi |
-| Conditions / Conditions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Zone STS / STS area | — (à compléter sur le papier) | texte | demi |
+| Fenêtre autorisée (de / à) / Authorized window (from / to) | — (à compléter sur le papier) | texte | demi |
+| Navire partenaire / Partner vessel | — (à compléter sur le papier) | texte | demi |
+| Prestataire STS / POAC / STS provider / POAC | — (à compléter sur le papier) | texte | demi |
+| Limites météo (vent, houle) / Weather limits (wind, swell) | — (à compléter sur le papier) | texte | demi |
+| Conditions / Conditions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -1770,49 +1914,49 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Autorisation de soutage / Bunkering authorization**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Avitailleur / Bunker supplier | — (à compléter sur le papier) | demi |
-| Moyen (barge, camion, pipeline) / Means (barge, truck, pipeline) | — (à compléter sur le papier) | demi |
-| Produit et quantité / Product and quantity | — (à compléter sur le papier) | demi |
-| Compatibilité avec l'opération cargaison en cours / Compatibility with the cargo operation under way | — (à compléter sur le papier) | pleine |
-| Conditions / Conditions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Avitailleur / Bunker supplier | — (à compléter sur le papier) | texte | demi |
+| Moyen (barge, camion, pipeline) / Means (barge, truck, pipeline) | — (à compléter sur le papier) | texte | demi |
+| Produit et quantité / Product and quantity | — (à compléter sur le papier) | texte | demi |
+| Compatibilité avec l'opération cargaison en cours / Compatibility with the cargo operation under way | — (à compléter sur le papier) | texte | pleine |
+| Conditions / Conditions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -1833,49 +1977,49 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Rejet d'eaux de ballast / Ballast water discharge**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Volume autorisé (m³) / Authorized volume (m³) | — (à compléter sur le papier) | demi |
-| Méthode de conformité (D-1 / D-2) / Compliance method (D-1 / D-2) | — (à compléter sur le papier) | demi |
-| Lieu de rejet / Place of discharge | — (à compléter sur le papier) | demi |
-| Réception à terre imposée ☐ / Reception ashore required ☐ | — (à compléter sur le papier) | demi |
-| Conditions / Conditions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Volume autorisé (m³) / Authorized volume (m³) | — (à compléter sur le papier) | texte | demi |
+| Méthode de conformité (D-1 / D-2) / Compliance method (D-1 / D-2) | — (à compléter sur le papier) | texte | demi |
+| Lieu de rejet / Place of discharge | — (à compléter sur le papier) | texte | demi |
+| Réception à terre imposée / Reception ashore required | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
+| Conditions / Conditions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -1896,49 +2040,49 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Nettoyage / dégazage à quai / Tank cleaning / gas-freeing alongside**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Citernes concernées / Tanks concerned | — (à compléter sur le papier) | demi |
-| Méthode / Method | — (à compléter sur le papier) | demi |
-| Période autorisée / Authorized period | — (à compléter sur le papier) | demi |
-| Effluents et vapeurs : destination / Effluents and vapours: destination | — (à compléter sur le papier) | demi |
-| Mesures imposées / Measures imposed | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Citernes concernées / Tanks concerned | — (à compléter sur le papier) | texte | demi |
+| Méthode / Method | — (à compléter sur le papier) | texte | demi |
+| Période autorisée / Authorized period | — (à compléter sur le papier) | texte | demi |
+| Effluents et vapeurs : destination / Effluents and vapours: destination | — (à compléter sur le papier) | texte | demi |
+| Mesures imposées / Measures imposed | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -1959,49 +2103,49 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Autorisation de travaux (point chaud) / Hot work authorization**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Lieu et nature des travaux / Place and nature of the works | — (à compléter sur le papier) | demi |
-| Période autorisée / Authorized period | — (à compléter sur le papier) | demi |
-| Certificat de dégazage n° / validité / Gas-free certificate no. / validity | — (à compléter sur le papier) | demi |
-| Veille incendie et moyens imposés / Fire watch and means imposed | — (à compléter sur le papier) | pleine |
-| Conditions / Conditions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Lieu et nature des travaux / Place and nature of the works | — (à compléter sur le papier) | texte | demi |
+| Période autorisée / Authorized period | — (à compléter sur le papier) | texte | demi |
+| Certificat de dégazage n° / validité / Gas-free certificate no. / validity | — (à compléter sur le papier) | texte | demi |
+| Veille incendie et moyens imposés / Fire watch and means imposed | — (à compléter sur le papier) | texte | pleine |
+| Conditions / Conditions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -2022,48 +2166,48 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Immobilisation des machines / Immobilization of the machinery**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Période d'immobilisation (de / à) / Immobilization period (from / to) | — (à compléter sur le papier) | demi |
-| Moyens compensatoires (remorqueur en attente, veille renforcée) / Compensating means (tug on standby, reinforced watch) | — (à compléter sur le papier) | pleine |
-| Remise en service garantie le / Guaranteed return to service on | — (à compléter sur le papier) | demi |
-| Conditions / Conditions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Période d'immobilisation (de / à) / Immobilization period (from / to) | — (à compléter sur le papier) | texte | demi |
+| Moyens compensatoires (remorqueur en attente, veille renforcée) / Compensating means (tug on standby, reinforced watch) | — (à compléter sur le papier) | texte | pleine |
+| Remise en service garantie le / Guaranteed return to service on | — (à compléter sur le papier) | texte | demi |
+| Conditions / Conditions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -2084,52 +2228,59 @@ Partie émettrice : ADM — Douanes, immigration, santé. Standard : Acte écrit
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Relève d'équipage et laissez-passer / Crew change and shore passes**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Documents contrôlés (passeports, visas, brevets, certificats médicaux) / Documents checked (passports, visas, certificates, medical) | — (à compléter sur le papier) | pleine |
-| Effectif minimal de sécurité maintenu ☐ / Minimum safe manning maintained ☐ | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Documents contrôlés (passeports, visas, brevets, certificats médicaux) / Documents checked (passports, visas, certificates, medical) | — (à compléter sur le papier) | texte | pleine |
+| Effectif minimal de sécurité maintenu / Minimum safe manning maintained | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
 
 **Section (tableau) — Laissez-passer délivrés / Passes issued**
 
-Colonnes : Nom / Name · Fonction / Rank · Passeport / Passport · Embarque ☐ / débarque ☐ / Joining ☐ / leaving ☐ · N° de laissez-passer / Pass number · Validité / Validity.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Nom / Name | texte | — |
+| Fonction / Rank | texte | — |
+| Passeport / Passport | texte | — |
+| Embarque ☐ / débarque ☐ / Joining ☐ / leaving ☐ | liste : embarque · débarque | — |
+| N° de laissez-passer / Pass number | texte | — |
+| Validité / Validity | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 6.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 6 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Mentions / Notes**
 
@@ -2150,49 +2301,49 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Accostage à couple / Double banking**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire intérieur / navire extérieur / Inner vessel / outer vessel | — (à compléter sur le papier) | demi |
-| Durée autorisée / Authorized duration | — (à compléter sur le papier) | demi |
-| États de chargement admis / Loading conditions admitted | — (à compléter sur le papier) | demi |
-| Seuils météo / Weather thresholds | — (à compléter sur le papier) | demi |
-| Conditions / Conditions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire intérieur / navire extérieur / Inner vessel / outer vessel | — (à compléter sur le papier) | texte | demi |
+| Durée autorisée / Authorized duration | — (à compléter sur le papier) | texte | demi |
+| États de chargement admis / Loading conditions admitted | — (à compléter sur le papier) | texte | demi |
+| Seuils météo / Weather thresholds | — (à compléter sur le papier) | texte | demi |
+| Conditions / Conditions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Mentions / Notes**
 
@@ -2213,44 +2364,44 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Objet / Subject**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
 
 **Section (texte) — Mentions / Notes**
 
@@ -2271,44 +2422,44 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Objet / Subject**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
 
 **Section (texte) — Mentions / Notes**
 
@@ -2329,52 +2480,52 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
-| Nature des travaux / Nature des travaux | ServiceRequest.data[works] | pleine |
-| Entreprise de plongée agréée / Entreprise de plongée agréée | ServiceRequest.data[contractor] | demi |
-| Nombre de plongeurs / Nombre de plongeurs | ServiceRequest.data[divers] | demi |
-| Plan de plongée et moyens de secours / Plan de plongée et moyens de secours | ServiceRequest.data[dive_plan] | pleine |
-| Début prévu / Début prévu | ServiceRequest.data[window_from] | demi |
-| Durée (h) / Durée (h) | ServiceRequest.data[duration_h] | demi |
-| Prises d'eau, hélice et propulseurs isolés et consignés / Prises d'eau, hélice et propulseurs isolés et consignés | ServiceRequest.data[isolation] | demi |
-| Accord du terminal (navire à poste) / Accord du terminal (navire à poste) | ServiceRequest.data[terminal_agreement] | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
+| Nature des travaux / Nature des travaux | ServiceRequest.data[works] | texte | pleine |
+| Entreprise de plongée agréée / Entreprise de plongée agréée | ServiceRequest.data[contractor] | texte | demi |
+| Nombre de plongeurs / Nombre de plongeurs | ServiceRequest.data[divers] | texte | demi |
+| Plan de plongée et moyens de secours / Plan de plongée et moyens de secours | ServiceRequest.data[dive_plan] | texte | pleine |
+| Début prévu / Début prévu | ServiceRequest.data[window_from] | texte | demi |
+| Durée (h) / Durée (h) | ServiceRequest.data[duration_h] | texte | demi |
+| Prises d'eau, hélice et propulseurs isolés et consignés / Prises d'eau, hélice et propulseurs isolés et consignés | ServiceRequest.data[isolation] | texte | demi |
+| Accord du terminal (navire à poste) / Accord du terminal (navire à poste) | ServiceRequest.data[terminal_agreement] | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Objet / Subject**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
 
 **Section (texte) — Mentions / Notes**
 
@@ -2395,44 +2546,44 @@ Partie émettrice : CAP — Capitainerie. Standard : Acte écrit de la décision
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Objet / Subject**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
 
 **Section (texte) — Mentions / Notes**
 
@@ -2453,53 +2604,53 @@ Partie émettrice : SUR — Sûreté. Standard : Acte écrit de la décision du 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
-| Liste nominative : nom, fonction, employeur, pièce d'identité et numéro / Liste nominative : nom, fonction, employeur, pièce d'identité et numéro | ServiceRequest.data[persons] | pleine |
-| Motif de l'accès / Motif de l'accès | ServiceRequest.data[purpose] | demi |
-| Du / Du | ServiceRequest.data[date_from] | demi |
-| Au / Au | ServiceRequest.data[date_to] | demi |
-| Véhicules : type et immatriculation / Véhicules : type et immatriculation | ServiceRequest.data[vehicles] | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
+| Liste nominative : nom, fonction, employeur, pièce d'identité et numéro / Liste nominative : nom, fonction, employeur, pièce d'identité et numéro | ServiceRequest.data[persons] | texte | pleine |
+| Motif de l'accès / Motif de l'accès | ServiceRequest.data[purpose] | texte | demi |
+| Du / Du | ServiceRequest.data[date_from] | texte | demi |
+| Au / Au | ServiceRequest.data[date_to] | texte | demi |
+| Véhicules : type et immatriculation / Véhicules : type et immatriculation | ServiceRequest.data[vehicles] | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Objet / Subject**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
 
 **Section (code de vérification) — Vérification publique / Public verification**
 
-QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code BX2M2YUQ4C — existence et validité vérifiables sans accès au dossier de l'escale.
+QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : Code GXUA4EPZYA — existence et validité vérifiables sans accès au dossier de l'escale.
 
 **Section (texte) — Mentions / Notes**
 
@@ -2520,44 +2671,44 @@ Partie émettrice : ADM — Douanes, immigration, santé. Standard : Acte écrit
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Objet / Subject**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
 
 **Section (texte) — Mentions / Notes**
 
@@ -2578,44 +2729,44 @@ Partie émettrice : ADM — Douanes, immigration, santé. Standard : Acte écrit
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity, quantity_unit | texte | demi |
 
 **Section (champs) — Demande telle que déposée / Request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Demande / Request | ServiceRequest.reference | demi |
-| Demandeur / Requester | ServiceRequest.requester_org, requester_role | demi |
-| Déposée le / Submitted on | ServiceRequest.submitted_at | demi |
-| Prestataire désigné / Provider named | ServiceRequest.provider_org | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Demande / Request | ServiceRequest.reference | texte | demi |
+| Demandeur / Requester | ServiceRequest.requester_org, requester_role | texte | demi |
+| Déposée le / Submitted on | ServiceRequest.submitted_at | texte | demi |
+| Prestataire désigné / Provider named | ServiceRequest.provider_org | texte | demi |
 
 Note de section : Les valeurs ci-dessus sont celles saisies par le demandeur dans le registre ; elles ne sont pas modifiées par la décision. / The values above are those entered by the requester in the registry; the decision does not alter them.
 
 **Section (champs) — Décision / Decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Décision / Decision | ServiceRequest.decision | demi |
-| Prise par / Taken by | ServiceRequest.decision_org, decision_role | demi |
-| Le / On | ServiceRequest.decided_at | demi |
-| Numéro de l'autorisation / Authorization number | Authorization.number | demi |
-| Effective du / Effective from | Authorization.valid_from | demi |
-| Expire le / Expires on | Authorization.valid_until | demi |
-| Portée / Scope | Authorization.scope | pleine |
-| Conditions / Conditions | Authorization.conditions | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Décision / Decision | ServiceRequest.decision | texte | demi |
+| Prise par / Taken by | ServiceRequest.decision_org, decision_role | texte | demi |
+| Le / On | ServiceRequest.decided_at | texte | demi |
+| Numéro de l'autorisation / Authorization number | Authorization.number | texte | demi |
+| Effective du / Effective from | Authorization.valid_from | texte | demi |
+| Expire le / Expires on | Authorization.valid_until | texte | demi |
+| Portée / Scope | Authorization.scope | texte | pleine |
+| Conditions / Conditions | Authorization.conditions | texte | pleine |
 
 **Section (champs) — Objet / Subject**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
 
 **Section (texte) — Mentions / Notes**
 
@@ -2636,45 +2787,45 @@ Partie émettrice : CAP — Capitainerie. Standard : Pratique portuaire — ISGO
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Terminal / Terminal | CallParty TER active | demi |
-| Type de poste / Kind of berth | Berth.kind | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Terminal / Terminal | CallParty TER active | texte | demi |
+| Type de poste / Kind of berth | Berth.kind | texte | demi |
 
 **Section (champs) — Caractéristiques du poste / Berth particulars**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Longueur utile / tirant d'eau maximal (m) / Usable length / maximum draft (m) | — (à compléter sur le papier) | demi |
-| Déplacement / DWT maximal (t) / Maximum displacement / DWT (t) | — (à compléter sur le papier) | demi |
-| Longueur hors tout maximale / minimale (m) / Maximum / minimum length overall (m) | — (à compléter sur le papier) | demi |
-| Hauteur du collecteur admise (m) / Manifold height admitted (m) | — (à compléter sur le papier) | demi |
-| Défenses (type, énergie) / Fenders (type, energy) | — (à compléter sur le papier) | demi |
-| Bras / flexibles (nombre, diamètre, enveloppe) / Arms / hoses (number, diameter, envelope) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Longueur utile / tirant d'eau maximal (m) / Usable length / maximum draft (m) | — (à compléter sur le papier) | texte | demi |
+| Déplacement / DWT maximal (t) / Maximum displacement / DWT (t) | — (à compléter sur le papier) | texte | demi |
+| Longueur hors tout maximale / minimale (m) / Maximum / minimum length overall (m) | — (à compléter sur le papier) | texte | demi |
+| Hauteur du collecteur admise (m) / Manifold height admitted (m) | — (à compléter sur le papier) | texte | demi |
+| Défenses (type, énergie) / Fenders (type, energy) | — (à compléter sur le papier) | texte | demi |
+| Bras / flexibles (nombre, diamètre, enveloppe) / Arms / hoses (number, diameter, envelope) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Limites d'exploitation / Operating limits**
 
 Colonnes : Paramètre / Parameter · Accostage / Berthing · Séjour à quai / Stay alongside · Transfert / Transfer · Déhalage / appareillage / Unberthing.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 2.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 2 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 Note de section : Au-delà d'une limite, l'opération concernée est suspendue et la capitainerie en est informée ; les limites sont rappelées au navire avant l'accostage (liste de contrôle, partie 1). / Beyond a limit the operation concerned is suspended and the harbour master informed; the limits are recalled to the ship before berthing (checklist, part 1).
 
 **Section (champs) — Mesures et veille / Measures and watch**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Station météo de référence / Reference weather station | — (à compléter sur le papier) | demi |
-| Fréquence de relevé pendant le séjour / Reading interval during the stay | — (à compléter sur le papier) | demi |
-| Remorqueur en attente requis à partir de / Tug on standby required from | — (à compléter sur le papier) | demi |
-| Moyens de largage d'urgence / Emergency release means | — (à compléter sur le papier) | demi |
-| Publié le / valable jusqu'au / Published on / valid until | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Station météo de référence / Reference weather station | — (à compléter sur le papier) | texte | demi |
+| Fréquence de relevé pendant le séjour / Reading interval during the stay | — (à compléter sur le papier) | texte | demi |
+| Remorqueur en attente requis à partir de / Tug on standby required from | — (à compléter sur le papier) | texte | demi |
+| Moyens de largage d'urgence / Emergency release means | — (à compléter sur le papier) | texte | demi |
+| Publié le / valable jusqu'au / Published on / valid until | — (à compléter sur le papier) | texte | demi |
 
 **Signatures** : CAP — Capitainerie / Harbour master · TER — Terminal / Terminal · NAV — Capitaine — pris connaissance / Master — acknowledged
 
@@ -2684,37 +2835,50 @@ Partie émettrice : SUR — Sûreté. Standard : Code ISPS (contrôle d'accès �
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Terminal / installation portuaire / Terminal / port facility | CallParty TER active | demi |
-| Période d'accès demandée (de / à) / Access period requested (from / to) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Terminal / installation portuaire / Terminal / port facility | CallParty TER active | texte | demi |
+| Période d'accès demandée (de / à) / Access period requested (from / to) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Personnes / Persons**
 
-Colonnes : Nom et prénom / Full name · Organisation / fonction / Organisation / capacity · Pièce d'identité n° / Identity document no. · Motif / Purpose · Date et heures / Date and hours · Autorisé ☐ / refusé ☐ / Granted ☐ / refused ☐.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Nom et prénom / Full name | texte | — |
+| Organisation / fonction / Organisation / capacity | texte | — |
+| Pièce d'identité n° / Identity document no. | texte | — |
+| Motif / Purpose | texte | — |
+| Date et heures / Date and hours | texte | — |
+| Autorisé ☐ / refusé ☐ / Granted ☐ / refused ☐ | liste : autorisé · refusé | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Véhicules et matériel / Vehicles and equipment**
 
-Colonnes : Immatriculation / type / Registration / type · Conducteur / Driver · Chargement / Load · Date et heures / Date and hours · Autorisé ☐ / refusé ☐ / Granted ☐ / refused ☐.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Immatriculation / type / Registration / type | texte | — |
+| Conducteur / Driver | texte | — |
+| Chargement / Load | texte | — |
+| Date et heures / Date and hours | texte | — |
+| Autorisé ☐ / refusé ☐ / Granted ☐ / refused ☐ | liste : autorisé · refusé | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 4.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 4 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Décision de l'autorité de sûreté / Security authority's decision**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Niveau de sûreté en vigueur / Security level in force | — (à compléter sur le papier) | demi |
-| Badges délivrés (numéros) / Badges issued (numbers) | — (à compléter sur le papier) | demi |
-| Conditions (escorte, zones, horaires) / Conditions (escort, areas, hours) | — (à compléter sur le papier) | pleine |
-| Décision prise le / par / Decision taken on / by | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Niveau de sûreté en vigueur / Security level in force | — (à compléter sur le papier) | texte | demi |
+| Badges délivrés (numéros) / Badges issued (numbers) | — (à compléter sur le papier) | texte | demi |
+| Conditions (escorte, zones, horaires) / Conditions (escort, areas, hours) | — (à compléter sur le papier) | texte | pleine |
+| Décision prise le / par / Decision taken on / by | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Code ISPS, partie A §16 et partie B §16.10–16.17 : contrôle de l'accès à l'installation portuaire ; la liste est conservée avec le dossier de l'escale et n'y figure aucune donnée du domaine sûreté N4. / ISPS Code, part A §16 and part B §16.10–16.17: access control to the port facility; the list is kept with the call file and holds no N4 security data.
 
@@ -2726,31 +2890,31 @@ Partie émettrice : SUR — Sûreté. Standard : SOLAS XI-2 règle 9.2.1 ; circu
 
 **Section (champs) — Navire / Ship**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom / numéro OMI / Name / IMO number | Vessel.name, Vessel.imo | demi |
-| Pavillon / port d'immatriculation / Flag / port of registry | Vessel.flag | demi |
-| Indicatif / MMSI / Call sign / MMSI | Vessel.call_sign | demi |
-| Jauge brute / Gross tonnage | — (à compléter sur le papier) | demi |
-| Compagnie (exploitant) et n° OMI de compagnie / Company (operator) and company IMO number | — (à compléter sur le papier) | demi |
-| Agent de sûreté de la compagnie (CSO) — contact / Company security officer (CSO) — contact | — (à compléter sur le papier) | demi |
-| Certificat international de sûreté (ISSC) : délivré par, validité / International ship security certificate (ISSC): issued by, validity | — (à compléter sur le papier) | pleine |
-| Port d'arrivée / poste / Port of arrival / berth | Port.name, poste | demi |
-| ETA / ETA | PortCall.eta | demi |
-| Niveau de sûreté actuel du navire / Current security level of the ship | — (à compléter sur le papier) | demi |
-| Nombre de personnes à bord / Number of persons on board | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom / numéro OMI / Name / IMO number | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / port d'immatriculation / Flag / port of registry | Vessel.flag | texte | demi |
+| Indicatif / MMSI / Call sign / MMSI | Vessel.call_sign | texte | demi |
+| Jauge brute / Gross tonnage | — (à compléter sur le papier) | texte | demi |
+| Compagnie (exploitant) et n° OMI de compagnie / Company (operator) and company IMO number | — (à compléter sur le papier) | texte | demi |
+| Agent de sûreté de la compagnie (CSO) — contact / Company security officer (CSO) — contact | — (à compléter sur le papier) | texte | demi |
+| Certificat international de sûreté (ISSC) : délivré par, validité / International ship security certificate (ISSC): issued by, validity | — (à compléter sur le papier) | texte | pleine |
+| Port d'arrivée / poste / Port of arrival / berth | Port.name, poste | texte | demi |
+| ETA / ETA | PortCall.eta | texte | demi |
+| Niveau de sûreté actuel du navire / Current security level of the ship | — (à compléter sur le papier) | texte | demi |
+| Nombre de personnes à bord / Number of persons on board | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Dix dernières escales (ordre chronologique) / Last ten ports of call (chronological order)**
 
 Colonnes : Port, pays / Port, country · Installation portuaire / Port facility · Arrivée / Arrival · Départ / Departure · Niveau de sûreté / Security level · Mesures spéciales ou additionnelles / Special or additional measures.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 10.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 10 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Opérations navire-navire pendant la période / Ship-to-ship activities during the period**
 
 Colonnes : Lieu / Location · Date / Date · Navire / unité / Ship / unit · Nature de l'opération / Nature of activity · Mesures de sûreté appliquées / Security measures applied.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 3.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 3 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Déclaration / Declaration**
 
@@ -2769,33 +2933,33 @@ Partie émettrice : AGE — Agence maritime. Standard : Pratique portuaire — r
 
 **Section (champs) — Navire / Vessel**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom / numéro OMI / Name / IMO number | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, vessel_type | demi |
-| Indicatif / MMSI / Call sign / MMSI | Vessel.call_sign | demi |
-| Port en lourd (t) / Deadweight (t) | Vessel.dwt | demi |
-| Longueur hors tout / largeur (m) / Length overall / breadth (m) | Vessel.loa_m, beam_m | demi |
-| Tirant d'eau à l'arrivée AV / AR (m) / Arrival draft fwd / aft (m) | — (à compléter sur le papier) | demi |
-| Armateur / gestionnaire / Owner / manager | CallParty COM actives | demi |
-| Agent consignataire / Shipping agent | PortCall.agency | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom / numéro OMI / Name / IMO number | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, vessel_type | texte | demi |
+| Indicatif / MMSI / Call sign / MMSI | Vessel.call_sign | texte | demi |
+| Port en lourd (t) / Deadweight (t) | Vessel.dwt | texte | demi |
+| Longueur hors tout / largeur (m) / Length overall / breadth (m) | Vessel.loa_m, beam_m | texte | demi |
+| Tirant d'eau à l'arrivée AV / AR (m) / Arrival draft fwd / aft (m) | — (à compléter sur le papier) | texte | demi |
+| Armateur / gestionnaire / Owner / manager | CallParty COM actives | texte | demi |
+| Agent consignataire / Shipping agent | PortCall.agency | texte | demi |
 
 **Section (champs) — Escale / Call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Référence / Reference | PortCall.reference | demi |
-| Voyage / Voyage | PortCall.voyage_number | demi |
-| ETA limite du port / ETA port limits | PortCall.eta | demi |
-| ETB / ETB | PortCall.etb | demi |
-| ETD / ETD | PortCall.etd | demi |
-| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | demi |
-| Zone sollicitée / poste / Area requested / berth | PortCall.requested_berth_kind, berth | demi |
-| Opérations / Operations | CallStage.operations | demi |
-| Opération principale / Main operation | PortCall.template_codes | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity | demi |
-| Terminal / réceptionnaire / Terminal / receiver | CallParty TER actives | demi |
-| Inspecteur / Surveyor | CallParty INS actives | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Référence / Reference | PortCall.reference | texte | demi |
+| Voyage / Voyage | PortCall.voyage_number | texte | demi |
+| ETA limite du port / ETA port limits | PortCall.eta | texte | demi |
+| ETB / ETB | PortCall.etb | texte | demi |
+| ETD / ETD | PortCall.etd | texte | demi |
+| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | texte | demi |
+| Zone sollicitée / poste / Area requested / berth | PortCall.requested_berth_kind, berth | texte | demi |
+| Opérations / Operations | CallStage.operations | texte | demi |
+| Opération principale / Main operation | PortCall.template_codes | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity | texte | demi |
+| Terminal / réceptionnaire / Terminal / receiver | CallParty TER actives | texte | demi |
+| Inspecteur / Surveyor | CallParty INS actives | texte | demi |
 
 **Section (liste de contrôle) — Services et formalités sollicités / Services and formalities requested**
 
@@ -2812,14 +2976,14 @@ Colonnes à cocher : Oui / Yes · Non / No ; colonne remarques.
 
 **Section (champs) — Pré-arrivée / Pre-arrival**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Jeu de données navire (Q88 / VPQ) transmis le / Vessel dataset (Q88 / VPQ) sent on | — (à compléter sur le papier) | demi |
-| Certificats statutaires valides au départ prévu ☐ / Statutory certificates valid at planned departure ☐ | — (à compléter sur le papier) | demi |
-| Contrôle des listes de sanctions (date, résultat) / Sanctions screening (date, result) | — (à compléter sur le papier) | demi |
-| Dernière cargaison / état des citernes / Last cargo / tank condition | — (à compléter sur le papier) | demi |
-| Marchandises dangereuses en colis à bord / Packaged dangerous goods on board | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Jeu de données navire (Q88 / VPQ) transmis le / Vessel dataset (Q88 / VPQ) sent on | — (à compléter sur le papier) | texte | demi |
+| Certificats statutaires valides au départ prévu / Statutory certificates valid at planned departure | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
+| Contrôle des listes de sanctions (date, résultat) / Sanctions screening (date, result) | — (à compléter sur le papier) | texte | demi |
+| Dernière cargaison / état des citernes / Last cargo / tank condition | — (à compléter sur le papier) | texte | demi |
+| Marchandises dangereuses en colis à bord / Packaged dangerous goods on board | — (à compléter sur le papier) | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : Avis d'arrivée transmis à la capitainerie, à l'autorité portuaire, aux services nautiques et au terminal au moins 72 h, puis 48 h et 24 h avant l'arrivée (ou dès le départ du port précédent si le voyage est plus court). / Arrival notice sent to the harbour master, the port authority, the marine services and the terminal at least 72 h, then 48 h and 24 h before arrival (or on departure from the previous port when the voyage is shorter).
 
@@ -2831,31 +2995,31 @@ Partie émettrice : AGE — Agence maritime. Standard : OFAC Sanctions Advisory 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / origine / destination / Product / origin / destination | PortCall.product, last_port, next_port | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / origine / destination / Product / origin / destination | PortCall.product, last_port, next_port | texte | demi |
 
 **Section (tableau) — Parties et objets contrôlés / Parties and items screened**
 
 Colonnes : Objet du contrôle / Item screened · Nom / identifiant / Name / identifier · Résultat (aucune correspondance / correspondance / levée) / Result (no match / match / cleared) · Date / Date.
 
-Lignes préremplies : Vessel, CallParty COM et TER, PortCall.product ; lignes vierges ajoutées : 1.
+Lignes préremplies : Vessel, CallParty COM et TER, PortCall.product ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Listes et outils consultés / Lists and tools consulted**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Listes de sanctions (ONU, UE, OFAC, OFSI, autres) / Sanctions lists (UN, EU, OFAC, OFSI, others) | — (à compléter sur le papier) | pleine |
-| Outil ou prestataire de filtrage, version / Screening tool or provider, version | — (à compléter sur le papier) | demi |
-| Pavillon et historique de changement de nom / pavillon / Flag and name / flag change history | — (à compléter sur le papier) | demi |
-| Signalements AIS (coupures, falsifications) examinés / AIS reporting gaps and spoofing reviewed | — (à compléter sur le papier) | demi |
-| Conclusion / Conclusion | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Listes de sanctions (ONU, UE, OFAC, OFSI, autres) / Sanctions lists (UN, EU, OFAC, OFSI, others) | — (à compléter sur le papier) | texte | pleine |
+| Outil ou prestataire de filtrage, version / Screening tool or provider, version | — (à compléter sur le papier) | texte | demi |
+| Pavillon et historique de changement de nom / pavillon / Flag and name / flag change history | — (à compléter sur le papier) | texte | demi |
+| Signalements AIS (coupures, falsifications) examinés / AIS reporting gaps and spoofing reviewed | — (à compléter sur le papier) | texte | demi |
+| Conclusion / Conclusion | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Attestation / Attestation**
 
@@ -2874,18 +3038,18 @@ Partie émettrice : AGE — Agence maritime. Standard : MARPOL annexe I, chapitr
 
 **Section (champs) — Opération STS notifiée / STS operation notified**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire (ce dossier) / Vessel (this file) | Vessel.name, imo | demi |
-| Pavillon / indicatif / Flag / call sign | Vessel.flag, call_sign | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call | demi |
-| Pavillon / indicatif du partenaire / Partner's flag / call sign | linked_call.vessel | demi |
-| Date et heure prévues de début / Planned start date and time | PortCall.ets | demi |
-| Durée prévue / Planned duration | — (à compléter sur le papier) | demi |
-| Lieu (zone STS, position) / Location (STS area, position) | poste ou zone de l'étape | demi |
-| Hydrocarbure (type) et quantité / Oil (type) and quantity | PortCall.product, quantity | demi |
-| Prestataire STS / POAC / STS service provider / POAC | CallParty PRE active | demi |
-| Autorité notifiée (État côtier, capitainerie) / Authority notified (coastal State, harbour master) | Port.name | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire (ce dossier) / Vessel (this file) | Vessel.name, imo | texte | demi |
+| Pavillon / indicatif / Flag / call sign | Vessel.flag, call_sign | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call | texte | demi |
+| Pavillon / indicatif du partenaire / Partner's flag / call sign | linked_call.vessel | texte | demi |
+| Date et heure prévues de début / Planned start date and time | PortCall.ets | texte | demi |
+| Durée prévue / Planned duration | — (à compléter sur le papier) | texte | demi |
+| Lieu (zone STS, position) / Location (STS area, position) | poste ou zone de l'étape | texte | demi |
+| Hydrocarbure (type) et quantité / Oil (type) and quantity | PortCall.product, quantity | texte | demi |
+| Prestataire STS / POAC / STS service provider / POAC | CallParty PRE active | texte | demi |
+| Autorité notifiée (État côtier, capitainerie) / Authority notified (coastal State, harbour master) | Port.name | texte | demi |
 
 **Section (liste de contrôle) — Confirmations / Confirmations**
 
@@ -2913,27 +3077,27 @@ Partie émettrice : AGE — Agence maritime. Standard : OCIMF Ship to Ship Trans
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call | demi |
-| Prestataire STS / STS service provider | CallParty PRE active | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call | texte | demi |
+| Prestataire STS / STS service provider | CallParty PRE active | texte | demi |
 
 **Section (champs) — Personne responsable de l'opération (POAC) / Person in overall advisory control (POAC)**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom et prénom / Full name | — (à compléter sur le papier) | demi |
-| Employeur / Employer | — (à compléter sur le papier) | demi |
-| Brevet de capitaine / qualification / Master's licence / qualification | — (à compléter sur le papier) | demi |
-| Expérience STS (nombre d'opérations, types de navires) / STS experience (number of operations, ship types) | — (à compléter sur le papier) | pleine |
-| Formation STS suivie (organisme, date) / STS training completed (body, date) | — (à compléter sur le papier) | demi |
-| Contact (VHF, téléphone) / Contact (VHF, telephone) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom et prénom / Full name | — (à compléter sur le papier) | texte | demi |
+| Employeur / Employer | — (à compléter sur le papier) | texte | demi |
+| Brevet de capitaine / qualification / Master's licence / qualification | — (à compléter sur le papier) | texte | demi |
+| Expérience STS (nombre d'opérations, types de navires) / STS experience (number of operations, ship types) | — (à compléter sur le papier) | texte | pleine |
+| Formation STS suivie (organisme, date) / STS training completed (body, date) | — (à compléter sur le papier) | texte | demi |
+| Contact (VHF, téléphone) / Contact (VHF, telephone) | — (à compléter sur le papier) | texte | demi |
 
 **Section (texte) — Mandat / Mandate**
 
@@ -2956,33 +3120,33 @@ Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI,
 
 **Section (champs) — Navire et escale / Ship and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Arrivée ☐ Départ ☐ / Arrival ☐ Departure ☐ | — (à compléter sur le papier) | demi |
-| Nom et type du navire / Name and type of ship | Vessel.name, vessel_type | demi |
-| Numéro OMI / IMO number | Vessel.imo | demi |
-| Indicatif / Call sign | Vessel.call_sign | demi |
-| Pavillon / Flag State of ship | Vessel.flag | demi |
-| Nom du capitaine / Name of master | — (à compléter sur le papier) | demi |
-| Port d'arrivée / de départ / Port of arrival / departure | Port.name | demi |
-| Date d'arrivée / de départ / Date of arrival / departure | PortCall.ata, eta | demi |
-| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | demi |
-| Agent / Agent | PortCall.agency | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Mouvement / Movement | — (à compléter sur le papier) | liste : arrivée · départ | demi |
+| Nom et type du navire / Name and type of ship | Vessel.name, vessel_type | texte | demi |
+| Numéro OMI / IMO number | Vessel.imo | texte | demi |
+| Indicatif / Call sign | Vessel.call_sign | texte | demi |
+| Pavillon / Flag State of ship | Vessel.flag | texte | demi |
+| Nom du capitaine / Name of master | — (à compléter sur le papier) | texte | demi |
+| Port d'arrivée / de départ / Port of arrival / departure | Port.name | texte | demi |
+| Date d'arrivée / de départ / Date of arrival / departure | PortCall.ata, eta | texte | demi |
+| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | texte | demi |
+| Agent / Agent | PortCall.agency | texte | demi |
 
 **Section (tableau) — Cargaison / Cargo**
 
 Colonnes : N° de connaissement / B/L number · Description des marchandises (produit, grade) / Description of goods (product, grade) · Quantité (masse / volume) / Quantity (mass / volume) · Port de chargement / Port of loading · Port de déchargement / Port of discharge · Marques, observations / Marks, remarks.
 
-Lignes préremplies : PortCall.product, quantity, last_port, next_port ; lignes vierges ajoutées : 3.
+Lignes préremplies : PortCall.product, quantity, last_port, next_port ; lignes vierges ajoutées : 3 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Compléments / Additional particulars**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Cargaison restant à bord (transit) / Cargo remaining on board (in transit) | — (à compléter sur le papier) | demi |
-| Date de fin des opérations / Date of completion of cargo operations | jalon TRANSFER_END | demi |
-| Déclaration douanière / manifeste n° / Customs declaration / manifest number | — (à compléter sur le papier) | demi |
-| Régime douanier / Customs procedure | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Cargaison restant à bord (transit) / Cargo remaining on board (in transit) | — (à compléter sur le papier) | texte | demi |
+| Date de fin des opérations / Date of completion of cargo operations | jalon TRANSFER_END | texte | demi |
+| Déclaration douanière / manifeste n° / Customs declaration / manifest number | — (à compléter sur le papier) | texte | demi |
+| Régime douanier / Customs procedure | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Modèle de la déclaration de cargaison, formulaire FAL 2 de l'OMI (Convention FAL, annexe, section 2) ; vrac liquide : une ligne par produit et par connaissement. / Model of the cargo declaration, IMO FAL form 2 (FAL Convention, annex, section 2); liquid bulk: one line per product and per bill of lading.
 
@@ -3001,33 +3165,33 @@ Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI,
 
 **Section (champs) — Navire et escale / Ship and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Arrivée ☐ Départ ☐ / Arrival ☐ Departure ☐ | — (à compléter sur le papier) | demi |
-| Nom et type du navire / Name and type of ship | Vessel.name, vessel_type | demi |
-| Numéro OMI / IMO number | Vessel.imo | demi |
-| Indicatif / Call sign | Vessel.call_sign | demi |
-| Pavillon / Flag State of ship | Vessel.flag | demi |
-| Nom du capitaine / Name of master | — (à compléter sur le papier) | demi |
-| Port d'arrivée / de départ / Port of arrival / departure | Port.name | demi |
-| Date d'arrivée / de départ / Date of arrival / departure | PortCall.ata, eta | demi |
-| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | demi |
-| Agent / Agent | PortCall.agency | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Mouvement / Movement | — (à compléter sur le papier) | liste : arrivée · départ | demi |
+| Nom et type du navire / Name and type of ship | Vessel.name, vessel_type | texte | demi |
+| Numéro OMI / IMO number | Vessel.imo | texte | demi |
+| Indicatif / Call sign | Vessel.call_sign | texte | demi |
+| Pavillon / Flag State of ship | Vessel.flag | texte | demi |
+| Nom du capitaine / Name of master | — (à compléter sur le papier) | texte | demi |
+| Port d'arrivée / de départ / Port of arrival / departure | Port.name | texte | demi |
+| Date d'arrivée / de départ / Date of arrival / departure | PortCall.ata, eta | texte | demi |
+| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | texte | demi |
+| Agent / Agent | PortCall.agency | texte | demi |
 
 **Section (tableau) — Cargaison / Cargo**
 
 Colonnes : N° de connaissement / B/L number · Description des marchandises (produit, grade) / Description of goods (product, grade) · Quantité (masse / volume) / Quantity (mass / volume) · Port de chargement / Port of loading · Port de déchargement / Port of discharge · Marques, observations / Marks, remarks.
 
-Lignes préremplies : PortCall.product, quantity, last_port, next_port ; lignes vierges ajoutées : 3.
+Lignes préremplies : PortCall.product, quantity, last_port, next_port ; lignes vierges ajoutées : 3 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Compléments / Additional particulars**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Cargaison restant à bord (transit) / Cargo remaining on board (in transit) | — (à compléter sur le papier) | demi |
-| Date de fin des opérations / Date of completion of cargo operations | jalon TRANSFER_END | demi |
-| Déclaration douanière / manifeste n° / Customs declaration / manifest number | — (à compléter sur le papier) | demi |
-| Régime douanier / Customs procedure | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Cargaison restant à bord (transit) / Cargo remaining on board (in transit) | — (à compléter sur le papier) | texte | demi |
+| Date de fin des opérations / Date of completion of cargo operations | jalon TRANSFER_END | texte | demi |
+| Déclaration douanière / manifeste n° / Customs declaration / manifest number | — (à compléter sur le papier) | texte | demi |
+| Régime douanier / Customs procedure | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Modèle de la déclaration de cargaison, formulaire FAL 2 de l'OMI (Convention FAL, annexe, section 2) ; vrac liquide : une ligne par produit et par connaissement. / Model of the cargo declaration, IMO FAL form 2 (FAL Convention, annex, section 2); liquid bulk: one line per product and per bill of lading.
 
@@ -3046,30 +3210,30 @@ Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI,
 
 **Section (champs) — Navire et escale / Ship and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Arrivée ☐ Départ ☐ / Arrival ☐ Departure ☐ | — (à compléter sur le papier) | demi |
-| Nom et type du navire / Name and type of ship | Vessel.name, vessel_type | demi |
-| Numéro OMI / IMO number | Vessel.imo | demi |
-| Indicatif / Call sign | Vessel.call_sign | demi |
-| Pavillon / Flag State of ship | Vessel.flag | demi |
-| Nom du capitaine / Name of master | — (à compléter sur le papier) | demi |
-| Port d'arrivée / de départ / Port of arrival / departure | Port.name | demi |
-| Date d'arrivée / de départ / Date of arrival / departure | PortCall.ata, eta | demi |
-| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | demi |
-| Agent / Agent | PortCall.agency | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Mouvement / Movement | — (à compléter sur le papier) | liste : arrivée · départ | demi |
+| Nom et type du navire / Name and type of ship | Vessel.name, vessel_type | texte | demi |
+| Numéro OMI / IMO number | Vessel.imo | texte | demi |
+| Indicatif / Call sign | Vessel.call_sign | texte | demi |
+| Pavillon / Flag State of ship | Vessel.flag | texte | demi |
+| Nom du capitaine / Name of master | — (à compléter sur le papier) | texte | demi |
+| Port d'arrivée / de départ / Port of arrival / departure | Port.name | texte | demi |
+| Date d'arrivée / de départ / Date of arrival / departure | PortCall.ata, eta | texte | demi |
+| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | texte | demi |
+| Agent / Agent | PortCall.agency | texte | demi |
 
 **Section (tableau) — Provisions de bord (FAL 3) / Ship's stores (FAL 3)**
 
 Colonnes : Article / Name of article · Quantité / Quantity · Emplacement à bord / Location on board · Usage officiel / Official use.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 3.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 3 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Effets de l'équipage (FAL 4) / Crew's effects (FAL 4)**
 
 Colonnes : N° / No. · Nom de famille, prénoms / Family name, given names · Fonction / Rank or rating · Effets soumis à droits ou à restriction / Effects liable to duty or restriction · Signature / Signature.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Déclaration / Declaration**
 
@@ -3088,37 +3252,46 @@ Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Date de relève prévue / Planned crew change date | — (à compléter sur le papier) | demi |
-| Effectif minimal de sécurité (document n°) / Minimum safe manning (document no.) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Date de relève prévue / Planned crew change date | — (à compléter sur le papier) | texte | demi |
+| Effectif minimal de sécurité (document n°) / Minimum safe manning (document no.) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Embarquants / Joiners**
 
-Colonnes : Nom et prénoms / Full name · Fonction / Rank · Nationalité / Nationality · Passeport n° / validité / Passport no. / validity · Visa / lettre de garantie / Visa / guarantee letter · Brevet (STCW) n° / Certificate (STCW) no. · Certificat médical valide ☐ / Valid medical certificate ☐ · Vol / arrivée / Flight / arrival.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Nom et prénoms / Full name | texte | — |
+| Fonction / Rank | texte | — |
+| Nationalité / Nationality | texte | — |
+| Passeport n° / validité / Passport no. / validity | texte | — |
+| Visa / lettre de garantie / Visa / guarantee letter | texte | — |
+| Brevet (STCW) n° / Certificate (STCW) no. | texte | — |
+| Certificat médical valide ☐ / Valid medical certificate ☐ | liste : oui · non · sans objet | — |
+| Vol / arrivée / Flight / arrival | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 6.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 6 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Débarquants / Leavers**
 
 Colonnes : Nom et prénoms / Full name · Fonction / Rank · Nationalité / Nationality · Passeport n° / validité / Passport no. / validity · Visa / transit / Visa / transit · Vol / départ / Flight / departure · Rapatriement organisé par / Repatriation arranged by.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 6.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 6 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Accompagnement / Arrangements**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Hébergement et transport / Accommodation and transport | — (à compléter sur le papier) | demi |
-| Laissez-passer demandés (nombre) / Passes requested (number) | — (à compléter sur le papier) | demi |
-| Agence de manning / armateur / Manning agency / owner | CallParty COM actives | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Hébergement et transport / Accommodation and transport | — (à compléter sur le papier) | texte | demi |
+| Laissez-passer demandés (nombre) / Passes requested (number) | — (à compléter sur le papier) | texte | demi |
+| Agence de manning / armateur / Manning agency / owner | CallParty COM actives | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : Documents contrôlés par l'immigration (passeports, visas), l'autorité maritime (brevets STCW, effectif minimal) et la santé (certificats médicaux) ; Convention FAL, section 3 (relèves d'équipage). / Documents checked by immigration (passports, visas), the maritime authority (STCW certificates, safe manning) and health (medical certificates); FAL Convention, section 3 (crew changes).
 
@@ -3130,40 +3303,40 @@ Partie émettrice : AGE — Agence maritime. Standard : Pratique du commerce des
 
 **Section (champs) — Parties / Parties**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Expéditeur (shipper) / Shipper | — (à compléter sur le papier) | pleine |
-| Destinataire (consignee) — à l'ordre de / Consignee — to the order of | — (à compléter sur le papier) | pleine |
-| Notifier (notify party) / Notify party | — (à compléter sur le papier) | pleine |
-| Armateur / transporteur / Carrier | CallParty COM actives | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Expéditeur (shipper) / Shipper | — (à compléter sur le papier) | texte | pleine |
+| Destinataire (consignee) — à l'ordre de / Consignee — to the order of | — (à compléter sur le papier) | texte | pleine |
+| Notifier (notify party) / Notify party | — (à compléter sur le papier) | texte | pleine |
+| Armateur / transporteur / Carrier | CallParty COM actives | texte | demi |
 
 **Section (champs) — Navire et voyage / Vessel and voyage**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, imo | demi |
-| Pavillon / Flag | Vessel.flag | demi |
-| Port de chargement / Port of loading | Port.name ou PortCall.last_port | demi |
-| Port de déchargement / Port of discharge | PortCall.next_port ou Port.name | demi |
-| Date d'embarquement (shipped on board) / Shipped on board date | PortCall.t1 (fin de transfert) | demi |
-| Voyage / Voyage | PortCall.voyage_number | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, imo | texte | demi |
+| Pavillon / Flag | Vessel.flag | texte | demi |
+| Port de chargement / Port of loading | Port.name ou PortCall.last_port | texte | demi |
+| Port de déchargement / Port of discharge | PortCall.next_port ou Port.name | texte | demi |
+| Date d'embarquement (shipped on board) / Shipped on board date | PortCall.t1 (fin de transfert) | texte | demi |
+| Voyage / Voyage | PortCall.voyage_number | texte | demi |
 
 **Section (tableau) — Marchandises / Goods**
 
 Colonnes : Description (produit, grade, spécification) / Description (product, grade, specification) · Quantité (masse) / Quantity (mass) · Volume à 15 °C / 60 °F / Volume at 15 °C / 60 °F · Densité à 15 °C / API / Density at 15 °C / API · Température / Temperature · Base du chiffre (bord / terre / inspecteur) / Basis of figure (ship / shore / surveyor).
 
-Lignes préremplies : PortCall.product, quantity ; Measurement BL (valeurs bord, terre, inspecteur) ; lignes vierges ajoutées : 1.
+Lignes préremplies : PortCall.product, quantity ; Measurement BL (valeurs bord, terre, inspecteur) ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Conditions / Terms**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Fret (payé d'avance / à destination) / Freight (prepaid / collect) | — (à compléter sur le papier) | demi |
-| Nombre d'originaux / Number of originals | — (à compléter sur le papier) | demi |
-| Charte-partie de référence (date) / Charter-party referred to (date) | — (à compléter sur le papier) | demi |
-| Clauses (poids inconnu, said to contain…) / Clauses (weight unknown, said to contain…) | — (à compléter sur le papier) | pleine |
-| Lieu et date d'émission / Place and date of issue | Port.name | demi |
-| Signé par (capitaine / agent pour le capitaine) / Signed by (master / agent for the master) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Fret (payé d'avance / à destination) / Freight (prepaid / collect) | — (à compléter sur le papier) | texte | demi |
+| Nombre d'originaux / Number of originals | — (à compléter sur le papier) | texte | demi |
+| Charte-partie de référence (date) / Charter-party referred to (date) | — (à compléter sur le papier) | texte | demi |
+| Clauses (poids inconnu, said to contain…) / Clauses (weight unknown, said to contain…) | — (à compléter sur le papier) | texte | pleine |
+| Lieu et date d'émission / Place and date of issue | Port.name | texte | demi |
+| Signé par (capitaine / agent pour le capitaine) / Signed by (master / agent for the master) | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Le connaissement est émis sur l'instruction documentaire écrite du mandant (tâche M2:2.16) et après accord sur la quantité : la plateforme refuse l'émission tant que le point d'arrêt BL_ISSUE n'est pas levé ; aucun rôle ne lève ce verrou. / The bill of lading is issued on the principal's written documentary instructions (task M2:2.16) and after agreement on the quantity: the platform refuses the issue until the BL_ISSUE hold point is cleared; no role lifts this lock.
 
@@ -3175,31 +3348,31 @@ Partie émettrice : AGE — Agence maritime. Standard : Pratique de l'agence mar
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Mandant (armateur / affréteur) / Principal (owner / charterer) | CallParty COM actives | demi |
-| Arrivée / départ / Arrival / departure | PortCall.ata, atd | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Mandant (armateur / affréteur) / Principal (owner / charterer) | CallParty COM actives | texte | demi |
+| Arrivée / départ / Arrival / departure | PortCall.ata, atd | texte | demi |
 
 **Section (tableau) — Relevé des prestations / Statement of services**
 
 Colonnes : Poste / Item · Prestataire / référence / Provider / reference · Base (durée, quantité) / Basis (duration, quantity) · Montant / Amount · Devise / Currency · Justificatif joint n° / Supporting document no..
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 2.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 2 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Totaux / Totals**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Total des débours / Total disbursements | — (à compléter sur le papier) | demi |
-| Avance de fonds reçue / Advance received | — (à compléter sur le papier) | demi |
-| Solde dû / à rembourser / Balance due / refundable | — (à compléter sur le papier) | demi |
-| Coordonnées bancaires de l'agence / Agency bank details | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Total des débours / Total disbursements | — (à compléter sur le papier) | texte | demi |
+| Avance de fonds reçue / Advance received | — (à compléter sur le papier) | texte | demi |
+| Solde dû / à rembourser / Balance due / refundable | — (à compléter sur le papier) | texte | demi |
+| Coordonnées bancaires de l'agence / Agency bank details | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : Compte d'escale final (FDA) établi sur les justificatifs des prestataires et les durées du registre ; chaque justificatif est déposé comme document de l'escale (confidentialité N3 : mandant, agence). / Final disbursement account (FDA) built on the providers' supporting documents and the registry's durations; each supporting document is filed as a document of the call (N3: principal, agency).
 
@@ -3211,36 +3384,37 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Convention BWM 2004 ;
 
 **Section (champs) — Navire / Vessel information**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom / numéro OMI / Name / IMO number | Vessel.name, imo | demi |
-| Pavillon / Flag | Vessel.flag | demi |
-| Armateur / gestionnaire / Owner / manager | CallParty COM actives | demi |
-| Type / Type | Vessel.vessel_type | demi |
-| Jauge brute / port en lourd (t) / Gross tonnage / deadweight (t) | Vessel.dwt | demi |
-| Agent / Agent | PortCall.agency | demi |
-| Port d'arrivée / date / Arrival port / date | Port.name, PortCall.ata/eta | demi |
-| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | demi |
-| Capacité totale de ballast (m³) / Total ballast water capacity (m³) | — (à compléter sur le papier) | demi |
-| Volume total de ballast à bord (m³) / Total ballast water on board (m³) | — (à compléter sur le papier) | demi |
-| Nombre de citernes de ballast / Total number of ballast tanks | — (à compléter sur le papier) | demi |
-| Citernes à rejeter dans le port (nombre) / Tanks to be discharged in port (number) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom / numéro OMI / Name / IMO number | Vessel.name, imo | texte | demi |
+| Pavillon / Flag | Vessel.flag | texte | demi |
+| Armateur / gestionnaire / Owner / manager | CallParty COM actives | texte | demi |
+| Type / Type | Vessel.vessel_type | texte | demi |
+| Jauge brute / port en lourd (t) / Gross tonnage / deadweight (t) | Vessel.dwt | texte | demi |
+| Agent / Agent | PortCall.agency | texte | demi |
+| Port d'arrivée / date / Arrival port / date | Port.name, PortCall.ata/eta | texte | demi |
+| Dernier port / prochain port / Last port / next port | PortCall.last_port, next_port | texte | demi |
+| Capacité totale de ballast (m³) / Total ballast water capacity (m³) | — (à compléter sur le papier) | texte | demi |
+| Volume total de ballast à bord (m³) / Total ballast water on board (m³) | — (à compléter sur le papier) | texte | demi |
+| Nombre de citernes de ballast / Total number of ballast tanks | — (à compléter sur le papier) | texte | demi |
+| Citernes à rejeter dans le port (nombre) / Tanks to be discharged in port (number) | — (à compléter sur le papier) | texte | demi |
 
 **Section (champs) — Gestion des eaux de ballast / Ballast water management**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Plan de gestion des eaux de ballast à bord ☐ appliqué ☐ / Ballast water management plan on board ☐ implemented ☐ | — (à compléter sur le papier) | demi |
-| Méthode de conformité : D-1 échange ☐ D-2 système de traitement ☐ autre ☐ / Compliance method: D-1 exchange ☐ D-2 treatment system ☐ other ☐ | — (à compléter sur le papier) | demi |
-| Système de traitement (type, approbation) — état : opérationnel ☐ en dérogation ☐ / Treatment system (type, approval) — status: operational ☐ under exemption ☐ | — (à compléter sur le papier) | pleine |
-| Certificat international de gestion des eaux de ballast (validité) / International ballast water management certificate (validity) | — (à compléter sur le papier) | demi |
-| Registre des eaux de ballast à jour ☐ / Ballast water record book up to date ☐ | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Plan de gestion des eaux de ballast / Ballast water management plan | — (à compléter sur le papier) | liste : à bord et appliqué · à bord, non appliqué · absent | demi |
+| Méthode de conformité / Compliance method | — (à compléter sur le papier) | liste ouverte (2 suggestions) | demi |
+| Système de traitement (type, approbation) / Treatment system (type, approval) | — (à compléter sur le papier) | texte | pleine |
+| État du système de traitement / Status of the treatment system | — (à compléter sur le papier) | liste : opérationnel · en dérogation | demi |
+| Certificat international de gestion des eaux de ballast (validité) / International ballast water management certificate (validity) | — (à compléter sur le papier) | texte | demi |
+| Registre des eaux de ballast à jour / Ballast water record book up to date | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
 
 **Section (tableau) — Historique des eaux de ballast par citerne / Ballast water history per tank**
 
 Colonnes : Citerne / cale / Tank / hold · Origine : date, port ou position, volume (m³), temp. (°C) / Source: date, port or position, volume (m³), temp. (°C) · Échange / traitement : date, position, volume (m³), méthode / Exchange / treatment: date, position, volume (m³), method · Rejet prévu : date, port ou position, volume (m³) / Intended discharge: date, port or position, volume (m³) · Nature (séparé, propre, souillé) / Nature (segregated, clean, dirty).
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Déclaration / Declaration**
 
@@ -3259,41 +3433,41 @@ Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT, 6e édition, 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Terminal / Terminal | CallParty TER active | demi |
-| Produit / quantité nominée / Product / nominated quantity | PortCall.product, quantity | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Terminal / Terminal | CallParty TER active | texte | demi |
+| Produit / quantité nominée / Product / nominated quantity | PortCall.product, quantity | texte | demi |
 
 **Section (champs) — Paramètres du plan / Plan parameters**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Débit initial / maximal / de fin (m³/h) / Initial / maximum / topping-off rate (m³/h) | — (à compléter sur le papier) | demi |
-| Pression maximale au collecteur (bar) / Maximum manifold pressure (bar) | — (à compléter sur le papier) | demi |
-| Nombre de lignes et de pompes / Number of lines and pumps | — (à compléter sur le papier) | demi |
-| Température du produit (°C) / densité / Product temperature (°C) / density | — (à compléter sur le papier) | demi |
-| Tirant d'eau et assiette : début / fin (m) / Draft and trim: start / end (m) | — (à compléter sur le papier) | demi |
-| Stabilité (GM) et contraintes de structure (SF, BM) vérifiées ☐ / Stability (GM) and structural limits (SF, BM) checked ☐ | — (à compléter sur le papier) | demi |
-| Gaz inerte : O₂ (%) et pression des citernes / Inert gas: O₂ (%) and tank pressure | — (à compléter sur le papier) | demi |
-| Durée prévue (h) / Planned duration (h) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Débit initial / maximal / de fin (m³/h) / Initial / maximum / topping-off rate (m³/h) | — (à compléter sur le papier) | texte | demi |
+| Pression maximale au collecteur (bar) / Maximum manifold pressure (bar) | — (à compléter sur le papier) | texte | demi |
+| Nombre de lignes et de pompes / Number of lines and pumps | — (à compléter sur le papier) | texte | demi |
+| Température du produit (°C) / densité / Product temperature (°C) / density | — (à compléter sur le papier) | texte | demi |
+| Tirant d'eau et assiette : début / fin (m) / Draft and trim: start / end (m) | — (à compléter sur le papier) | texte | demi |
+| Stabilité (GM) et contraintes de structure (SF, BM) vérifiées / Stability (GM) and structural limits (SF, BM) checked | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
+| Gaz inerte : O₂ (%) et pression des citernes / Inert gas: O₂ (%) and tank pressure | — (à compléter sur le papier) | texte | demi |
+| Durée prévue (h) / Planned duration (h) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Séquence de déchargement des citernes / Tank discharge sequence**
 
 Colonnes : Ordre / Order · Citerne / Tank · Produit / Product · Quantité (m³ / t) / Quantity (m³ / t) · Creux final (m) / Final ullage (m) · Débit (m³/h) / Rate (m³/h) · Début / fin prévus / Planned start / end · Observations / Remarks.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 10.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 10 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Séquence de ballastage / déballastage simultané / Simultaneous ballasting / deballasting sequence**
 
 Colonnes : Ordre / Order · Citerne de ballast / Ballast tank · Opération / Operation · Volume (m³) / Volume (m³) · Début / fin / Start / end · Observations / Remarks.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 5.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 5 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Accord / Agreement**
 
@@ -3312,41 +3486,41 @@ Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT, 6e édition, 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Terminal / Terminal | CallParty TER active | demi |
-| Produit / quantité nominée / Product / nominated quantity | PortCall.product, quantity | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Terminal / Terminal | CallParty TER active | texte | demi |
+| Produit / quantité nominée / Product / nominated quantity | PortCall.product, quantity | texte | demi |
 
 **Section (champs) — Paramètres du plan / Plan parameters**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Débit initial / maximal / de fin (m³/h) / Initial / maximum / topping-off rate (m³/h) | — (à compléter sur le papier) | demi |
-| Pression maximale au collecteur (bar) / Maximum manifold pressure (bar) | — (à compléter sur le papier) | demi |
-| Nombre de lignes et de pompes / Number of lines and pumps | — (à compléter sur le papier) | demi |
-| Température du produit (°C) / densité / Product temperature (°C) / density | — (à compléter sur le papier) | demi |
-| Tirant d'eau et assiette : début / fin (m) / Draft and trim: start / end (m) | — (à compléter sur le papier) | demi |
-| Stabilité (GM) et contraintes de structure (SF, BM) vérifiées ☐ / Stability (GM) and structural limits (SF, BM) checked ☐ | — (à compléter sur le papier) | demi |
-| Gaz inerte : O₂ (%) et pression des citernes / Inert gas: O₂ (%) and tank pressure | — (à compléter sur le papier) | demi |
-| Durée prévue (h) / Planned duration (h) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Débit initial / maximal / de fin (m³/h) / Initial / maximum / topping-off rate (m³/h) | — (à compléter sur le papier) | texte | demi |
+| Pression maximale au collecteur (bar) / Maximum manifold pressure (bar) | — (à compléter sur le papier) | texte | demi |
+| Nombre de lignes et de pompes / Number of lines and pumps | — (à compléter sur le papier) | texte | demi |
+| Température du produit (°C) / densité / Product temperature (°C) / density | — (à compléter sur le papier) | texte | demi |
+| Tirant d'eau et assiette : début / fin (m) / Draft and trim: start / end (m) | — (à compléter sur le papier) | texte | demi |
+| Stabilité (GM) et contraintes de structure (SF, BM) vérifiées / Stability (GM) and structural limits (SF, BM) checked | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
+| Gaz inerte : O₂ (%) et pression des citernes / Inert gas: O₂ (%) and tank pressure | — (à compléter sur le papier) | texte | demi |
+| Durée prévue (h) / Planned duration (h) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Séquence de chargement des citernes / Tank loading sequence**
 
 Colonnes : Ordre / Order · Citerne / Tank · Produit / Product · Quantité (m³ / t) / Quantity (m³ / t) · Creux final (m) / Final ullage (m) · Débit (m³/h) / Rate (m³/h) · Début / fin prévus / Planned start / end · Observations / Remarks.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 10.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 10 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Séquence de ballastage / déballastage simultané / Simultaneous ballasting / deballasting sequence**
 
 Colonnes : Ordre / Order · Citerne de ballast / Ballast tank · Opération / Operation · Volume (m³) / Volume (m³) · Début / fin / Start / end · Observations / Remarks.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 5.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 5 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Accord / Agreement**
 
@@ -3365,31 +3539,38 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Pratique des terminau
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit à charger / Product to be loaded | PortCall.product | demi |
-| Terminal / Terminal | CallParty TER active | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit à charger / Product to be loaded | PortCall.product | texte | demi |
+| Terminal / Terminal | CallParty TER active | texte | demi |
 
 **Section (tableau) — Trois dernières cargaisons par citerne / Last three cargoes per tank**
 
-Colonnes : Citerne / Tank · Dernière cargaison (produit, port, date) / Last cargo (product, port, date) · Avant-dernière / Second last · Antépénultième / Third last · Nettoyage effectué (méthode, date) / Cleaning carried out (method, date) · État : inerté ☐ dégazé ☐ / Condition: inerted ☐ gas-free ☐.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Citerne / Tank | texte | — |
+| Dernière cargaison (produit, port, date) / Last cargo (product, port, date) | texte | — |
+| Avant-dernière / Second last | texte | — |
+| Antépénultième / Third last | texte | — |
+| Nettoyage effectué (méthode, date) / Cleaning carried out (method, date) | texte | — |
+| État : inerté ☐ dégazé ☐ / Condition: inerted ☐ gas-free ☐ | liste : inerté · dégazé | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 12.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 12 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Lignes et pompes / Lines and pumps**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Dernier produit dans les lignes et pompes / Last product in lines and pumps | — (à compléter sur le papier) | demi |
-| Lignes purgées / rincées (méthode) / Lines drained / flushed (method) | — (à compléter sur le papier) | demi |
-| Revêtement des citernes / Tank coating | — (à compléter sur le papier) | demi |
-| Ségrégation prévue pour la cargaison / Segregation planned for the cargo | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Dernier produit dans les lignes et pompes / Last product in lines and pumps | — (à compléter sur le papier) | texte | demi |
+| Lignes purgées / rincées (méthode) / Lines drained / flushed (method) | — (à compléter sur le papier) | texte | demi |
+| Revêtement des citernes / Tank coating | — (à compléter sur le papier) | texte | demi |
+| Ségrégation prévue pour la cargaison / Segregation planned for the cargo | — (à compléter sur le papier) | texte | demi |
 
 **Section (texte) — Déclaration / Declaration**
 
@@ -3408,33 +3589,41 @@ Partie émettrice : NAV — Navire / capitaine. Standard : SOLAS II-2 règle 16.
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Terminal / Terminal | CallParty TER active | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Terminal / Terminal | CallParty TER active | texte | demi |
 
 **Section (champs) — Système de gaz inerte / Inert gas system**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Type (gaz de combustion, générateur, azote) / Type (flue gas, generator, nitrogen) | — (à compléter sur le papier) | demi |
-| En service ☐ hors service ☐ — depuis / Operational ☐ out of service ☐ — since | — (à compléter sur le papier) | demi |
-| Teneur en O₂ du gaz délivré (%) / O₂ content of the gas delivered (%) | — (à compléter sur le papier) | demi |
-| Pression de dégagement / dépression (mbar) / P/V valve setting (mbar) | — (à compléter sur le papier) | demi |
-| Analyseurs d'oxygène étalonnés le / Oxygen analysers calibrated on | — (à compléter sur le papier) | demi |
-| Heure du relevé / Time of readings | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Type (gaz de combustion, générateur, azote) / Type (flue gas, generator, nitrogen) | — (à compléter sur le papier) | texte | demi |
+| État du système de gaz inerte / Status of the inert gas system | — (à compléter sur le papier) | liste : en service · hors service | demi |
+| Depuis / Since | — (à compléter sur le papier) | texte | demi |
+| Teneur en O₂ du gaz délivré (%) / O₂ content of the gas delivered (%) | — (à compléter sur le papier) | texte | demi |
+| Pression de dégagement / dépression (mbar) / P/V valve setting (mbar) | — (à compléter sur le papier) | texte | demi |
+| Analyseurs d'oxygène étalonnés le / Oxygen analysers calibrated on | — (à compléter sur le papier) | texte | demi |
+| Heure du relevé / Time of readings | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Relevé par citerne / Readings per tank**
 
-Colonnes : Citerne / Tank · O₂ (%) / O₂ (%) · Pression (mbar) / Pressure (mbar) · Teneur en hydrocarbures (% LEL / vol.) / Hydrocarbon content (% LEL / vol.) · Inertée ☐ / Inerted ☐ · Observations / Remarks.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Citerne / Tank | texte | — |
+| O₂ (%) / O₂ (%) | texte | — |
+| Pression (mbar) / Pressure (mbar) | texte | — |
+| Teneur en hydrocarbures (% LEL / vol.) / Hydrocarbon content (% LEL / vol.) | texte | — |
+| Inertée ☐ / Inerted ☐ | liste : oui · non · sans objet | — |
+| Observations / Remarks | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 12.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 12 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Déclaration / Declaration**
 
@@ -3453,27 +3642,27 @@ Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT 6e édition, c
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Autorisation de la capitainerie n° / Harbour master's authorization no. | Authorization HOT_WORK | demi |
-| Terminal informé / Terminal informed | CallParty TER active | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Autorisation de la capitainerie n° / Harbour master's authorization no. | Authorization HOT_WORK | texte | demi |
+| Terminal informé / Terminal informed | CallParty TER active | texte | demi |
 
 **Section (champs) — Travaux / Work**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Lieu exact (espace, pont, compartiment) / Exact location (space, deck, compartment) | — (à compléter sur le papier) | pleine |
-| Nature des travaux et outillage / Nature of the work and tools | — (à compléter sur le papier) | pleine |
-| Personnes autorisées (noms, fonctions) / Persons authorized (names, capacities) | — (à compléter sur le papier) | pleine |
-| Entreprise extérieure / Outside contractor | CallParty PRE active | demi |
-| Validité du permis : de / à (12 h maximum) / Permit validity: from / to (12 h maximum) | — (à compléter sur le papier) | demi |
-| Certificat de dégazage n° / validité / Gas-free certificate no. / validity | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Lieu exact (espace, pont, compartiment) / Exact location (space, deck, compartment) | — (à compléter sur le papier) | texte | pleine |
+| Nature des travaux et outillage / Nature of the work and tools | — (à compléter sur le papier) | texte | pleine |
+| Personnes autorisées (noms, fonctions) / Persons authorized (names, capacities) | — (à compléter sur le papier) | texte | pleine |
+| Entreprise extérieure / Outside contractor | CallParty PRE active | texte | demi |
+| Validité du permis : de / à (12 h maximum) / Permit validity: from / to (12 h maximum) | — (à compléter sur le papier) | texte | demi |
+| Certificat de dégazage n° / validité / Gas-free certificate no. / validity | — (à compléter sur le papier) | texte | demi |
 
 **Section (liste de contrôle) — Précautions / Precautions**
 
@@ -3490,9 +3679,16 @@ Colonnes à cocher : Fait / Done · S.O. / N/A ; colonne remarques.
 
 **Section (tableau) — Mesures d'atmosphère répétées / Repeated atmosphere tests**
 
-Colonnes : Heure / Time · Lieu / Location · O₂ (%) / O₂ (%) · LEL (%) / LEL (%) · H₂S / CO (ppm) / H₂S / CO (ppm) · Testé par / Tested by.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Heure / Time (`at`) | date et heure (jj/mm hh:mm) | — |
+| Lieu / Location | texte | — |
+| O₂ (%) / O₂ (%) | nombre | — |
+| LEL (%) / LEL (%) | nombre | — |
+| H₂S / CO (ppm) / H₂S / CO (ppm) | texte | — |
+| Testé par / Tested by | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 4.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 4 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre) ; ordre d'impression : colonne « Heure ».
 
 **Section (texte) — Permis / Permit**
 
@@ -3511,26 +3707,26 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Résolution OMI A.105
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Terminal informé / Terminal informed | CallParty TER active | demi |
-| Permis n° / validité (de / à) / Permit no. / validity (from / to) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Terminal informé / Terminal informed | CallParty TER active | texte | demi |
+| Permis n° / validité (de / à) / Permit no. / validity (from / to) | — (à compléter sur le papier) | texte | demi |
 
 **Section (champs) — Espace et travaux / Space and work**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Espace à visiter / Space to be entered | — (à compléter sur le papier) | demi |
-| Motif de l'entrée / Reason for entry | — (à compléter sur le papier) | demi |
-| Personnes autorisées à entrer / Persons authorized to enter | — (à compléter sur le papier) | pleine |
-| Surveillant à l'extérieur / Attendant outside | — (à compléter sur le papier) | demi |
-| Équipement de sauvetage prêt (ARI, harnais, treuil) / Rescue equipment ready (SCBA, harness, hoist) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Espace à visiter / Space to be entered | — (à compléter sur le papier) | texte | demi |
+| Motif de l'entrée / Reason for entry | — (à compléter sur le papier) | texte | demi |
+| Personnes autorisées à entrer / Persons authorized to enter | — (à compléter sur le papier) | texte | pleine |
+| Surveillant à l'extérieur / Attendant outside | — (à compléter sur le papier) | texte | demi |
+| Équipement de sauvetage prêt (ARI, harnais, treuil) / Rescue equipment ready (SCBA, harness, hoist) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (liste de contrôle) — Préparation / Preparation**
 
@@ -3545,9 +3741,16 @@ Colonnes à cocher : Fait / Done · S.O. / N/A ; colonne remarques.
 
 **Section (tableau) — Mesures d'atmosphère / Atmosphere tests**
 
-Colonnes : Heure / Time · Niveau / Level · O₂ (%) / O₂ (%) · LEL (%) / LEL (%) · H₂S / CO / autre (ppm) / H₂S / CO / other (ppm) · Testé par / Tested by.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Heure / Time (`at`) | date et heure (jj/mm hh:mm) | — |
+| Niveau / Level | texte | — |
+| O₂ (%) / O₂ (%) | nombre | — |
+| LEL (%) / LEL (%) | nombre | — |
+| H₂S / CO / autre (ppm) / H₂S / CO / other (ppm) | texte | — |
+| Testé par / Tested by | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 4.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 4 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre) ; ordre d'impression : colonne « Heure ».
 
 **Section (texte) — Permis / Permit**
 
@@ -3566,37 +3769,37 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Pratique portuaire (d
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Déclaré par (nom, fonction) / Declared by (name, capacity) | — (à compléter sur le papier) | demi |
-| Date et heure de l'événement / Date and time of the event | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Déclaré par (nom, fonction) / Declared by (name, capacity) | — (à compléter sur le papier) | texte | demi |
+| Date et heure de l'événement / Date and time of the event | — (à compléter sur le papier) | texte | demi |
 
 **Section (champs) — Événement / Event**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nature : blessé grave ☐ décès ☐ passager clandestin ☐ pollution ☐ incendie ☐ avarie ☐ autre ☐ / Nature: serious injury ☐ death ☐ stowaway ☐ pollution ☐ fire ☐ damage ☐ other ☐ | — (à compléter sur le papier) | pleine |
-| Lieu (à bord, à quai, en rade) / Place (on board, alongside, in the roads) | poste ou zone de l'étape | demi |
-| Personnes concernées (nombre, nationalité) / Persons involved (number, nationality) | — (à compléter sur le papier) | demi |
-| Circonstances / Circumstances | — (à compléter sur le papier) | pleine |
-| Mesures prises à bord / Measures taken on board | — (à compléter sur le papier) | pleine |
-| Secours et autorités alertés (heure) / Rescue services and authorities alerted (time) | — (à compléter sur le papier) | pleine |
-| Conséquences sur l'opération / Consequences for the operation | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nature / Nature | — (à compléter sur le papier) | liste ouverte (6 suggestions) | pleine |
+| Lieu (à bord, à quai, en rade) / Place (on board, alongside, in the roads) | poste ou zone de l'étape | texte | demi |
+| Personnes concernées (nombre, nationalité) / Persons involved (number, nationality) | — (à compléter sur le papier) | texte | demi |
+| Circonstances / Circumstances | — (à compléter sur le papier) | texte | pleine |
+| Mesures prises à bord / Measures taken on board | — (à compléter sur le papier) | texte | pleine |
+| Secours et autorités alertés (heure) / Rescue services and authorities alerted (time) | — (à compléter sur le papier) | texte | pleine |
+| Conséquences sur l'opération / Consequences for the operation | — (à compléter sur le papier) | texte | demi |
 
 **Section (champs) — Suites / Follow-up**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Rapport de mer / déclaration d'accident déposé ☐ (référence) / Sea protest / accident report filed ☐ (reference) | — (à compléter sur le papier) | demi |
-| Assureur / P&I informé ☐ / Insurer / P&I informed ☐ | — (à compléter sur le papier) | demi |
-| Enquête demandée par / Investigation requested by | — (à compléter sur le papier) | demi |
-| Pièces jointes (photos, témoignages) / Attachments (photos, statements) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Rapport de mer / déclaration d'accident déposé (référence) / Sea protest / accident report filed (reference) | — (à compléter sur le papier) | texte | demi |
+| Assureur / P&I informé / Insurer / P&I informed | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
+| Enquête demandée par / Investigation requested by | — (à compléter sur le papier) | texte | demi |
+| Pièces jointes (photos, témoignages) / Attachments (photos, statements) | — (à compléter sur le papier) | texte | demi |
 
 Note de section : La déclaration est faite sans délai à la capitainerie, qui la transmet aux services compétents (santé, police, environnement) ; elle ne préjuge pas des responsabilités. / The declaration is made without delay to the harbour master, who passes it to the competent services (health, police, environment); it prejudges no liability.
 
@@ -3608,27 +3811,27 @@ Partie émettrice : TER — Terminal / dépôt. Standard : OCIMF SIRE 2.0 / CDI 
 
 **Section (champs) — Navire proposé / Vessel proposed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom / numéro OMI / Name / IMO number | Vessel.name, imo | demi |
-| Pavillon / type / année / Flag / type / year | Vessel.flag, vessel_type, built_year | demi |
-| Port en lourd (t) / LOA (m) / largeur (m) / Deadweight (t) / LOA (m) / beam (m) | Vessel.dwt, loa_m, beam_m | demi |
-| Armateur / gestionnaire / Owner / manager | CallParty COM actives | demi |
-| Société de classification / classe / Classification society / class | — (à compléter sur le papier) | demi |
-| Produit / quantité / Product / quantity | ServiceRequest.data, PortCall | demi |
-| Poste sollicité / Requested berth | ServiceRequest.data[requested_berth] | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom / numéro OMI / Name / IMO number | Vessel.name, imo | texte | demi |
+| Pavillon / type / année / Flag / type / year | Vessel.flag, vessel_type, built_year | texte | demi |
+| Port en lourd (t) / LOA (m) / largeur (m) / Deadweight (t) / LOA (m) / beam (m) | Vessel.dwt, loa_m, beam_m | texte | demi |
+| Armateur / gestionnaire / Owner / manager | CallParty COM actives | texte | demi |
+| Société de classification / classe / Classification society / class | — (à compléter sur le papier) | texte | demi |
+| Produit / quantité / Product / quantity | ServiceRequest.data, PortCall | texte | demi |
+| Poste sollicité / Requested berth | ServiceRequest.data[requested_berth] | texte | demi |
 
 **Section (champs) — Éléments du vetting / Vetting elements**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Rapport SIRE 2.0 / CDI — date, inspecteur, observations ouvertes / SIRE 2.0 / CDI report — date, inspector, open observations | ServiceRequest.data[inspection] | pleine |
-| Historique PSC (détentions, déficiences) — 36 mois / PSC history (detentions, deficiencies) — 36 months | ServiceRequest.data[psc_history] | pleine |
-| Trois dernières cargaisons / Last three cargoes | ServiceRequest.data[last_cargoes] | pleine |
-| Incidents, avaries, pollution — 5 ans / Incidents, casualties, pollution — 5 years | — (à compléter sur le papier) | pleine |
-| Âge, changements de pavillon ou de gestionnaire / Age, flag or manager changes | — (à compléter sur le papier) | demi |
-| Compatibilité avec le poste (dimensions, collecteur, défenses, tirant d'eau) / Compatibility with the berth (dimensions, manifold, fenders, draft) | — (à compléter sur le papier) | pleine |
-| Résultat du vetting interne et conditions proposées / Internal vetting result and proposed conditions | ServiceRequest.data[vetting_result] | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Rapport SIRE 2.0 / CDI — date, inspecteur, observations ouvertes / SIRE 2.0 / CDI report — date, inspector, open observations | ServiceRequest.data[inspection] | texte | pleine |
+| Historique PSC (détentions, déficiences) — 36 mois / PSC history (detentions, deficiencies) — 36 months | ServiceRequest.data[psc_history] | texte | pleine |
+| Trois dernières cargaisons / Last three cargoes | ServiceRequest.data[last_cargoes] | texte | pleine |
+| Incidents, avaries, pollution — 5 ans / Incidents, casualties, pollution — 5 years | — (à compléter sur le papier) | texte | pleine |
+| Âge, changements de pavillon ou de gestionnaire / Age, flag or manager changes | — (à compléter sur le papier) | texte | demi |
+| Compatibilité avec le poste (dimensions, collecteur, défenses, tirant d'eau) / Compatibility with the berth (dimensions, manifold, fenders, draft) | — (à compléter sur le papier) | texte | pleine |
+| Résultat du vetting interne et conditions proposées / Internal vetting result and proposed conditions | ServiceRequest.data[vetting_result] | texte | pleine |
 
 **Section (texte) — Demande / Request**
 
@@ -3647,16 +3850,16 @@ Partie émettrice : TER — Terminal / dépôt. Standard : ISGOTT 6e édition, c
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| ETB / ATB / ETB / ATB | PortCall.atb, etb | demi |
-| Opération / Operation | PortCall.template_codes | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| ETB / ATB / ETB / ATB | PortCall.atb, etb | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
 
 **Section (liste de contrôle) — Poste / Berth**
 
@@ -3677,11 +3880,11 @@ Colonnes à cocher : Fait / Done · S.O. / N/A ; colonne remarques.
 
 **Section (champs) — Attestation / Attestation**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Poste mis en sécurité le (date, heure) / Berth made safe on (date, time) | — (à compléter sur le papier) | demi |
-| Responsable du poste / Berth supervisor | — (à compléter sur le papier) | demi |
-| Réserves / Reservations | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Poste mis en sécurité le (date, heure) / Berth made safe on (date, time) | — (à compléter sur le papier) | texte | demi |
+| Responsable du poste / Berth supervisor | — (à compléter sur le papier) | texte | demi |
+| Réserves / Reservations | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : ISGOTT 6e édition, chapitre 15 et 16 (préparation du poste) et liste de contrôle navire/terre, partie 1B et 3 ; règlement d'exploitation du terminal. / ISGOTT 6th edition, chapters 15 and 16 (berth preparation) and ship/shore safety checklist, parts 1B and 3; terminal operating regulations.
 
@@ -3693,48 +3896,72 @@ Partie émettrice : TER — Terminal / dépôt. Standard : API MPMS chapitres 3,
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / Product | PortCall.product | demi |
-| Opération / Operation | PortCall.template_codes | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
 
 **Section (champs) — Relevé / Measurement**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nature / Kind | — (à compléter sur le papier) | liste : avant transfert · après transfert | demi |
+| Date et heure / Date and time | — (à compléter sur le papier) | date et heure | demi |
+| Méthode / Method | — (à compléter sur le papier) | liste : jaugeage manuel · téléjaugeage (ATG) · compteurs | demi |
+| Table de correction du volume (VCF) / Volume correction table (VCF) (`vcf_table`) | — (à compléter sur le papier) | liste : table 54B — produits raffinés (essences, kérosènes, gazoles, fiouls) · table 54A — pétroles bruts | demi |
+| Tables de bac (date d'étalonnage) / Tank tables (calibration date) | — (à compléter sur le papier) | texte | demi |
+| Inspecteur présent / Surveyor present | CallParty INS active | texte | demi |
+| Opérateur terminal / Terminal operator | — (à compléter sur le papier) | texte | demi |
+
+**Section (tableau `tanks`) — Bacs / Tanks**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Nature : avant transfert ☐ après transfert ☐ / Kind: before transfer ☐ after transfer ☐ | — (à compléter sur le papier) | demi |
-| Date et heure / Date and time | — (à compléter sur le papier) | demi |
-| Méthode : jaugeage manuel ☐ ATG ☐ compteurs ☐ / Method: manual gauging ☐ ATG ☐ meters ☐ | — (à compléter sur le papier) | demi |
-| Tables de bac (date d'étalonnage) / Tank tables (calibration date) | — (à compléter sur le papier) | demi |
-| Inspecteur présent / Surveyor present | CallParty INS active | demi |
-| Opérateur terminal / Terminal operator | — (à compléter sur le papier) | demi |
+| Bac / Tank | texte | — |
+| Niveau (mm) / Level (mm) | nombre | — |
+| Eau libre (mm) / Free water (mm) | nombre | — |
+| Temp. (°C) / Temp. (°C) (`temp`) | nombre | — |
+| Densité à 15 °C / Density at 15 °C (`density`) | nombre | — |
+| Volume brut (m³) / Gross volume (m³) (`gov`) | nombre | total |
+| VCF / VCF (`vcf`) | nombre — calcul `vcf(vcf_table, density, temp)` (saisie possible) | — |
+| Volume à 15 °C (m³) / Volume at 15 °C (m³) (`v15`) | nombre — calcul `mul(gov, vcf)` (saisie possible) | total |
+| Masse (t) / Mass (t) (`mass`) | nombre — calcul `mul(v15, tm3(density))` (saisie possible) | total |
 
-**Section (tableau) — Bacs / Tanks**
+Lignes préremplies : saisie du terminal ; VCF de la table choisie (54A ou 54B, ASTM D1250-80) avec la température et la densité à 15 °C, volume à 15 °C = volume brut × VCF et masse = volume à 15 °C × densité, calculés quand ils ne sont pas saisis ; totaux calculés ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
-Colonnes : Bac / Tank · Niveau (mm) / Level (mm) · Eau libre (mm) / Free water (mm) · Temp. (°C) / Temp. (°C) · Densité à 15 °C / Density at 15 °C · Volume brut (m³) / Gross volume (m³) · VCF / VCF · Volume à 15 °C (m³) / Volume at 15 °C (m³) · Masse (t) / Mass (t).
+Note de section : Quand ils ne sont pas saisis : le VCF est celui de la table choisie plus haut, avec la température et la densité à 15 °C du bac ; le volume à 15 °C et la masse (dans le vide) en découlent. Une valeur saisie l'emporte ; sans table choisie, aucun VCF n'est supposé. / When they are not typed: the VCF is that of the table chosen above, with the temperature and the density at 15 °C of the tank; the volume at 15 °C and the mass (in vacuum) follow. A typed value wins; with no table chosen, no VCF is supposed.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
+**Section (tableau `meters`) — Compteurs (le cas échéant) / Meters (if any)**
 
-**Section (tableau) — Compteurs (le cas échéant) / Meters (if any)**
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Compteur / Meter | texte | — |
+| Index début / Opening reading (`opening`) | nombre | — |
+| Index fin / Closing reading (`closing`) | nombre | — |
+| Facteur / Meter factor (`factor`) | nombre | — |
+| Volume (m³) / Volume (m³) (`volume`) | nombre — calcul `mul(sub(closing, opening), ifblank(factor, 1))` (saisie possible) | total |
+| Étalonnage (date) / Calibration (date) | date | — |
 
-Colonnes : Compteur / Meter · Index début / Opening reading · Index fin / Closing reading · Facteur / Meter factor · Volume (m³) / Volume (m³) · Étalonnage (date) / Calibration (date).
-
-Lignes préremplies : aucune ; lignes vierges ajoutées : 3.
+Lignes préremplies : saisie du terminal ; volume = (index fin − index début) × facteur, calculé quand il n'est pas saisi ; lignes vierges ajoutées : 3 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Totaux / Totals**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Total bacs à 15 °C (m³) / masse (t) / Total tanks at 15 °C (m³) / mass (t) | — (à compléter sur le papier) | demi |
-| Lignes : pleines ☐ vides ☐ — volume (m³) / Lines: full ☐ empty ☐ — volume (m³) | — (à compléter sur le papier) | demi |
-| Quantité terre retenue (unité) / Shore figure retained (unit) | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Total bacs à 15 °C (m³) / Total tanks at 15 °C (m³) (`v15_total`) | somme des bacs | nombre — calcul `sum(tanks.v15)` (saisie possible) | demi |
+| Masse totale des bacs (t) / Total mass of the tanks (t) (`mass_total`) | somme des bacs — masse dans le vide | nombre — calcul `sum(tanks.mass)` (saisie possible) | demi |
+| Poids total des bacs (t, dans l'air) / Total weight of the tanks (t, in air) | table 56, méthode courte : masse − 0,0011 × volume à 15 °C | nombre — calcul `sub(mass_total, mul(0.0011, v15_total))` (saisie possible) | demi |
+| Total compteurs (m³) / Total meters (m³) | somme des compteurs | nombre — calcul `sum(meters.volume)` (saisie possible) | demi |
+| Lignes / Lines | — (à compléter sur le papier) | liste : pleines · vides | demi |
+| Volume des lignes (m³) / Volume of the lines (m³) | — (à compléter sur le papier) | nombre | demi |
+| Quantité terre retenue (unité) / Shore figure retained (unit) | — (à compléter sur le papier) | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : API MPMS chapitres 3 (jaugeage), 7 (température), 12 (calculs) ; EI HM ; tables ASTM D1250. La quantité terre est saisie dans le registre (onglet Mesures) et comparée à la quantité bord. / API MPMS chapters 3 (gauging), 7 (temperature), 12 (calculations); EI HM; ASTM D1250 tables. The shore figure is entered in the registry (Quantities tab) and compared with the ship figure.
 
@@ -3746,34 +3973,34 @@ Partie émettrice : TER — Terminal / dépôt. Standard : Pratique des terminau
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / quantité nominée / Product / nominated quantity | PortCall.product, quantity | demi |
-| Début / fin du transfert / Transfer start / end | jalons TRANSFER_START, TRANSFER_END | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / quantité nominée / Product / nominated quantity | PortCall.product, quantity | texte | demi |
+| Début / fin du transfert / Transfer start / end | jalons TRANSFER_START, TRANSFER_END | texte | demi |
 
 **Section (tableau) — Quantités du registre / Registry quantities**
 
 Colonnes : Mesure / Measurement · Produit / Product · Unité / Unit · Bord / Ship · Terre / Shore · Inspecteur / Surveyor.
 
-Lignes préremplies : Measurement et MeasurementValue (valeurs courantes par partie) ; lignes vierges ajoutées : 1.
+Lignes préremplies : Measurement et MeasurementValue (valeurs courantes par partie) ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Réception / Receipt**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Quantité reçue dans les bacs (unité, base de calcul) / Quantity received into tanks (unit, basis) | — (à compléter sur le papier) | demi |
-| Bacs récepteurs / Receiving tanks | — (à compléter sur le papier) | demi |
-| Température moyenne (°C) / densité à 15 °C / Average temperature (°C) / density at 15 °C | — (à compléter sur le papier) | demi |
-| Eau libre et sédiments (BS&W) / Free water and sediment (BS&W) | — (à compléter sur le papier) | demi |
-| Écart bord/terre (quantité, %) / Ship/shore difference (quantity, %) | — (à compléter sur le papier) | demi |
-| Dans la tolérance ☐ hors tolérance — lettre de protestation ☐ / Within tolerance ☐ outside tolerance — letter of protest ☐ | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Quantité reçue dans les bacs (unité, base de calcul) / Quantity received into tanks (unit, basis) | — (à compléter sur le papier) | texte | demi |
+| Bacs récepteurs / Receiving tanks | — (à compléter sur le papier) | texte | demi |
+| Température moyenne (°C) / densité à 15 °C / Average temperature (°C) / density at 15 °C | — (à compléter sur le papier) | texte | demi |
+| Eau libre et sédiments (BS&W) / Free water and sediment (BS&W) | — (à compléter sur le papier) | texte | demi |
+| Écart bord/terre (quantité, %) / Ship/shore difference (quantity, %) | — (à compléter sur le papier) | texte | demi |
+| Écart au regard de la tolérance / Difference against the tolerance | — (à compléter sur le papier) | liste : dans la tolérance · hors tolérance — lettre de protestation | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Bon de réception / Receipt**
 
@@ -3790,31 +4017,36 @@ Partie émettrice : TER — Terminal / dépôt. Standard : OCIMF SMOG ; OCIMF GM
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Bouée / poste / Buoy / berth | PortCall.berth | demi |
-| Dernière inspection complète (date, organisme) / Last full inspection (date, body) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Bouée / poste / Buoy / berth | PortCall.berth | texte | demi |
+| Dernière inspection complète (date, organisme) / Last full inspection (date, body) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Inspection avant l'escale / Pre-call inspection**
 
-Colonnes : Élément / Item · Contrôle effectué (méthode, date) / Check carried out (method, date) · État : conforme ☐ réserve ☐ / Condition: compliant ☐ reservation ☐ · Observations / Remarks.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Élément / Item | texte | — |
+| Contrôle effectué (méthode, date) / Check carried out (method, date) | texte | — |
+| État : conforme ☐ réserve ☐ / Condition: compliant ☐ reservation ☐ | liste : conforme · réserve | — |
+| Observations / Remarks | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 2.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 2 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Conclusion / Conclusion**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Bouée apte à recevoir le navire ☐ sous réserve ☐ inapte ☐ / Buoy fit to receive the vessel ☐ with reservations ☐ unfit ☐ | — (à compléter sur le papier) | demi |
-| Limites d'exploitation rappelées (houle, vent, courant) / Operating limits recalled (swell, wind, current) | — (à compléter sur le papier) | demi |
-| Inspecté par (nom, fonction) / Inspected by (name, capacity) | — (à compléter sur le papier) | demi |
-| Date et heure / Date and time | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Aptitude de la bouée à recevoir le navire / Fitness of the buoy to receive the vessel | — (à compléter sur le papier) | liste : apte · apte sous réserve · inapte | demi |
+| Limites d'exploitation rappelées (houle, vent, courant) / Operating limits recalled (swell, wind, current) | — (à compléter sur le papier) | texte | demi |
+| Inspecté par (nom, fonction) / Inspected by (name, capacity) | — (à compléter sur le papier) | texte | demi |
+| Date et heure / Date and time | — (à compléter sur le papier) | texte | demi |
 
 Note de section : OCIMF — Single Point Mooring Maintenance and Operations Guide (SMOG) et Guide to Purchasing, Manufacturing and Testing of Loading and Discharge Hoses for Offshore Moorings (GMPHOM). / OCIMF — Single Point Mooring Maintenance and Operations Guide (SMOG) and Guide to Purchasing, Manufacturing and Testing of Loading and Discharge Hoses for Offshore Moorings (GMPHOM).
 
@@ -3826,47 +4058,47 @@ Partie émettrice : TER — Terminal / dépôt. Standard : OCIMF MEG4 ; OCIMF Sh
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call | demi |
-| Configuration : ce navire intérieur ☐ extérieur ☐ / Configuration: this vessel inner ☐ outer ☐ | PortCall.link_kind | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call | texte | demi |
+| Configuration : ce navire / Configuration: this vessel | PortCall.link_kind | liste : intérieur · extérieur | demi |
 
 **Section (tableau) — Compatibilité des deux navires / Compatibility of the two vessels**
 
 Colonnes : Caractéristique / Particular · Ce navire / This vessel · Navire partenaire / Partner vessel · Compatible ☐ / réserve / Compatible ☐ / reservation.
 
-Lignes préremplies : Vessel (ce navire et partenaire) : loa_m, beam_m, dwt ; lignes vierges ajoutées : 1.
+Lignes préremplies : Vessel (ce navire et partenaire) : loa_m, beam_m, dwt ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Analyse d'amarrage du système combiné / Mooring analysis of the combined system**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Conditions extrêmes retenues (vent, houle, courant) / Extreme conditions considered (wind, swell, current) | — (à compléter sur le papier) | pleine |
-| Charges maximales dans les amarres et les défenses / Maximum loads in lines and fenders | — (à compléter sur le papier) | demi |
-| Méthode / logiciel et référence de l'étude / Method / software and study reference | — (à compléter sur le papier) | demi |
-| Seuils météo de la configuration (plus restrictifs) / Weather thresholds of the configuration (more restrictive) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Conditions extrêmes retenues (vent, houle, courant) / Extreme conditions considered (wind, swell, current) | — (à compléter sur le papier) | texte | pleine |
+| Charges maximales dans les amarres et les défenses / Maximum loads in lines and fenders | — (à compléter sur le papier) | texte | demi |
+| Méthode / logiciel et référence de l'étude / Method / software and study reference | — (à compléter sur le papier) | texte | demi |
+| Seuils météo de la configuration (plus restrictifs) / Weather thresholds of the configuration (more restrictive) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Matrice des opérations simultanées / Simultaneous operations matrix**
 
 Colonnes : Opération / Operation · Navire intérieur / Inner vessel · Navire extérieur / Outer vessel · Autorisée ☐ / interdite ☐ / conditions / Allowed ☐ / prohibited ☐ / conditions.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 1.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Plan de déhalage d'urgence / Emergency unberthing plan**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Scénarios déclencheurs / Triggering scenarios | — (à compléter sur le papier) | pleine |
-| Moyens (remorqueurs, pilote, lamaneurs) et délais de mise en œuvre / Means (tugs, pilot, mooring gang) and lead times | — (à compléter sur le papier) | pleine |
-| Responsabilités nominatives (terminal, navires, capitainerie) / Named responsibilities (terminal, vessels, harbour master) | — (à compléter sur le papier) | pleine |
-| Ordre de largage et séquence / Release order and sequence | — (à compléter sur le papier) | pleine |
-| Plan d'accès, de coupée et d'évacuation des deux équipages / Access, gangway and evacuation plan of both crews | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Scénarios déclencheurs / Triggering scenarios | — (à compléter sur le papier) | texte | pleine |
+| Moyens (remorqueurs, pilote, lamaneurs) et délais de mise en œuvre / Means (tugs, pilot, mooring gang) and lead times | — (à compléter sur le papier) | texte | pleine |
+| Responsabilités nominatives (terminal, navires, capitainerie) / Named responsibilities (terminal, vessels, harbour master) | — (à compléter sur le papier) | texte | pleine |
+| Ordre de largage et séquence / Release order and sequence | — (à compléter sur le papier) | texte | pleine |
+| Plan d'accès, de coupée et d'évacuation des deux équipages / Access, gangway and evacuation plan of both crews | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : OCIMF Mooring Equipment Guidelines (MEG4) ; OCIMF Ship to Ship Transfer Guide (amarrage à couple) ; ISGOTT 6e édition, chapitre 23. / OCIMF Mooring Equipment Guidelines (MEG4); OCIMF Ship to Ship Transfer Guide (alongside mooring); ISGOTT 6th edition, chapter 23.
 
@@ -3878,33 +4110,41 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : API MPMS chapi
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Inspecteur / Surveyor | CallParty INS active | texte | demi |
+
+**Section (tableau `samples`) — Échantillons prélevés / Samples drawn**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / Product | PortCall.product | demi |
-| Inspecteur / Surveyor | CallParty INS active | demi |
+| N° / No. (`n`) | nombre — calcul `add(ifblank(prev.n, 0), 1)` (toutes les lignes) | — |
+| Point (citerne, bac, ligne, collecteur) / Point (tank, shore tank, line, manifold) | texte | — |
+| Type (haut / milieu / bas / composite / continu) / Type (upper / middle / lower / composite / running) | liste ouverte (10 suggestions) | — |
+| Heure / Time | date et heure (jj/mm hh:mm) | — |
+| Volume / flacon / Volume / container | texte | — |
+| N° de scellé / Seal number | texte | — |
+| Destination (laboratoire, bord, terminal, rétention) / Distribution (laboratory, ship, terminal, retained) | liste ouverte (6 suggestions) | — |
 
-**Section (tableau) — Échantillons prélevés / Samples drawn**
-
-Colonnes : N° / No. · Point (citerne, bac, ligne, collecteur) / Point (tank, shore tank, line, manifold) · Type (haut / milieu / bas / composite / continu) / Type (upper / middle / lower / composite / running) · Heure / Time · Volume / flacon / Volume / container · N° de scellé / Seal number · Destination (laboratoire, bord, terminal, rétention) / Distribution (laboratory, ship, terminal, retained).
-
-Lignes préremplies : aucune ; lignes vierges ajoutées : 12.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 12 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Conditions de prélèvement / Sampling conditions**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Méthode (manuelle, automatique en ligne) / Method (manual, automatic in-line) | — (à compléter sur le papier) | demi |
-| Appareillage (préleveur, bouteille, flacons) / Equipment (sampler, bottle, containers) | — (à compléter sur le papier) | demi |
-| Température du produit (°C) / Product temperature (°C) | — (à compléter sur le papier) | demi |
-| Témoins (bord, terminal) / Witnesses (ship, terminal) | — (à compléter sur le papier) | demi |
-| Durée de conservation des échantillons de rétention / Retention period of retained samples | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Méthode (manuelle, automatique en ligne) / Method (manual, automatic in-line) | — (à compléter sur le papier) | texte | demi |
+| Appareillage (préleveur, bouteille, flacons) / Equipment (sampler, bottle, containers) | — (à compléter sur le papier) | texte | demi |
+| Température du produit (°C) / Product temperature (°C) | — (à compléter sur le papier) | texte | demi |
+| Témoins (bord, terminal) / Witnesses (ship, terminal) | — (à compléter sur le papier) | texte | demi |
+| Durée de conservation des échantillons de rétention / Retention period of retained samples | — (à compléter sur le papier) | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Procès-verbal / Record**
 
@@ -3923,37 +4163,37 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : API MPMS chapi
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / Product | PortCall.product | demi |
-| Opération / Operation | PortCall.template_codes | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / Product | PortCall.product | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
 
 **Section (tableau) — Quantités du registre / Registry quantities**
 
 Colonnes : Mesure / Measurement · Produit / Product · Unité / Unit · Bord / Ship · Terre / Shore · Inspecteur / Surveyor.
 
-Lignes préremplies : Measurement et MeasurementValue (valeurs courantes par partie) ; lignes vierges ajoutées : 1.
+Lignes préremplies : Measurement et MeasurementValue (valeurs courantes par partie) ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Détermination de la quantité / Quantity determination**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Jaugeage initial bord (date, heure) / Initial ship gauging (date, time) | jalon TRANSFER_START | demi |
-| Jaugeage final bord (date, heure) / Final ship gauging (date, time) | jalon TRANSFER_END | demi |
-| Quantité bord (TCV / GSV / masse) avec VEF / Ship figure (TCV / GSV / mass) with VEF | — (à compléter sur le papier) | demi |
-| Facteur d'expérience navire (VEF) appliqué / Vessel experience factor (VEF) applied | — (à compléter sur le papier) | demi |
-| Quantité terre (bacs / compteurs) / Shore figure (tanks / meters) | — (à compléter sur le papier) | demi |
-| Eau libre, sédiments, OBQ / ROB / Free water, sediment, OBQ / ROB | — (à compléter sur le papier) | demi |
-| Densité à 15 °C / API et table de conversion / Density at 15 °C / API and conversion table | — (à compléter sur le papier) | demi |
-| Quantité certifiée (unité) / Certified quantity (unit) | — (à compléter sur le papier) | demi |
-| Écart bord/terre (quantité, %) et tolérance du port / Ship/shore difference (quantity, %) and port tolerance | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Jaugeage initial bord (date, heure) / Initial ship gauging (date, time) | jalon TRANSFER_START | texte | demi |
+| Jaugeage final bord (date, heure) / Final ship gauging (date, time) | jalon TRANSFER_END | texte | demi |
+| Quantité bord (TCV / GSV / masse) avec VEF / Ship figure (TCV / GSV / mass) with VEF | — (à compléter sur le papier) | texte | demi |
+| Facteur d'expérience navire (VEF) appliqué / Vessel experience factor (VEF) applied | — (à compléter sur le papier) | texte | demi |
+| Quantité terre (bacs / compteurs) / Shore figure (tanks / meters) | — (à compléter sur le papier) | texte | demi |
+| Eau libre, sédiments, OBQ / ROB / Free water, sediment, OBQ / ROB | — (à compléter sur le papier) | texte | demi |
+| Densité à 15 °C / API et table de conversion / Density at 15 °C / API and conversion table | — (à compléter sur le papier) | texte | demi |
+| Quantité certifiée (unité) / Certified quantity (unit) | — (à compléter sur le papier) | texte | demi |
+| Écart bord/terre (quantité, %) et tolérance du port / Ship/shore difference (quantity, %) and port tolerance | — (à compléter sur le papier) | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Certificat / Certificate**
 
@@ -3972,39 +4212,50 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : ISO/IEC 17025 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit / grade / Product / grade | PortCall.product | demi |
-| Laboratoire / Laboratory | CallParty INS active | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit / grade / Product / grade | PortCall.product | texte | demi |
+| Laboratoire / Laboratory | CallParty INS active | texte | demi |
 
 **Section (champs) — Échantillon analysé / Sample analysed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Échantillon n° / scellé n° / Sample no. / seal no. | — (à compléter sur le papier) | texte | demi |
+| Point et date de prélèvement / Sampling point and date | — (à compléter sur le papier) | texte | demi |
+| Reçu au laboratoire le / Received at the laboratory on | — (à compléter sur le papier) | date et heure | demi |
+| Spécification de référence (norme, contrat) / Reference specification (standard, contract) | — (à compléter sur le papier) | texte | demi |
+
+**Section (tableau `tests`) — Résultats d'analyse / Analysis results**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Échantillon n° / scellé n° / Sample no. / seal no. | — (à compléter sur le papier) | demi |
-| Point et date de prélèvement / Sampling point and date | — (à compléter sur le papier) | demi |
-| Reçu au laboratoire le / Received at the laboratory on | — (à compléter sur le papier) | demi |
-| Spécification de référence (norme, contrat) / Reference specification (standard, contract) | — (à compléter sur le papier) | demi |
+| Caractéristique / Property | texte | — |
+| Méthode / Method | liste ouverte (31 suggestions) | — |
+| Minimum / Minimum (`low`) | texte | — |
+| Maximum / Maximum (`high`) | texte | — |
+| Résultat / Result (`result`) | texte | — |
+| Conformité / Conformity (`verdict`) | liste : conforme · hors limites — calcul `within(result, low, high)` (saisie possible) | — |
 
-**Section (tableau) — Résultats d'analyse / Analysis results**
+Lignes préremplies : essais du laboratoire ; conformité = résultat compris entre le minimum et le maximum saisis, quand ce sont des nombres — le laboratoire peut la saisir lui-même ; lignes vierges ajoutées : 2 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
-Colonnes : Caractéristique / Property · Méthode / Method · Spécification (min / max) / Specification (min / max) · Résultat / Result.
-
-Lignes préremplies : aucune ; lignes vierges ajoutées : 2.
+Note de section : Le laboratoire ajoute ses propres essais (lignes), choisit ou écrit la méthode, saisit les limites de la spécification et le résultat. La conformité est calculée quand les limites et le résultat sont des nombres ; ce que le laboratoire saisit l'emporte. / The laboratory adds its own tests (rows), picks or writes the method, types the limits of the specification and the result. Conformity is computed when the limits and the result are numbers; what the laboratory types wins.
 
 **Section (champs) — Conclusion / Conclusion**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Conforme à la spécification ☐ non conforme ☐ (caractéristiques hors spécification) / On specification ☐ off specification ☐ (properties out of specification) | — (à compléter sur le papier) | pleine |
-| Analyste / responsable du laboratoire / Analyst / laboratory manager | — (à compléter sur le papier) | demi |
-| Date du rapport / Date of report | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Conclusion / Conclusion | — (à compléter sur le papier) | liste : conforme à la spécification · non conforme à la spécification | demi |
+| Essais hors limites (nombre) / Tests outside limits (number) | tableau des résultats | nombre — calcul `ifblank(countif(tests.verdict, 'OFF'), 0)` | demi |
+| Caractéristiques hors spécification, réserves / Properties out of specification, reservations | — (à compléter sur le papier) | texte | pleine |
+| Analyste / responsable du laboratoire / Analyst / laboratory manager | — (à compléter sur le papier) | texte | demi |
+| Date du rapport / Date of report | — (à compléter sur le papier) | date | demi |
 
 Note de section : Rapport d'essai selon ISO/IEC 17025 ; méthodes ISO / ASTM / EN citées par caractéristique ; les spécifications sont celles du contrat ou de la norme nationale du produit. / Test report under ISO/IEC 17025; ISO / ASTM / EN methods cited per property; specifications are those of the contract or of the national product standard.
 
@@ -4016,31 +4267,38 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : Pratique de l'
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit à charger / Product to be loaded | PortCall.product | demi |
-| Inspection le (date, heure) / Inspection on (date, time) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit à charger / Product to be loaded | PortCall.product | texte | demi |
+| Inspection le (date, heure) / Inspection on (date, time) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Inspection des citernes / Tank inspection**
 
-Colonnes : Citerne / Tank · Dernière cargaison / Last cargo · Méthode d'inspection (visuelle, wall-wash, mesure) / Inspection method (visual, wall-wash, measurement) · Résultat / Result · Acceptée ☐ refusée ☐ / Accepted ☐ rejected ☐ · Observations / Remarks.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Citerne / Tank | texte | — |
+| Dernière cargaison / Last cargo | texte | — |
+| Méthode d'inspection (visuelle, wall-wash, mesure) / Inspection method (visual, wall-wash, measurement) | texte | — |
+| Résultat / Result | texte | — |
+| Acceptée ☐ refusée ☐ / Accepted ☐ rejected ☐ | liste : acceptée · refusée | — |
+| Observations / Remarks | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 12.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 12 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Lignes, pompes, collecteur / Lines, pumps, manifold**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Lignes et pompes inspectées / purgées / Lines and pumps inspected / drained | — (à compléter sur le papier) | demi |
-| Collecteur et réducteurs / Manifold and reducers | — (à compléter sur le papier) | demi |
-| Atmosphère des citernes lors de l'inspection (O₂, LEL) / Tank atmosphere during inspection (O₂, LEL) | — (à compléter sur le papier) | demi |
-| Réserves / Reservations | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Lignes et pompes inspectées / purgées / Lines and pumps inspected / drained | — (à compléter sur le papier) | texte | demi |
+| Collecteur et réducteurs / Manifold and reducers | — (à compléter sur le papier) | texte | demi |
+| Atmosphère des citernes lors de l'inspection (O₂, LEL) / Tank atmosphere during inspection (O₂, LEL) | — (à compléter sur le papier) | texte | demi |
+| Réserves / Reservations | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Certificat / Certificate**
 
@@ -4059,33 +4317,42 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : API MPMS chapi
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Produit déchargé / Product discharged | PortCall.product | texte | demi |
+| Fin du déchargement / Completion of discharge | jalon TRANSFER_END | texte | demi |
+
+**Section (tableau `rob`) — Reste à bord par citerne (ROB) / Remaining on board per tank (ROB)**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Produit déchargé / Product discharged | PortCall.product | demi |
-| Fin du déchargement / Completion of discharge | jalon TRANSFER_END | demi |
+| Citerne / Tank | texte | — |
+| Sondage (mm) / Sounding (mm) | nombre | — |
+| Liquide (m³) / Liquid (m³) (`liquid`) | nombre | total |
+| Non liquide (m³) / Non-liquid (m³) (`solid`) | nombre | total |
+| Pompable ☐ / non pompable ☐ / Pumpable ☐ / non-pumpable ☐ | liste : pompable · non pompable | — |
+| Observations / Remarks | texte | — |
 
-**Section (tableau) — Reste à bord par citerne (ROB) / Remaining on board per tank (ROB)**
-
-Colonnes : Citerne / Tank · Sondage (mm) / Sounding (mm) · Liquide (m³) / Liquid (m³) · Non liquide (m³) / Non-liquid (m³) · Pompable ☐ / non pompable ☐ / Pumpable ☐ / non-pumpable ☐ · Observations / Remarks.
-
-Lignes préremplies : aucune ; lignes vierges ajoutées : 12.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 12 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Totaux et conditions / Totals and conditions**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| ROB total liquide / non liquide (m³) / Total ROB liquid / non-liquid (m³) | — (à compléter sur le papier) | demi |
-| OBQ à l'arrivée (m³) pour comparaison / OBQ on arrival (m³) for comparison | — (à compléter sur le papier) | demi |
-| Assiette et gîte lors du sondage / Trim and list at sounding | — (à compléter sur le papier) | demi |
-| Lignes et pompes : vidangées ☐ — contenu estimé (m³) / Lines and pumps: drained ☐ — estimated content (m³) | — (à compléter sur le papier) | demi |
-| Citernes vides au sens du contrat ☐ (seuil) / Tanks empty within the meaning of the contract ☐ (threshold) | — (à compléter sur le papier) | demi |
-| Réserves (navire, terminal) / Reservations (ship, terminal) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| ROB total liquide / non liquide (m³) / Total ROB liquid / non-liquid (m³) | — (à compléter sur le papier) | texte | demi |
+| OBQ à l'arrivée (m³) pour comparaison / OBQ on arrival (m³) for comparison | — (à compléter sur le papier) | texte | demi |
+| Assiette et gîte lors du sondage / Trim and list at sounding | — (à compléter sur le papier) | texte | demi |
+| Lignes et pompes vidangées / Lines and pumps drained | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
+| Contenu estimé des lignes et pompes (m³) / Estimated content of lines and pumps (m³) | — (à compléter sur le papier) | nombre | demi |
+| Citernes vides au sens du contrat / Tanks empty within the meaning of the contract | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
+| Seuil du contrat / Contract threshold | — (à compléter sur le papier) | texte | demi |
+| Réserves (navire, terminal) / Reservations (ship, terminal) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Constat / Statement**
 
@@ -4104,31 +4371,40 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : ISGOTT 6e édi
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Objet : travaux par point chaud ☐ entrée en espace clos ☐ nettoyage ☐ réparation à quai ☐ / Purpose: hot work ☐ enclosed space entry ☐ cleaning ☐ repair alongside ☐ | — (à compléter sur le papier) | demi |
-| Certificat n° / validité (de / à) / Certificate no. / validity (from / to) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Objet / Purpose | — (à compléter sur le papier) | liste ouverte (4 suggestions) | demi |
+| Certificat n° / validité (de / à) / Certificate no. / validity (from / to) | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Espaces contrôlés / Spaces tested**
 
-Colonnes : Espace / Space · Heure / Time · O₂ (% vol.) / O₂ (% vol.) · Hydrocarbures (% LEL) / Hydrocarbons (% LEL) · H₂S (ppm) / H₂S (ppm) · Benzène / autres toxiques (ppm) / Benzene / other toxics (ppm) · Conclusion / Conclusion.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Espace / Space | texte | — |
+| Heure / Time | date et heure (jj/mm hh:mm) | — |
+| O₂ (% vol.) / O₂ (% vol.) | nombre | — |
+| Hydrocarbures (% LEL) / Hydrocarbons (% LEL) | nombre | — |
+| H₂S (ppm) / H₂S (ppm) | nombre | — |
+| Benzène / autres toxiques (ppm) / Benzene / other toxics (ppm) | texte | — |
+| Conclusion / Conclusion | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 10.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 10 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Conditions / Conditions**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Appareils de mesure (type, n° de série, étalonnage) / Instruments (type, serial no., calibration) | — (à compléter sur le papier) | pleine |
-| Ventilation à maintenir ☐ ; nouvelles mesures toutes les (h) / Ventilation to be maintained ☐; new tests every (h) | — (à compléter sur le papier) | demi |
-| Espaces adjacents couverts par le certificat / Adjacent spaces covered by the certificate | — (à compléter sur le papier) | pleine |
-| Restrictions / Restrictions | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Appareils de mesure (type, n° de série, étalonnage) / Instruments (type, serial no., calibration) | — (à compléter sur le papier) | texte | pleine |
+| Ventilation à maintenir / Ventilation to be maintained | — (à compléter sur le papier) | liste : oui · non · sans objet | demi |
+| Nouvelles mesures toutes les (h) / New tests every (h) | — (à compléter sur le papier) | nombre | demi |
+| Espaces adjacents couverts par le certificat / Adjacent spaces covered by the certificate | — (à compléter sur le papier) | texte | pleine |
+| Restrictions / Restrictions | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Certificat / Certificate**
 
@@ -4147,37 +4423,37 @@ Partie émettrice : SVC — Services nautiques. Standard : Résolution OMI A.960
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Autorisation de mouvement n° / validité / Movement authorization no. / validity | Authorization MOVEMENT | demi |
-| Demande de services n° / Service request no. | ServiceRequest MARINE_SERVICES | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Autorisation de mouvement n° / validité / Movement authorization no. / validity | Authorization MOVEMENT | texte | demi |
+| Demande de services n° / Service request no. | ServiceRequest MARINE_SERVICES | texte | demi |
 
 **Section (champs) — Demande de services telle que déposée / Service request as filed**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Services demandés / Services requested | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Services demandés / Services requested | — (à compléter sur le papier) | texte | pleine |
 
 **Section (champs) — Mouvement ordonné / Movement ordered**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nature : entrée ☐ accostage ☐ déhalage ☐ sortie ☐ / Kind: inward ☐ berthing ☐ shifting ☐ outward ☐ | — (à compléter sur le papier) | demi |
-| De / à / From / to | poste ou zone de l'étape | demi |
-| Heure prévue d'embarquement du pilote / Planned pilot boarding time | — (à compléter sur le papier) | demi |
-| Point d'embarquement du pilote / Pilot boarding point | — (à compléter sur le papier) | demi |
-| Pilote désigné / Pilot assigned | — (à compléter sur le papier) | demi |
-| Remorqueurs (noms, puissance, nombre) / Tugs (names, bollard pull, number) | — (à compléter sur le papier) | demi |
-| Lamaneurs (équipe, vedette) / Mooring gang (team, launch) | — (à compléter sur le papier) | demi |
-| Canal VHS de travail / Working VHF channel | — (à compléter sur le papier) | demi |
-| Tirant d'eau annoncé AV / AR (m) / Declared draft fwd / aft (m) | — (à compléter sur le papier) | demi |
-| Conditions (marée, courant, vent, visibilité) / Conditions (tide, current, wind, visibility) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nature / Kind | — (à compléter sur le papier) | liste : entrée · accostage · déhalage · sortie | demi |
+| De / à / From / to | poste ou zone de l'étape | texte | demi |
+| Heure prévue d'embarquement du pilote / Planned pilot boarding time | — (à compléter sur le papier) | texte | demi |
+| Point d'embarquement du pilote / Pilot boarding point | — (à compléter sur le papier) | texte | demi |
+| Pilote désigné / Pilot assigned | — (à compléter sur le papier) | texte | demi |
+| Remorqueurs (noms, puissance, nombre) / Tugs (names, bollard pull, number) | — (à compléter sur le papier) | texte | demi |
+| Lamaneurs (équipe, vedette) / Mooring gang (team, launch) | — (à compléter sur le papier) | texte | demi |
+| Canal VHS de travail / Working VHF channel | — (à compléter sur le papier) | texte | demi |
+| Tirant d'eau annoncé AV / AR (m) / Declared draft fwd / aft (m) | — (à compléter sur le papier) | texte | demi |
+| Conditions (marée, courant, vent, visibilité) / Conditions (tide, current, wind, visibility) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Ordre / Order**
 
@@ -4196,37 +4472,44 @@ Partie émettrice : SVC — Services nautiques. Standard : Pratique portuaire (b
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Prestataire / Provider | CallParty SVC ou PRE active | demi |
-| Commande / demande n° / Order / request no. | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Prestataire / Provider | CallParty SVC ou PRE active | texte | demi |
+| Commande / demande n° / Order / request no. | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Prestation / Service**
 
-Colonnes : Service / Service · Moyens (noms, nombre) / Means (names, number) · Début / Start · Fin / End · Durée / quantité / Duration / quantity · Observations / Remarks.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Service / Service | texte | — |
+| Moyens (noms, nombre) / Means (names, number) | texte | — |
+| Début / Start (`start`) | date et heure | — |
+| Fin / End (`end`) | date et heure | — |
+| Durée / quantité / Duration / quantity | texte — calcul `elapsed(start, end)` (saisie possible) | — |
+| Observations / Remarks | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 2.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 2 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Heures du registre / Registry times**
 
 Colonnes : Événement / Event · Heure (UTC) / Time (UTC).
 
-Lignes préremplies : jalons PILOT_ON_BOARD_ARR, FIRST_LINE, ALL_FAST, PILOT_ON_BOARD_DEP, LAST_LINE, DEPARTED ; lignes vierges ajoutées : 0.
+Lignes préremplies : jalons PILOT_ON_BOARD_ARR, FIRST_LINE, ALL_FAST, PILOT_ON_BOARD_DEP, LAST_LINE, DEPARTED ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Constat / Acknowledgement**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Prestation exécutée conformément à la commande ☐ avec réserves ☐ / Service performed as ordered ☐ with reservations ☐ | — (à compléter sur le papier) | demi |
-| Réserves (retard, attente, dommage) / Reservations (delay, waiting, damage) | — (à compléter sur le papier) | pleine |
-| Certificats joints (potabilité, étalonnage, agrément) / Certificates attached (potability, calibration, licence) | — (à compléter sur le papier) | pleine |
-| Représentant du prestataire (nom) / Provider's representative (name) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Prestation exécutée / Service performed | — (à compléter sur le papier) | liste : conformément à la commande · avec réserves | demi |
+| Réserves (retard, attente, dommage) / Reservations (delay, waiting, damage) | — (à compléter sur le papier) | texte | pleine |
+| Certificats joints (potabilité, étalonnage, agrément) / Certificates attached (potability, calibration, licence) | — (à compléter sur le papier) | texte | pleine |
+| Représentant du prestataire (nom) / Provider's representative (name) | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Bon de prestation signé par le capitaine (ou l'agent) et le prestataire ; base de facturation du compte d'escale. Les heures de pilotage, d'amarrage et d'appareillage viennent du registre contradictoire. / Service note signed by the master (or the agent) and the provider; basis of the disbursement account. Pilotage, mooring and departure times come from the contradictory registry.
 
@@ -4238,30 +4521,34 @@ Partie émettrice : PRE — Prestataires. Standard : Circulaire OMI MEPC.1/Circ.
 
 **Section (champs) — Installation de réception / Reception facility**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom et adresse de l'installation / du prestataire / Name and address of the facility / provider | CallParty PRE active | pleine |
-| Agrément (numéro, autorité, validité) / Licence (number, authority, validity) | — (à compléter sur le papier) | demi |
-| Moyen de collecte (camion, barge, conteneur) / Collection means (truck, barge, container) | — (à compléter sur le papier) | demi |
-| Port / Port | Port.name | demi |
-| Date et heure de la réception / Date and time of delivery | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom et adresse de l'installation / du prestataire / Name and address of the facility / provider | CallParty PRE active | texte | pleine |
+| Agrément (numéro, autorité, validité) / Licence (number, authority, validity) | — (à compléter sur le papier) | texte | demi |
+| Moyen de collecte (camion, barge, conteneur) / Collection means (truck, barge, container) | — (à compléter sur le papier) | texte | demi |
+| Port / Port | Port.name | texte | demi |
+| Date et heure de la réception / Date and time of delivery | — (à compléter sur le papier) | texte | demi |
 
 **Section (champs) — Navire / Ship**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom / numéro OMI / Name / IMO number | Vessel.name, imo | demi |
-| Pavillon / Flag State | Vessel.flag | demi |
-| Jauge brute / Gross tonnage | — (à compléter sur le papier) | demi |
-| Armateur / exploitant / Owner / operator | — (à compléter sur le papier) | demi |
-| Agent / Agent | PortCall.agency | demi |
-| Notification préalable n° / date / Advance notification no. / date | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom / numéro OMI / Name / IMO number | Vessel.name, imo | texte | demi |
+| Pavillon / Flag State | Vessel.flag | texte | demi |
+| Jauge brute / Gross tonnage | — (à compléter sur le papier) | texte | demi |
+| Armateur / exploitant / Owner / operator | — (à compléter sur le papier) | texte | demi |
+| Agent / Agent | PortCall.agency | texte | demi |
+| Notification préalable n° / date / Advance notification no. / date | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Déchets reçus / Waste delivered**
 
-Colonnes : Type / Type · Quantité reçue (m³) / Amount delivered (m³) · Observations (conteneurs, teneur en eau…) / Remarks (containers, water content…).
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Type / Type | texte | — |
+| Quantité reçue (m³) / Amount delivered (m³) (`amount`) | nombre | total |
+| Observations (conteneurs, teneur en eau…) / Remarks (containers, water content…) | texte | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 1.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Attestation / Attestation**
 
@@ -4280,27 +4567,27 @@ Partie émettrice : PRE — Prestataires. Standard : ISGOTT 6e édition, chapitr
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Avitailleur / moyen (barge, camion) / Supplier / means (barge, truck) | CallParty PRE active | demi |
-| Autorisation de soutage n° / Bunkering authorization no. | Authorization BUNKERING | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Avitailleur / moyen (barge, camion) / Supplier / means (barge, truck) | CallParty PRE active | texte | demi |
+| Autorisation de soutage n° / Bunkering authorization no. | Authorization BUNKERING | texte | demi |
 
 **Section (champs) — Commande / Order**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Produit (grade) / quantité commandée (t) / Product (grade) / quantity ordered (t) | — (à compléter sur le papier) | demi |
-| Teneur en soufre max. (% m/m) / viscosité / point d'éclair / Max. sulphur (% m/m) / viscosity / flash point | — (à compléter sur le papier) | demi |
-| Débit maximal convenu (m³/h) / pression maximale (bar) / Agreed maximum rate (m³/h) / maximum pressure (bar) | — (à compléter sur le papier) | demi |
-| Citernes receveuses et séquence / Receiving tanks and sequence | — (à compléter sur le papier) | demi |
-| Agrément du soutier (n°, validité) / certification du moyen / Bunker supplier licence (no., validity) / barge certification | — (à compléter sur le papier) | pleine |
-| Système de comptage : scellés et vérification métrologique (date) / Metering system: seals and metrological verification (date) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Produit (grade) / quantité commandée (t) / Product (grade) / quantity ordered (t) | — (à compléter sur le papier) | texte | demi |
+| Teneur en soufre max. (% m/m) / viscosité / point d'éclair / Max. sulphur (% m/m) / viscosity / flash point | — (à compléter sur le papier) | texte | demi |
+| Débit maximal convenu (m³/h) / pression maximale (bar) / Agreed maximum rate (m³/h) / maximum pressure (bar) | — (à compléter sur le papier) | texte | demi |
+| Citernes receveuses et séquence / Receiving tanks and sequence | — (à compléter sur le papier) | texte | demi |
+| Agrément du soutier (n°, validité) / certification du moyen / Bunker supplier licence (no., validity) / barge certification | — (à compléter sur le papier) | texte | pleine |
+| Système de comptage : scellés et vérification métrologique (date) / Metering system: seals and metrological verification (date) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (liste de contrôle) — Avant le soutage / Before bunkering**
 
@@ -4335,33 +4622,33 @@ Partie émettrice : PRE — Prestataires. Standard : OCIMF Ship to Ship Transfer
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call | demi |
-| Prestataire STS / POAC / STS provider / POAC | CallParty PRE active | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call | texte | demi |
+| Prestataire STS / POAC / STS provider / POAC | CallParty PRE active | texte | demi |
 
 **Section (tableau) — Caractéristiques comparées / Compared particulars**
 
 Colonnes : Caractéristique / Particular · Ce navire / This vessel · Navire partenaire / Partner vessel · Compatible ☐ / mesure / Compatible ☐ / measure.
 
-Lignes préremplies : Vessel (ce navire et partenaire) : loa_m, beam_m, dwt ; lignes vierges ajoutées : 1.
+Lignes préremplies : Vessel (ce navire et partenaire) : loa_m, beam_m, dwt ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Plan d'opération / Operations plan**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Zone, mouillage ou en route ; navire manœuvrant / navire constant / Area, at anchor or under way; manoeuvring / constant heading ship | — (à compléter sur le papier) | demi |
-| Limites météo et critères d'abandon / Weather limits and abort criteria | — (à compléter sur le papier) | demi |
-| Défenses : type, taille, nombre, pression, certificats / Fenders: type, size, number, pressure, certificates | — (à compléter sur le papier) | pleine |
-| Flexibles : nombre, diamètre, longueur, pression d'essai, continuité, coupleur de rupture / Hoses: number, diameter, length, test pressure, continuity, breakaway coupling | — (à compléter sur le papier) | pleine |
-| Débits, pression, séquence ; communications / Rates, pressure, sequence; communications | — (à compléter sur le papier) | demi |
-| Conclusion : compatibles ☐ sous conditions ☐ incompatibles ☐ / Conclusion: compatible ☐ with conditions ☐ incompatible ☐ | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Zone, mouillage ou en route ; navire manœuvrant / navire constant / Area, at anchor or under way; manoeuvring / constant heading ship | — (à compléter sur le papier) | texte | demi |
+| Limites météo et critères d'abandon / Weather limits and abort criteria | — (à compléter sur le papier) | texte | demi |
+| Défenses : type, taille, nombre, pression, certificats / Fenders: type, size, number, pressure, certificates | — (à compléter sur le papier) | texte | pleine |
+| Flexibles : nombre, diamètre, longueur, pression d'essai, continuité, coupleur de rupture / Hoses: number, diameter, length, test pressure, continuity, breakaway coupling | — (à compléter sur le papier) | texte | pleine |
+| Débits, pression, séquence ; communications / Rates, pressure, sequence; communications | — (à compléter sur le papier) | texte | demi |
+| Conclusion / Conclusion | — (à compléter sur le papier) | liste : compatibles · compatibles sous conditions · incompatibles | demi |
 
 Note de section : OCIMF Ship to Ship Transfer Guide for Petroleum, Chemicals and Liquefied Gases (2013), chapitres 2 (compatibilité), 4 (défenses), 5 (flexibles) et 6 (amarrage). / OCIMF Ship to Ship Transfer Guide for Petroleum, Chemicals and Liquefied Gases (2013), chapters 2 (compatibility), 4 (fenders), 5 (hoses) and 6 (mooring).
 
@@ -4373,37 +4660,51 @@ Partie émettrice : PRE — Prestataires. Standard : OCIMF Ship to Ship Transfer
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call | demi |
-| Prestataire STS / STS provider | CallParty PRE active | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call | texte | demi |
+| Prestataire STS / STS provider | CallParty PRE active | texte | demi |
 
 **Section (tableau) — Défenses primaires et secondaires / Primary and secondary fenders**
 
-Colonnes : Défense (n°, type) / Fender (no., type) · Dimensions / énergie / Size / energy · Pression de service (bar) / Working pressure (bar) · Certificat (n°, organisme, date) / Certificate (no., body, date) · Dernier essai / inspection / Last test / inspection · Vérification physique ☐ / Physical check ☐.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Défense (n°, type) / Fender (no., type) | texte | — |
+| Dimensions / énergie / Size / energy | texte | — |
+| Pression de service (bar) / Working pressure (bar) | texte | — |
+| Certificat (n°, organisme, date) / Certificate (no., body, date) | texte | — |
+| Dernier essai / inspection / Last test / inspection | texte | — |
+| Vérification physique ☐ / Physical check ☐ | liste : oui · non · sans objet | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 6.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 6 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Flexibles de transfert / Transfer hoses**
 
-Colonnes : Flexible (n°) / Hose (no.) · Diamètre / longueur / Diameter / length · Pression d'essai (bar) / date / Test pressure (bar) / date · Continuité électrique (date) / Electrical continuity (date) · Certificat (n°) / Certificate (no.) · Coupleur de rupture ☐ / Breakaway coupling ☐.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Flexible (n°) / Hose (no.) | texte | — |
+| Diamètre / longueur / Diameter / length | texte | — |
+| Pression d'essai (bar) / date / Test pressure (bar) / date | texte | — |
+| Continuité électrique (date) / Electrical continuity (date) | texte | — |
+| Certificat (n°) / Certificate (no.) | texte | — |
+| Coupleur de rupture ☐ / Breakaway coupling ☐ | liste : oui · non · sans objet | — |
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 6.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 6 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Autres équipements / Other equipment**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Aussières, manilles, bouées de défense / Hawsers, shackles, fender buoys | — (à compléter sur le papier) | demi |
-| Vedettes, remorqueurs d'assistance / Launches, assisting tugs | — (à compléter sur le papier) | demi |
-| Moyens antipollution déployables / Deployable pollution response means | — (à compléter sur le papier) | demi |
-| Vérifié par (nom, date) / Checked by (name, date) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Aussières, manilles, bouées de défense / Hawsers, shackles, fender buoys | — (à compléter sur le papier) | texte | demi |
+| Vedettes, remorqueurs d'assistance / Launches, assisting tugs | — (à compléter sur le papier) | texte | demi |
+| Moyens antipollution déployables / Deployable pollution response means | — (à compléter sur le papier) | texte | demi |
+| Vérifié par (nom, date) / Checked by (name, date) | — (à compléter sur le papier) | texte | demi |
 
 Note de section : OCIMF Ship to Ship Transfer Guide (2013), chapitres 4 et 5 ; ISO 17357 (défenses pneumatiques) ; OCIMF GMPHOM 2009 (flexibles). / OCIMF Ship to Ship Transfer Guide (2013), chapters 4 and 5; ISO 17357 (pneumatic fenders); OCIMF GMPHOM 2009 (hoses).
 
@@ -4415,27 +4716,27 @@ Partie émettrice : PRE — Prestataires. Standard : MARPOL ; circulaire OMI MEP
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Installation / prestataire / Facility / provider | CallParty PRE active | demi |
-| Opération demandée / Operation requested | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Installation / prestataire / Facility / provider | CallParty PRE active | texte | demi |
+| Opération demandée / Operation requested | — (à compléter sur le papier) | texte | demi |
 
 **Section (champs) — Agrément et capacité / Licence and capacity**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Agrément (numéro, autorité, validité) / Licence (number, authority, validity) | — (à compléter sur le papier) | demi |
-| Types de déchets ou de résidus acceptés / Kinds of waste or residues accepted | — (à compléter sur le papier) | pleine |
-| Capacité disponible aux dates de l'escale (m³) / Capacity available on the call dates (m³) | — (à compléter sur le papier) | demi |
-| Moyens (barge, camions, bacs de réception, traitement) / Means (barge, trucks, reception tanks, treatment) | — (à compléter sur le papier) | pleine |
-| Délai de mise à disposition / Lead time | — (à compléter sur le papier) | demi |
-| Conditions (horaires, accès, tarif de référence) / Conditions (hours, access, reference tariff) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Agrément (numéro, autorité, validité) / Licence (number, authority, validity) | — (à compléter sur le papier) | texte | demi |
+| Types de déchets ou de résidus acceptés / Kinds of waste or residues accepted | — (à compléter sur le papier) | texte | pleine |
+| Capacité disponible aux dates de l'escale (m³) / Capacity available on the call dates (m³) | — (à compléter sur le papier) | texte | demi |
+| Moyens (barge, camions, bacs de réception, traitement) / Means (barge, trucks, reception tanks, treatment) | — (à compléter sur le papier) | texte | pleine |
+| Délai de mise à disposition / Lead time | — (à compléter sur le papier) | texte | demi |
+| Conditions (horaires, accès, tarif de référence) / Conditions (hours, access, reference tariff) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Attestation / Attestation**
 
@@ -4454,31 +4755,31 @@ Partie émettrice : PRE — Prestataires. Standard : Code IGS ; ISGOTT 6e éditi
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Entreprise intervenante / Contractor | CallParty PRE active | demi |
-| Travaux (nature, lieu, période) / Works (nature, place, period) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Entreprise intervenante / Contractor | CallParty PRE active | texte | demi |
+| Travaux (nature, lieu, période) / Works (nature, place, period) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (tableau) — Intervenants / Personnel**
 
 Colonnes : Nom et prénom / Full name · Fonction / Capacity · Qualification / habilitation (n°, validité) / Qualification / authorization (no., validity) · Formation sécurité (ISGOTT, espace clos, point chaud) / Safety training (ISGOTT, enclosed space, hot work) · Pièce d'identité / Identity document.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Entreprise / Company**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Assurance responsabilité civile (assureur, police, validité) / Liability insurance (insurer, policy, validity) | — (à compléter sur le papier) | pleine |
-| Certifications (ISO 9001 / 45001, agrément chantier) / Certifications (ISO 9001 / 45001, yard licence) | — (à compléter sur le papier) | demi |
-| Matériel apporté à bord (liste, contrôles) / Equipment brought on board (list, checks) | — (à compléter sur le papier) | pleine |
-| Responsable des travaux à bord (contact) / Person in charge of the works on board (contact) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Assurance responsabilité civile (assureur, police, validité) / Liability insurance (insurer, policy, validity) | — (à compléter sur le papier) | texte | pleine |
+| Certifications (ISO 9001 / 45001, agrément chantier) / Certifications (ISO 9001 / 45001, yard licence) | — (à compléter sur le papier) | texte | demi |
+| Matériel apporté à bord (liste, contrôles) / Equipment brought on board (list, checks) | — (à compléter sur le papier) | texte | pleine |
+| Responsable des travaux à bord (contact) / Person in charge of the works on board (contact) | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Pièces exigées avant les travaux à bord ou à quai : qualification des intervenants, certificats, assurances ; le permis de travail reste délivré par le capitaine. / Documents required before works on board or at the quay: personnel qualifications, certificates, insurance; the work permit remains issued by the master.
 
@@ -4490,40 +4791,40 @@ Partie émettrice : COM — Armateur / affréteur. Standard : Pratique de l'affr
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Mandant (armateur / affréteur) / Principal (owner / charterer) | CallParty COM actives | demi |
-| Opération / quantité / Operation / quantity | PortCall.template_codes, quantity | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Mandant (armateur / affréteur) / Principal (owner / charterer) | CallParty COM actives | texte | demi |
+| Opération / quantité / Operation / quantity | PortCall.template_codes, quantity | texte | demi |
 
 **Section (champs) — Charte-partie / Charter-party**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Type et date de la charte-partie (voyage, à temps) / Type and date of the charter-party (voyage, time) | — (à compléter sur le papier) | demi |
-| Affréteur / armateur disposant / Charterer / disponent owner | — (à compléter sur le papier) | demi |
-| Laycan (de / à) / Laycan (from / to) | — (à compléter sur le papier) | demi |
-| Ports de chargement et de déchargement / Loading and discharge ports | — (à compléter sur le papier) | demi |
-| Cargaison (produit, quantité, tolérance) / Cargo (product, quantity, tolerance) | — (à compléter sur le papier) | pleine |
-| Débit de pompage garanti / pression / Guaranteed pumping rate / pressure | — (à compléter sur le papier) | demi |
-| Temps de planche (heures) ; NOR : délai et conditions / Laytime (hours); NOR: notice time and conditions | — (à compléter sur le papier) | pleine |
-| Surestaries (taux) / dispatch / Demurrage (rate) / despatch | — (à compléter sur le papier) | demi |
-| Clauses d'escale (agents, frais, douane, heures exclues) / Port-call clauses (agents, costs, customs, excepted periods) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Type et date de la charte-partie (voyage, à temps) / Type and date of the charter-party (voyage, time) | — (à compléter sur le papier) | texte | demi |
+| Affréteur / armateur disposant / Charterer / disponent owner | — (à compléter sur le papier) | texte | demi |
+| Laycan (de / à) / Laycan (from / to) | — (à compléter sur le papier) | texte | demi |
+| Ports de chargement et de déchargement / Loading and discharge ports | — (à compléter sur le papier) | texte | demi |
+| Cargaison (produit, quantité, tolérance) / Cargo (product, quantity, tolerance) | — (à compléter sur le papier) | texte | pleine |
+| Débit de pompage garanti / pression / Guaranteed pumping rate / pressure | — (à compléter sur le papier) | texte | demi |
+| Temps de planche (heures) ; NOR : délai et conditions / Laytime (hours); NOR: notice time and conditions | — (à compléter sur le papier) | texte | pleine |
+| Surestaries (taux) / dispatch / Demurrage (rate) / despatch | — (à compléter sur le papier) | texte | demi |
+| Clauses d'escale (agents, frais, douane, heures exclues) / Port-call clauses (agents, costs, customs, excepted periods) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (champs) — Nomination / Nomination**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire nommé et accepté le / Vessel nominated and accepted on | — (à compléter sur le papier) | demi |
-| Terminal / réceptionnaire / Terminal / receiver | CallParty TER actives | demi |
-| Inspecteur désigné / Surveyor appointed | CallParty INS active | demi |
-| Agent nommé par / Agent appointed by | PortCall.agency | demi |
-| Instructions particulières (échantillonnage, documents, scellés) / Special instructions (sampling, documents, seals) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire nommé et accepté le / Vessel nominated and accepted on | — (à compléter sur le papier) | texte | demi |
+| Terminal / réceptionnaire / Terminal / receiver | CallParty TER actives | texte | demi |
+| Inspecteur désigné / Surveyor appointed | CallParty INS active | texte | demi |
+| Agent nommé par / Agent appointed by | PortCall.agency | texte | demi |
+| Instructions particulières (échantillonnage, documents, scellés) / Special instructions (sampling, documents, seals) | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : Extrait communiqué à l'agence pour l'escale ; les clauses non reproduites restent celles de la charte-partie signée (BIMCO / ASBATANKVOY / SHELLVOY ou autre formule). / Extract provided to the agency for the call; clauses not reproduced remain those of the signed charter-party (BIMCO / ASBATANKVOY / SHELLVOY or other form).
 
@@ -4535,39 +4836,39 @@ Partie émettrice : COM — Armateur / affréteur. Standard : Pratique du commer
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Mandant / Principal | CallParty COM actives | demi |
-| Produit / quantité / Product / quantity | PortCall.product, quantity | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Mandant / Principal | CallParty COM actives | texte | demi |
+| Produit / quantité / Product / quantity | PortCall.product, quantity | texte | demi |
 
 **Section (champs) — Connaissement / Bill of lading**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Expéditeur (shipper) / Shipper | — (à compléter sur le papier) | pleine |
-| Destinataire (consignee) — à l'ordre de / Consignee — to the order of | — (à compléter sur le papier) | pleine |
-| Notifier / Notify party | — (à compléter sur le papier) | pleine |
-| Nombre d'originaux et de copies / Number of originals and copies | — (à compléter sur le papier) | demi |
-| Base du chiffre : terre ☐ bord ☐ inspecteur ☐ / Basis of figure: shore ☐ ship ☐ surveyor ☐ | — (à compléter sur le papier) | demi |
-| Description des marchandises (libellé exact) / Description of goods (exact wording) | — (à compléter sur le papier) | pleine |
-| Port de déchargement / destination / Port of discharge / destination | — (à compléter sur le papier) | demi |
-| Mentions de fret ; clauses à insérer / Freight terms; clauses to insert | — (à compléter sur le papier) | pleine |
-| Remise des originaux à (personne, adresse) / Originals to be delivered to (person, address) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Expéditeur (shipper) / Shipper | — (à compléter sur le papier) | texte | pleine |
+| Destinataire (consignee) — à l'ordre de / Consignee — to the order of | — (à compléter sur le papier) | texte | pleine |
+| Notifier / Notify party | — (à compléter sur le papier) | texte | pleine |
+| Nombre d'originaux et de copies / Number of originals and copies | — (à compléter sur le papier) | texte | demi |
+| Base du chiffre / Basis of figure | — (à compléter sur le papier) | liste : terre · bord · inspecteur | demi |
+| Description des marchandises (libellé exact) / Description of goods (exact wording) | — (à compléter sur le papier) | texte | pleine |
+| Port de déchargement / destination / Port of discharge / destination | — (à compléter sur le papier) | texte | demi |
+| Mentions de fret ; clauses à insérer / Freight terms; clauses to insert | — (à compléter sur le papier) | texte | pleine |
+| Remise des originaux à (personne, adresse) / Originals to be delivered to (person, address) | — (à compléter sur le papier) | texte | pleine |
 
 **Section (champs) — Autres documents demandés / Other documents requested**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Certificats de quantité et de qualité (destinataires) / Certificates of quantity and quality (recipients) | — (à compléter sur le papier) | demi |
-| Certificat d'origine, facture, liste de colisage / Certificate of origin, invoice, packing list | — (à compléter sur le papier) | demi |
-| Reçu du capitaine (mate's receipt), time sheet, rapport des faits / Mate's receipt, time sheet, statement of facts | — (à compléter sur le papier) | demi |
-| Lettre de protestation à émettre si / Letter of protest to be issued if | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Certificats de quantité et de qualité (destinataires) / Certificates of quantity and quality (recipients) | — (à compléter sur le papier) | texte | demi |
+| Certificat d'origine, facture, liste de colisage / Certificate of origin, invoice, packing list | — (à compléter sur le papier) | texte | demi |
+| Reçu du capitaine (mate's receipt), time sheet, rapport des faits / Mate's receipt, time sheet, statement of facts | — (à compléter sur le papier) | texte | demi |
+| Lettre de protestation à émettre si / Letter of protest to be issued if | — (à compléter sur le papier) | texte | demi |
 
 **Section (texte) — Instruction / Instruction**
 
@@ -4586,31 +4887,31 @@ Partie émettrice : COM — Armateur / affréteur. Standard : Pratique du P&I et
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Navire partenaire / Partner vessel | PortCall.linked_call | demi |
-| Prestataire STS / terminal / STS provider / terminal | CallParty PRE ou TER | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Navire partenaire / Partner vessel | PortCall.linked_call | texte | demi |
+| Prestataire STS / terminal / STS provider / terminal | CallParty PRE ou TER | texte | demi |
 
 **Section (tableau) — Couvertures / Covers**
 
 Colonnes : Assuré / Insured · Nature (P&I, corps et machines, RC prestataire, pollution) / Kind (P&I, hull and machinery, provider's liability, pollution) · Assureur / club / Insurer / club · Police / certificat n° / Policy / certificate no. · Validité / Validity · Plafond / Limit.
 
-Lignes préremplies : Vessel, PortCall.linked_call, CallParty PRE ; lignes vierges ajoutées : 2.
+Lignes préremplies : Vessel, PortCall.linked_call, CallParty PRE ; lignes vierges ajoutées : 2 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Confirmation / Confirmation**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Opération couverte : STS ☐ accostage à couple ☐ autre ☐ / Operation covered: STS ☐ double banking ☐ other ☐ | — (à compléter sur le papier) | demi |
-| Clauses particulières (STS clause, knock-for-knock) / Special clauses (STS clause, knock-for-knock) | — (à compléter sur le papier) | pleine |
-| Certificat CLC / Bunkers / assurance pollution (n°, validité) / CLC / Bunkers / pollution insurance certificate (no., validity) | — (à compléter sur le papier) | pleine |
-| Confirmé par (nom, fonction) / Confirmed by (name, capacity) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Opération couverte / Operation covered | — (à compléter sur le papier) | liste ouverte (2 suggestions) | demi |
+| Clauses particulières (STS clause, knock-for-knock) / Special clauses (STS clause, knock-for-knock) | — (à compléter sur le papier) | texte | pleine |
+| Certificat CLC / Bunkers / assurance pollution (n°, validité) / CLC / Bunkers / pollution insurance certificate (no., validity) | — (à compléter sur le papier) | texte | pleine |
+| Confirmé par (nom, fonction) / Confirmed by (name, capacity) | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Les attestations des assureurs sont jointes au dossier ; la confirmation du mandant ne se substitue pas aux certificats d'assurance statutaires du navire (CLC 1992, Convention Bunkers 2001). / The insurers' certificates are attached to the file; the principal's confirmation does not replace the ship's statutory insurance certificates (CLC 1992, Bunkers Convention 2001).
 
@@ -4622,26 +4923,26 @@ Partie émettrice : COM — Armateur / affréteur. Standard : Formules types du 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Destinataire (armateur / capitaine) / Addressee (owner / master) | — (à compléter sur le papier) | pleine |
-| Date / Date | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Destinataire (armateur / capitaine) / Addressee (owner / master) | — (à compléter sur le papier) | texte | pleine |
+| Date / Date | — (à compléter sur le papier) | texte | demi |
 
 **Section (champs) — Cargaison et livraison demandée / Cargo and delivery requested**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Cargaison (produit, quantité) / Cargo (product, quantity) | PortCall.product, quantity | demi |
-| Connaissement(s) n° / date / port de chargement / Bill(s) of lading no. / date / port of loading | — (à compléter sur le papier) | pleine |
-| Livrer à (réceptionnaire) / Deliver to (receiver) | CallParty TER actives | demi |
-| Lieu de livraison / Place of delivery | Port.name | demi |
-| Motif : originaux non parvenus ☐ port autre que celui du connaissement ☐ / Reason: originals not arrived ☐ port other than the B/L port ☐ | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Cargaison (produit, quantité) / Cargo (product, quantity) | PortCall.product, quantity | texte | demi |
+| Connaissement(s) n° / date / port de chargement / Bill(s) of lading no. / date / port of loading | — (à compléter sur le papier) | texte | pleine |
+| Livrer à (réceptionnaire) / Deliver to (receiver) | CallParty TER actives | texte | demi |
+| Lieu de livraison / Place of delivery | Port.name | texte | demi |
+| Motif / Reason | — (à compléter sur le papier) | liste : originaux non parvenus · port autre que celui du connaissement | demi |
 
 **Section (texte) — Engagement / Undertaking**
 
@@ -4664,16 +4965,16 @@ Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT, 6e édition, 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Cargaison / quantité / Cargo / quantity | PortCall.product, quantity | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Cargaison / quantité / Cargo / quantity | PortCall.product, quantity | texte | demi |
 
 **Section (texte) — Objet / Purpose**
 
@@ -4686,19 +4987,19 @@ Partie émettrice : NAV — Navire / capitaine. Standard : ISGOTT, 6e édition, 
 
 Colonnes : Réf. / Ref. · Information / Information · Demandé au navire — réponse / Requested from ship — answer · Demandé au terminal — réponse / Requested from shore — answer.
 
-Lignes préremplies : Vessel (nom, indicatif, pavillon, LOA, largeur, tirant d'eau, déplacement, hauteur de collecteur, SWL grue), PortCall (ETA, produit, quantité, poste), CallParty TER ; lignes vierges ajoutées : 0.
+Lignes préremplies : Vessel (nom, indicatif, pavillon, LOA, largeur, tirant d'eau, déplacement, hauteur de collecteur, SWL grue), PortCall (ETA, produit, quantité, poste), CallParty TER ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Confirmations de l'ETA / ETA confirmations**
 
 Colonnes : Préavis / Notice · Échéance (UTC) / Due (UTC) · ETA confirmée / ETA confirmed · Par / canal / By / channel.
 
-Lignes préremplies : PortCall.eta − 72 / 48 / 36 / 24 h ; lignes vierges ajoutées : 0.
+Lignes préremplies : PortCall.eta − 72 / 48 / 36 / 24 h ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Documents attendus après le départ du dernier port / Documents expected after departure from the last port**
 
 Colonnes : Document / Document · Reçu / Received · Référence / version / Reference / version.
 
-Lignes préremplies : Document.type.code (BILL_OF_LADING, QUALITY_CERT, QQ_CERT, CARGO_MANIFEST) ; lignes vierges ajoutées : 0.
+Lignes préremplies : Document.type.code (BILL_OF_LADING, QUALITY_CERT, QQ_CERT, CARGO_MANIFEST) ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Signatures** : NAV — Capitaine / Master · TER — Terminal / Terminal
 
@@ -4708,25 +5009,25 @@ Partie émettrice : TER — Terminal / dépôt. Standard : Grilles de vetting de
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Poste / type / Berth / type | PortCall.berth ou requested_berth | demi |
-| Cargaison / Cargo | PortCall.product | demi |
-| N° de vetting / Vetting no. | ServiceRequest VESSEL_ACCEPTANCE.reference | demi |
-| Type de navire / Kind of vessel | Vessel.vessel_kind, vessel_type | demi |
-| Année de construction / Year built | Vessel.built_year | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Poste / type / Berth / type | PortCall.berth ou requested_berth | texte | demi |
+| Cargaison / Cargo | PortCall.product | texte | demi |
+| N° de vetting / Vetting no. | ServiceRequest VESSEL_ACCEPTANCE.reference | texte | demi |
+| Type de navire / Kind of vessel | Vessel.vessel_kind, vessel_type | texte | demi |
+| Année de construction / Year built | Vessel.built_year | texte | demi |
 
 **Section (tableau) — Limites du poste et données du navire / Berth limits and vessel data**
 
 Colonnes : Q88 / Q88 · Critère / Item · Limite / Limit · Navire / Vessel data · Statut / Status · Règle / Rule.
 
-Lignes préremplies : Berth.max_loa_m, max_draft_m, max_beam_m, max_displacement_t, max_dwt, max_manifold_height_m, max_air_draft_m, max_vessel_age_years, min_crane_swl_t ; Vessel.loa_m, draft_m, beam_m, displacement_t, dwt, manifold_height_m, air_draft_m, built_year, crane_swl_t ; lignes vierges ajoutées : 0.
+Lignes préremplies : Berth.max_loa_m, max_draft_m, max_beam_m, max_displacement_t, max_dwt, max_manifold_height_m, max_air_draft_m, max_vessel_age_years, min_crane_swl_t ; Vessel.loa_m, draft_m, beam_m, displacement_t, dwt, manifold_height_m, air_draft_m, built_year, crane_swl_t ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 Note de section : Y : dans la limite · N : hors limite obligatoire · K : vigilance · Z : non évalué (limite ou donnée absente). / Y: within the limit · N: outside a compulsory limit · K: caution · Z: not assessed (limit or data missing).
 
@@ -4754,12 +5055,12 @@ Colonnes à cocher : Conforme / Compliant · Observation / Remark ; colonne rema
 
 **Section (champs) — Avis / Verdict**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Résultat de la grille / Grid result | calcul : statuts de la table des limites | pleine |
-| Décision d'acceptation (registre) / Acceptance decision (registry) | ServiceRequest VESSEL_ACCEPTANCE.decision, decided_at | demi |
-| Conditions / Conditions | ServiceRequest.decision_conditions | pleine |
-| Commentaires et remarques / Comments and remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Résultat de la grille / Grid result | calcul : statuts de la table des limites | texte | pleine |
+| Décision d'acceptation (registre) / Acceptance decision (registry) | ServiceRequest VESSEL_ACCEPTANCE.decision, decided_at | texte | demi |
+| Conditions / Conditions | ServiceRequest.decision_conditions | texte | pleine |
+| Commentaires et remarques / Comments and remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : TER — Terminal / Terminal · CAP — Capitainerie / Harbour master
 
@@ -4769,55 +5070,55 @@ Partie émettrice : TER — Terminal / dépôt. Standard : Plans de manutention 
 
 **Section (champs) — 1 · Informations générales / 1 · General information**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel | demi |
-| Port / poste / Port / berth | Port, PortCall.berth | demi |
-| Cargaison / Cargo | PortCall.product | demi |
-| Quantité (MT vac.) / Quantity (MT vac) | PortCall.quantity | demi |
-| Tirant d'eau à l'arrivée (m) / Arrival draft (m) | Vessel.draft_m | demi |
-| Tirant d'eau au départ (m) / Departure draft (m) | — (à compléter sur le papier) | demi |
-| Densité / température / Density / temperature | PumpingLogSheet.density | demi |
-| Agent / Agent | PortCall.agency | demi |
-| Inspecteur / Surveyor | CallParty INS | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Date du plan / Date of the plan | PortCall.etb | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel | texte | demi |
+| Port / poste / Port / berth | Port, PortCall.berth | texte | demi |
+| Cargaison / Cargo | PortCall.product | texte | demi |
+| Quantité (MT vac.) / Quantity (MT vac) | PortCall.quantity | texte | demi |
+| Tirant d'eau à l'arrivée (m) / Arrival draft (m) | Vessel.draft_m | texte | demi |
+| Tirant d'eau au départ (m) / Departure draft (m) | — (à compléter sur le papier) | texte | demi |
+| Densité / température / Density / temperature | PumpingLogSheet.density | texte | demi |
+| Agent / Agent | PortCall.agency | texte | demi |
+| Inspecteur / Surveyor | CallParty INS | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Date du plan / Date of the plan | PortCall.etb | texte | demi |
 
 **Section (tableau) — 2 · Opérations de cargaison — côté navire (par lot) / 2 · Cargo operations — ship side (per parcel)**
 
 Colonnes : N° / No. · Élément / Item · Lot 1 / Parcel 1 · Lot 2 / Parcel 2 · Lot 3 / Parcel 3.
 
-Lignes préremplies : PortCall.quantity, PumpingLogSheet (SHIP).tank ; lignes vierges ajoutées : 0.
+Lignes préremplies : PortCall.quantity, PumpingLogSheet (SHIP).tank ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Déplacement de ligne / Line displacement**
 
 Colonnes : N° / No. · Élément / Item · Lot 1 / Parcel 1 · Lot 2 / Parcel 2.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 0.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Côté terre — bacs récepteurs ou émetteurs / Shore side — receiving or delivering tanks**
 
 Colonnes : Produit / Product · Quantité (MT vac.) / Quantity (MT vac) · Bac / Tank · Creux (mm) / Ullage (mm) · Densité / temp. / Density / temp. · Bac de départ / Starting tank · Débit initial (m³/h) / Start rate (m³/h) · Débit max (m³/h) / Max rate (m³/h) · Pression max (bar) / Max pressure (bar).
 
-Lignes préremplies : PumpingLogSheet (SHORE) : tank, product, planned_quantity_mt, start_level_mm, density, expected_rate_m3h, expected_pressure_bar ; lignes vierges ajoutées : 1.
+Lignes préremplies : PumpingLogSheet (SHORE) : tank, product, planned_quantity_mt, start_level_mm, density, expected_rate_m3h, expected_pressure_bar ; lignes vierges ajoutées : 1 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — 3 · Alignement — scellés et vannes / 3 · Line-up — seals and valves**
 
 Colonnes : N° / No. · N° de scellé / Seal number · Emplacement de la vanne / Valve location · Ouverte / Opened · Fermée / Closed · Observations / Comments.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 12.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 12 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — 4 · Comparaison des équipements de mesure / 4 · Measurement equipment comparison**
 
 Colonnes : Équipement / Equipment · N° de série / Serial number · Moyenne avant / Average before · Moyenne après / Average after.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 0.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — 5 · Représentants du terminal — permanences / 5 · Terminal representatives — duties**
 
 Colonnes : N° / No. · Nom / Name · Fonction / Rank · De (heure) / From (time) · À (heure) / To (time).
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 4.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 4 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (liste de contrôle) — Responsabilités des représentants du terminal / Responsibilities of the terminal representatives**
 
@@ -4840,13 +5141,13 @@ Colonnes à cocher : Vu / Seen · Visa / Initials ; colonne remarques.
 
 Colonnes : Bac / Shore tank · Produit / Product · Avant — HLA / Before — HLA · Avant — ATG / Before — ATG · Avant — ruban / Before — hand dip · Après déplacement — ATG / After line displacement — ATG · Après opération — HLA / After — HLA · Après opération — ATG / After — ATG · Après opération — ruban / After — hand dip.
 
-Lignes préremplies : PumpingLogSheet (SHORE).start_level_mm, actual_stop_level_mm ; lignes vierges ajoutées : 4.
+Lignes préremplies : PumpingLogSheet (SHORE).start_level_mm, actual_stop_level_mm ; lignes vierges ajoutées : 4 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — 7 · Commentaires, remarques, observations / 7 · Comments, remarks, observations**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| / | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| / | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : TER — Préparé par — terminal / Prepared by — terminal · NAV — Pris connaissance — navire / Acknowledged — ship
 
@@ -4856,47 +5157,47 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : Code de procé
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Cargaison / Cargo | PortCall.product | demi |
-| Quantité déclarée / Declared quantity | PortCall.quantity | demi |
-| Longueur entre perpendiculaires (m) / Length between perpendiculars (m) | — (à compléter sur le papier) | demi |
-| Port en lourd (t) / Deadweight (t) | Vessel.dwt | demi |
-| Draft survey initial / Initial draft survey | jalon DRAFT_SURVEY_INITIAL | demi |
-| Draft survey final / Final draft survey | jalon DRAFT_SURVEY_FINAL | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Cargaison / Cargo | PortCall.product | texte | demi |
+| Quantité déclarée / Declared quantity | PortCall.quantity | texte | demi |
+| Longueur entre perpendiculaires (m) / Length between perpendiculars (m) | — (à compléter sur le papier) | texte | demi |
+| Port en lourd (t) / Deadweight (t) | Vessel.dwt | texte | demi |
+| Draft survey initial / Initial draft survey | jalon DRAFT_SURVEY_INITIAL | texte | demi |
+| Draft survey final / Final draft survey | jalon DRAFT_SURVEY_FINAL | texte | demi |
 
 **Section (tableau) — Tirants d'eau lus / Drafts read**
 
 Colonnes : Lecture / Reading · Initial (m) / Initial (m) · Final (m) / Final (m).
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 0.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Déplacement et déductions / Displacement and deductibles**
 
 Colonnes : Élément / Item · Initial (t) / Initial (t) · Final (t) / Final (t).
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 0.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Quantité de cargaison / Cargo quantity**
 
 Colonnes : Mesure / Measurement · Navire / Ship · Terre / Shore · Inspecteur / Surveyor.
 
-Lignes préremplies : Measurement DRAFT_I / DRAFT_F : valeurs SHIP, SHORE, SURVEYOR ; lignes vierges ajoutées : 0.
+Lignes préremplies : Measurement DRAFT_I / DRAFT_F : valeurs SHIP, SHORE, SURVEYOR ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 Note de section : La quantité de cargaison est la différence des déplacements nets ; aucune des trois valeurs n'est la référence (EF-8.1). / The cargo quantity is the difference of the net displacements; none of the three figures is the reference (EF-8.1).
 
 **Section (champs) — Conditions et remarques / Conditions and remarks**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| État de la mer, houle, visibilité des marques / Sea state, swell, visibility of the marks | — (à compléter sur le papier) | pleine |
-| Réserves / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| État de la mer, houle, visibilité des marques / Sea state, swell, visibility of the marks | — (à compléter sur le papier) | texte | pleine |
+| Réserves / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Capitaine / chef officier / Master / chief officer · TER — Terminal / Terminal
 
@@ -4906,31 +5207,31 @@ Partie émettrice : AGE — Agence maritime. Standard : Convention FAL de l'OMI,
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Port de chargement / déchargement / Port of loading / discharge | PortCall.last_port, next_port | demi |
-| Cargaison déclarée / Declared cargo | PortCall.product, quantity | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Port de chargement / déchargement / Port of loading / discharge | PortCall.last_port, next_port | texte | demi |
+| Cargaison déclarée / Declared cargo | PortCall.product, quantity | texte | demi |
 
 **Section (tableau) — Marchandises / Cargo**
 
 Colonnes : Connaissement / B/L no. · Marques et numéros / Marks and numbers · Nombre et nature des colis / unités / Number and kind of packages / units · Description / Description · Poids brut (kg) / Gross weight (kg) · Volume (m³) / Measurement (m³) · Chargeur / Shipper · Destinataire / Consignee · Remarques / Remarks.
 
-Lignes préremplies : PortCall.product, CallParty COM ; lignes vierges ajoutées : 8.
+Lignes préremplies : PortCall.product, CallParty COM ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Totaux / Totals**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nombre total de colis / unités / conteneurs / Total packages / units / containers | — (à compléter sur le papier) | demi |
-| Poids brut total (t) / Total gross weight (t) | PortCall.quantity (MT) | demi |
-| Marchandises dangereuses (voir déclaration DG) / Dangerous goods (see DG declaration) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nombre total de colis / unités / conteneurs / Total packages / units / containers | — (à compléter sur le papier) | texte | demi |
+| Poids brut total (t) / Total gross weight (t) | PortCall.quantity (MT) | texte | demi |
+| Marchandises dangereuses (voir déclaration DG) / Dangerous goods (see DG declaration) | — (à compléter sur le papier) | texte | demi |
 
 **Signatures** : NAV — Capitaine ou agent autorisé / Master or authorised agent
 
@@ -4940,33 +5241,33 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Code BLU §3 (vrac) ;
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Cargaison / quantité / Cargo / quantity | PortCall.product, quantity | demi |
-| Tirant d'eau à l'arrivée / au départ (m) / Draft arrival / departure (m) | Vessel.draft_m | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Cargaison / quantité / Cargo / quantity | PortCall.product, quantity | texte | demi |
+| Tirant d'eau à l'arrivée / au départ (m) / Draft arrival / departure (m) | Vessel.draft_m | texte | demi |
 
 **Section (tableau) — Plan par cale ou pont / Plan per hold or deck**
 
 Colonnes : Cale ou pont / Hold or deck / Cale ou pont / Hold or deck · Cargaison / lot / Cargo / parcel · Quantité prévue / Planned quantity · Séquence / Sequence · Cadence (t/h, mvts/h) / Rate (t/h, moves/h) · Ballastage / stabilité / Ballast / stability · Observations / Remarks.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 3.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 3 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Contraintes et accords / Limits and agreements**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Contraintes de structure (moments, efforts tranchants, charge par cale ou par pont) / Structural limits (bending, shear, load per hold or deck) | — (à compléter sur le papier) | pleine |
-| Tirant d'eau et assiette visés à la fin / Target draft and trim on completion | — (à compléter sur le papier) | demi |
-| Nivellement / saisissage / Trimming / lashing | — (à compléter sur le papier) | demi |
-| Ordre d'arrêt et délai / Stop order and stop time | — (à compléter sur le papier) | demi |
-| Communication (VHF, téléphone) / Communication (VHF, telephone) | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Contraintes de structure (moments, efforts tranchants, charge par cale ou par pont) / Structural limits (bending, shear, load per hold or deck) | — (à compléter sur le papier) | texte | pleine |
+| Tirant d'eau et assiette visés à la fin / Target draft and trim on completion | — (à compléter sur le papier) | texte | demi |
+| Nivellement / saisissage / Trimming / lashing | — (à compléter sur le papier) | texte | demi |
+| Ordre d'arrêt et délai / Stop order and stop time | — (à compléter sur le papier) | texte | demi |
+| Communication (VHF, téléphone) / Communication (VHF, telephone) | — (à compléter sur le papier) | texte | demi |
 
 Note de section : Plan d'arrimage conforme au manuel d'assujettissement de la cargaison (Code CSS) et aux calculs de stabilité du bord. / Stowage plan per the cargo securing manual (CSS Code) and the ship's stability calculations.
 
@@ -4978,22 +5279,22 @@ Partie émettrice : AGE — Agence maritime. Standard : Code IMDG, chapitre 5.4 
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Niveau de sûreté / Security level | — (à compléter sur le papier) | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Niveau de sûreté / Security level | — (à compléter sur le papier) | texte | demi |
 
 **Section (tableau) — Marchandises dangereuses / Dangerous goods**
 
 Colonnes : Position / conteneur / Stowage position / container · N° ONU / UN number · Désignation officielle / Proper shipping name · Classe / division / Class / division · Groupe d'emballage / Packing group · Risques subsidiaires / Subsidiary risks · Nombre et type de colis / Number and kind of packages · Masse / volume / Mass / volume · Point d'éclair / Flashpoint · Polluant marin / Marine pollutant · EmS / EmS.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (texte) — Déclaration du chargeur / Shipper's declaration**
 
@@ -5010,30 +5311,30 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : Pratique des i
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Cargaison prévue / Intended cargo | PortCall.product | demi |
-| Inspection / Inspection | jalon HOLDS_ACCEPTED | demi |
-| Inspecteur / Surveyor | CallParty INS | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Cargaison prévue / Intended cargo | PortCall.product | texte | demi |
+| Inspection / Inspection | jalon HOLDS_ACCEPTED | texte | demi |
+| Inspecteur / Surveyor | CallParty INS | texte | demi |
 
 **Section (tableau) — Cales / espaces inspectés / Holds / spaces inspected**
 
 Colonnes : Cale / Hold · Propreté / Cleanliness · Sèche / Dry · Étanchéité des panneaux / Hatch cover tightness · Odeur / résidus / Odour / residues · Infestation / Infestation · Échelles / éclairage / Ladders / lighting · Acceptée / Accepted · Réserves / Remarks.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 2.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 2 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Conclusion / Conclusion**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Cales acceptées pour la cargaison prévue / Holds accepted for the intended cargo | jalon HOLDS_ACCEPTED | demi |
-| Cales refusées et travaux demandés / Holds rejected and work required | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Cales acceptées pour la cargaison prévue / Holds accepted for the intended cargo | jalon HOLDS_ACCEPTED | texte | demi |
+| Cales refusées et travaux demandés / Holds rejected and work required | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : INS — Inspecteur / Surveyor · NAV — Capitaine / Master · TER — Terminal / Terminal
 
@@ -5043,29 +5344,38 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : Pratique du po
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Cargaison / Cargo | PortCall.product | texte | demi |
+| Quantité au manifeste / Manifest quantity | PortCall.quantity | texte | demi |
+| Début / fin des opérations / Start / end of operations | jalons CARGO_OPS_START / END | texte | demi |
+
+**Section (tableau `tally`) — Pointage / Tally**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Cargaison / Cargo | PortCall.product | demi |
-| Quantité au manifeste / Manifest quantity | PortCall.quantity | demi |
-| Début / fin des opérations / Start / end of operations | jalons CARGO_OPS_START / END | demi |
+| Date / équipe / Date / shift | texte | — |
+| Cale / pont / lot / Hold / deck / lot | texte | — |
+| Marques / Marks | texte | — |
+| Pointé navire / Ship tally (`ship`) | nombre | total |
+| Pointé terre / Shore tally (`shore`) | nombre | total |
+| Écart / Difference (`difference`) | nombre — calcul `sub(shore, ship)` | total |
+| Endommagés / Damaged | nombre | total |
+| Observations / Remarks | texte | — |
 
-**Section (tableau) — Pointage / Tally**
-
-Colonnes : Date / équipe / Date / shift · Cale / pont / lot / Hold / deck / lot · Marques / Marks · Pointé navire / Ship tally · Pointé terre / Shore tally · Écart / Difference · Endommagés / Damaged · Observations / Remarks.
-
-Lignes préremplies : aucune ; lignes vierges ajoutées : 10.
+Lignes préremplies : pointage saisi par l'émetteur ; écart = pointé terre − pointé navire et totaux calculés ; lignes vierges ajoutées : 10 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Constat de réception (out-turn) / Out-turn statement**
 
 Colonnes : Mesure / Measurement · Navire / Ship · Terre / Shore · Inspecteur / Surveyor.
 
-Lignes préremplies : Measurement TALLY : valeurs SHIP, SHORE, SURVEYOR ; PortCall.quantity ; lignes vierges ajoutées : 0.
+Lignes préremplies : Measurement TALLY : valeurs SHIP, SHORE, SURVEYOR ; PortCall.quantity ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Signatures** : TER — Terminal / Terminal · NAV — Navire / Ship · INS — Inspecteur / Surveyor
 
@@ -5075,29 +5385,29 @@ Partie émettrice : NAV — Navire / capitaine. Standard : Pratique maritime —
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Chargeur / Shipper | CallParty COM | demi |
-| Port de destination / Port of destination | PortCall.next_port | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Chargeur / Shipper | CallParty COM | texte | demi |
+| Port de destination / Port of destination | PortCall.next_port | texte | demi |
 
 **Section (tableau) — Marchandises reçues à bord / Cargo received on board**
 
 Colonnes : Marques et numéros / Marks and numbers · Nombre et nature des colis / Number and kind of packages · Description / Description · Poids brut / Gross weight · Volume / Measurement · Cale / pont / Hold / deck.
 
-Lignes préremplies : PortCall.product, quantity ; lignes vierges ajoutées : 5.
+Lignes préremplies : PortCall.product, quantity ; lignes vierges ajoutées : 5 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Réserves du bord / Master's remarks**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| État apparent de la marchandise et de l'emballage / Apparent order and condition of the goods and packing | — (à compléter sur le papier) | pleine |
-| Reçu à bord le / Received on board on | jalon CARGO_OPS_END | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| État apparent de la marchandise et de l'emballage / Apparent order and condition of the goods and packing | — (à compléter sur le papier) | texte | pleine |
+| Reçu à bord le / Received on board on | jalon CARGO_OPS_END | texte | demi |
 
 **Signatures** : NAV — Chef officier / capitaine / Chief officer / master · AGE — Agent / chargeur / Agent / shipper
 
@@ -5107,38 +5417,51 @@ Partie émettrice : TER — Terminal / dépôt. Standard : Rapports d'opération
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
+| Cargaison / quantité / Cargo / quantity | PortCall.product, quantity | texte | demi |
+| Début / fin des opérations / Start / end of operations | jalons CARGO_OPS_START / END | texte | demi |
+
+**Section (tableau `shifts`) — Relevé par équipe / Record per shift**
+
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
 |---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Opération / Operation | PortCall.template_codes | demi |
-| Cargaison / quantité / Cargo / quantity | PortCall.product, quantity | demi |
-| Début / fin des opérations / Start / end of operations | jalons CARGO_OPS_START / END | demi |
+| Date / équipe / Date / shift | texte | — |
+| Moyens (grues, portiques, bennes) / Means (cranes, gantries, grabs) | texte | — |
+| Cale / baie / lot / Hold / bay / lot | texte | — |
+| Quantité ou mouvements / Quantity or moves (`moved`) | nombre | total |
+| Cadence / Rate | texte | — |
+| Arrêts (h) / Stoppages (h) (`stopped`) | nombre | total |
+| Incidents / Incidents | texte | — |
 
-**Section (tableau) — Relevé par équipe / Record per shift**
-
-Colonnes : Date / équipe / Date / shift · Moyens (grues, portiques, bennes) / Means (cranes, gantries, grabs) · Cale / baie / lot / Hold / bay / lot · Quantité ou mouvements / Quantity or moves · Cadence / Rate · Arrêts (h) / Stoppages (h) · Incidents / Incidents.
-
-Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
+Lignes préremplies : relevé saisi par l'émetteur ; totaux calculés ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (tableau) — Arrêts enregistrés / Stoppages recorded**
 
-Colonnes : Début / From · Fin / To · Cause / Cause · Imputable à / Attributable to.
+| Colonne FR / EN | Saisie en ligne | Pied de colonne |
+|---|---|---|
+| Début / From (`start`) | date et heure | — |
+| Fin / To (`end`) | date et heure | — |
+| Cause / Cause | texte | — |
+| Imputable à / Attributable to | liste : navire · terre · tiers · météo | — |
 
-Lignes préremplies : reports.interruptions ; lignes vierges ajoutées : 0.
+Lignes préremplies : reports.interruptions ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Quantités constatées / Quantities established**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Pesée à terre (bascule, bande) / Shore weighing (weighbridge, belt scale) | Measurement SCALE (SHORE) | demi |
-| Pointage terre / Shore tally | Measurement TALLY (SHORE) | demi |
-| Unités ou conteneurs endommagés / Damaged units or containers | — (à compléter sur le papier) | pleine |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Pesée à terre (bascule, bande) / Shore weighing (weighbridge, belt scale) | Measurement SCALE (SHORE) | texte | demi |
+| Pointage terre / Shore tally | Measurement TALLY (SHORE) | texte | demi |
+| Unités ou conteneurs endommagés / Damaged units or containers | — (à compléter sur le papier) | texte | pleine |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : TER — Terminal / Terminal · NAV — Navire / Ship
 
@@ -5148,28 +5471,28 @@ Partie émettrice : INS — Inspecteur et laboratoire. Standard : Usage maritime
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Opération / Operation | PortCall.template_codes | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
 
 **Section (champs) — Constat / Report**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Date et heure du constat / Date and time of the report | — (à compléter sur le papier) | demi |
-| Lieu (cale, pont, quai, aire) / Place (hold, deck, quay, yard) | — (à compléter sur le papier) | demi |
-| Objet endommagé ou manquant (cargaison, navire, installation, engin) / Damaged or missing item (cargo, vessel, facility, equipment) | — (à compléter sur le papier) | pleine |
-| Description des dommages ou des manquants / Description of the damage or shortage | — (à compléter sur le papier) | pleine |
-| Circonstances et cause apparente / Circumstances and apparent cause | — (à compléter sur le papier) | pleine |
-| Témoins / Witnesses | — (à compléter sur le papier) | demi |
-| Photos jointes (références) / Photos attached (references) | — (à compléter sur le papier) | demi |
-| Mesures conservatoires prises / Protective measures taken | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Date et heure du constat / Date and time of the report | — (à compléter sur le papier) | texte | demi |
+| Lieu (cale, pont, quai, aire) / Place (hold, deck, quay, yard) | — (à compléter sur le papier) | texte | demi |
+| Objet endommagé ou manquant (cargaison, navire, installation, engin) / Damaged or missing item (cargo, vessel, facility, equipment) | — (à compléter sur le papier) | texte | pleine |
+| Description des dommages ou des manquants / Description of the damage or shortage | — (à compléter sur le papier) | texte | pleine |
+| Circonstances et cause apparente / Circumstances and apparent cause | — (à compléter sur le papier) | texte | pleine |
+| Témoins / Witnesses | — (à compléter sur le papier) | texte | demi |
+| Photos jointes (références) / Photos attached (references) | — (à compléter sur le papier) | texte | demi |
+| Mesures conservatoires prises / Protective measures taken | — (à compléter sur le papier) | texte | pleine |
 
 **Section (texte) — Réserve de droits / Reservation of rights**
 
@@ -5186,35 +5509,35 @@ Partie émettrice : TER — Terminal / dépôt. Standard : Code BLU de l'OMI, §
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Cargaison / quantité / Cargo / quantity | PortCall.product, quantity | demi |
-| Terminal / Terminal | CallParty TER | demi |
-| Opération / Operation | PortCall.template_codes | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Cargaison / quantité / Cargo / quantity | PortCall.product, quantity | texte | demi |
+| Terminal / Terminal | CallParty TER | texte | demi |
+| Opération / Operation | PortCall.template_codes | texte | demi |
 
 **Section (tableau) — Plan convenu — séquence par passe / Agreed plan — sequence per pour**
 
 Colonnes : Passe / Pour · Cale / Hold · Quantité (t) / Quantity (t) · Cadence (t/h) / Rate (t/h) · Déballastage / ballastage pendant / Deballasting / ballasting during · Durée estimée / Estimated duration · Observations / Remarks.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 8.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 8 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Accords / Agreements**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Cadence maximale convenue (t/h) / Agreed maximum rate (t/h) | — (à compléter sur le papier) | demi |
-| Quantité maximale par passe (t) / Maximum quantity per pour (t) | — (à compléter sur le papier) | demi |
-| Signal et délai d'arrêt / Stop signal and stop time | — (à compléter sur le papier) | demi |
-| Communication (canal VHF, téléphone) / Communication (VHF channel, telephone) | — (à compléter sur le papier) | demi |
-| Nivellement et moyens / Trimming and means | — (à compléter sur le papier) | demi |
-| Tirant d'eau et assiette finaux visés / Target final draft and trim | — (à compléter sur le papier) | demi |
-| Conditions d'arrêt (météo, houle, dommages) / Stop conditions (weather, swell, damage) | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Cadence maximale convenue (t/h) / Agreed maximum rate (t/h) | — (à compléter sur le papier) | texte | demi |
+| Quantité maximale par passe (t) / Maximum quantity per pour (t) | — (à compléter sur le papier) | texte | demi |
+| Signal et délai d'arrêt / Stop signal and stop time | — (à compléter sur le papier) | texte | demi |
+| Communication (canal VHF, téléphone) / Communication (VHF channel, telephone) | — (à compléter sur le papier) | texte | demi |
+| Nivellement et moyens / Trimming and means | — (à compléter sur le papier) | texte | demi |
+| Tirant d'eau et assiette finaux visés / Target final draft and trim | — (à compléter sur le papier) | texte | demi |
+| Conditions d'arrêt (météo, houle, dommages) / Stop conditions (weather, swell, damage) | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : Le plan est convenu avant le début des opérations et modifié d'un commun accord ; le navire peut demander l'arrêt à tout moment (Code BLU §3 et §5). / The plan is agreed before the operations start and changed by mutual agreement; the ship may ask for a stop at any time (BLU Code §3 and §5).
 
@@ -5226,31 +5549,31 @@ Partie émettrice : AGE — Agence maritime. Standard : Pratique des terminaux �
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Mouvements prévus / Planned moves | PortCall.quantity (MOVES / BOX / TEU) | demi |
-| Terminal / Terminal | CallParty TER | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Mouvements prévus / Planned moves | PortCall.quantity (MOVES / BOX / TEU) | texte | demi |
+| Terminal / Terminal | CallParty TER | texte | demi |
 
 **Section (tableau) — Listes et messages échangés / Lists and messages exchanged**
 
 Colonnes : Liste / message / List / message · Référence / Reference · Reçu le / Received on · Conteneurs / Containers · TEU / TEU · Observations / Remarks.
 
-Lignes préremplies : aucune ; lignes vierges ajoutées : 0.
+Lignes préremplies : aucune ; lignes vierges ajoutées : 0 ; lignes ajoutées par l'émetteur : oui (marquées si le tableau vient du registre).
 
 **Section (champs) — Confirmation du bord / Ship's confirmation**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Stabilité et contraintes vérifiées / Stability and stresses checked | — (à compléter sur le papier) | demi |
-| Saisissage vérifié / Lashing checked | — (à compléter sur le papier) | demi |
-| Poids vérifiés (VGM) / Verified gross masses (VGM) | — (à compléter sur le papier) | demi |
-| Observations / Remarks | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Stabilité et contraintes vérifiées / Stability and stresses checked | — (à compléter sur le papier) | texte | demi |
+| Saisissage vérifié / Lashing checked | — (à compléter sur le papier) | texte | demi |
+| Poids vérifiés (VGM) / Verified gross masses (VGM) | — (à compléter sur le papier) | texte | demi |
+| Observations / Remarks | — (à compléter sur le papier) | texte | pleine |
 
 **Signatures** : NAV — Capitaine / chef officier / Master / chief officer · TER — Planificateur du terminal / Terminal planner
 
@@ -5260,33 +5583,33 @@ Partie émettrice : AGE — Agence maritime. Standard : Code IMSBC, section 4 �
 
 **Section (champs) — Navire et escale / Vessel and call**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Navire / Vessel | Vessel.name, Vessel.imo | demi |
-| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | demi |
-| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | demi |
-| Port / Port | Port.name, Port.code | demi |
-| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | demi |
-| Agence / Agency | PortCall.agency (Organization.name) | demi |
-| Chargeur / Shipper | CallParty COM | demi |
-| Cargaison / Cargo | PortCall.product | demi |
-| Quantité (t) / Quantity (t) | PortCall.quantity | demi |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Navire / Vessel | Vessel.name, Vessel.imo | texte | demi |
+| Pavillon / type / Flag / type | Vessel.flag, Vessel.vessel_type | texte | demi |
+| Escale / voyage / Call / voyage | PortCall.reference, PortCall.voyage_number | texte | demi |
+| Port / Port | Port.name, Port.code | texte | demi |
+| Poste / zone / Berth / area | PortCall.berth ou CallStage.berth_kind de l'étape en cours | texte | demi |
+| Agence / Agency | PortCall.agency (Organization.name) | texte | demi |
+| Chargeur / Shipper | CallParty COM | texte | demi |
+| Cargaison / Cargo | PortCall.product | texte | demi |
+| Quantité (t) / Quantity (t) | PortCall.quantity | texte | demi |
 
 **Section (champs) — Information sur la cargaison (Code IMSBC §4.2) / Cargo information (IMSBC Code §4.2)**
 
-| Champ FR / EN | Source de préremplissage | Largeur |
-|---|---|---|
-| Nom d'expédition de la cargaison en vrac (BCSN) / Bulk cargo shipping name (BCSN) | PortCall.product | demi |
-| Groupe (A, B, C) / Group (A, B, C) | — (à compléter sur le papier) | demi |
-| Classe OMI / risque / IMO class / hazard | — (à compléter sur le papier) | demi |
-| Facteur d'arrimage (m³/t) / Stowage factor (m³/t) | — (à compléter sur le papier) | demi |
-| Angle de repos / Angle of repose | — (à compléter sur le papier) | demi |
-| Teneur en humidité (%) / Moisture content (%) | — (à compléter sur le papier) | demi |
-| Limite d'humidité transportable (TML, %) / Transportable moisture limit (TML, %) | — (à compléter sur le papier) | demi |
-| Date de l'essai d'humidité / Date of the moisture test | — (à compléter sur le papier) | demi |
-| Date de l'essai de TML / Date of the TML test | — (à compléter sur le papier) | demi |
-| Propriétés chimiques pertinentes / Relevant chemical properties | — (à compléter sur le papier) | pleine |
-| Certificats joints / Certificates attached | — (à compléter sur le papier) | pleine |
+| Champ FR / EN | Source de préremplissage | Saisie en ligne | Largeur |
+|---|---|---|---|
+| Nom d'expédition de la cargaison en vrac (BCSN) / Bulk cargo shipping name (BCSN) | PortCall.product | texte | demi |
+| Groupe (A, B, C) / Group (A, B, C) | — (à compléter sur le papier) | texte | demi |
+| Classe OMI / risque / IMO class / hazard | — (à compléter sur le papier) | texte | demi |
+| Facteur d'arrimage (m³/t) / Stowage factor (m³/t) | — (à compléter sur le papier) | texte | demi |
+| Angle de repos / Angle of repose | — (à compléter sur le papier) | texte | demi |
+| Teneur en humidité (%) / Moisture content (%) | — (à compléter sur le papier) | texte | demi |
+| Limite d'humidité transportable (TML, %) / Transportable moisture limit (TML, %) | — (à compléter sur le papier) | texte | demi |
+| Date de l'essai d'humidité / Date of the moisture test | — (à compléter sur le papier) | texte | demi |
+| Date de l'essai de TML / Date of the TML test | — (à compléter sur le papier) | texte | demi |
+| Propriétés chimiques pertinentes / Relevant chemical properties | — (à compléter sur le papier) | texte | pleine |
+| Certificats joints / Certificates attached | — (à compléter sur le papier) | texte | pleine |
 
 Note de section : L'échantillonnage et les essais suivent le Code IMSBC (section 8) ; pour une cargaison du groupe A, la teneur en humidité est inférieure à la TML. / Sampling and testing follow the IMSBC Code (section 8); for a group A cargo the moisture content is below the TML.
 

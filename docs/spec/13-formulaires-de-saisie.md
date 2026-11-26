@@ -643,6 +643,34 @@ Sans formulaire. Chaque consultation est inscrite au journal d'accès (`download
 
 **Effets** : `save` met à jour le brouillon (`FormEntry` `DRAFT`, de l'organisation ou du lien d'accès), créé à la première saisie à partir de la dernière édition de la même partie ; `submit` dépose le formulaire rempli (`forms.issue` avec les valeurs et les signataires de `fill.signers_for`), passe l'entrée à `SUBMITTED` liée au document, journal `form.submitted` (plus `document.issued`), notification de signature aux rôles signataires ; `submit_sign` signe en plus (`document.signed`) ; `discard` passe l'entrée à `DISCARDED`. Un refus rend la page telle que saisie, avec le message. **Refus** : *Votre accès à cette escale est en lecture seule* ; *Ce formulaire n'est pas généré par votre rôle* (et 404 en lecture) ; *Une case du formulaire prend l'un des états proposés* ; *Rien à déposer : le formulaire est vide* ; *Votre rôle ne signe pas ce formulaire* ; *Ce brouillon appartient à une autre personne* ; *Cette saisie n'est plus un brouillon* ; *Image de signature invalide* ; signature sur une escale close. Les listes de contrôle navire/terre renvoient à leur page.
 
+**Depuis la 1.10** (`fill.read_post`, `fill.add_places`, `fill.open_corrections`, `fill.restore_text`, `fill.keep_model`, `fill.start_from`, `views._record_from_form`) — les champs `v_…` prennent le type de leur emplacement, et la page poste de quoi ajouter, corriger, calculer :
+
+| Champ | Libellé | Type | Obligatoire | Valeurs, validation | Défaut |
+| --- | --- | --- | --- | --- | --- |
+| `v_f-…`, `v_t-…` de type date et heure | libellé du champ ou de la colonne | datetime-local | non | à l'heure du port ; se lit aussi `jj/mm/aaaa hh:mm` (et `… UTC`) ; sinon « une date et une heure sont attendues (jj/mm/aaaa hh:mm) » | la valeur du registre, à l'heure du port |
+| … de type date / heure | idem | date / time | non | `aaaa-mm-jj` ou `jj/mm/aaaa` ; `hh:mm` | — |
+| … de type nombre | idem | text (`inputmode="decimal"`) | non | virgule ou point, espaces admis ; sinon « un nombre est attendu » | — |
+| … de type durée | idem | text (`h:mm`) | non | `1:30`, `1h30`, `90 min`, `1,5` ; sinon « une durée est attendue (h:mm) » | — |
+| … liste fermée | idem | select | non | un des codes offerts ; sinon « choisissez l'une des valeurs proposées » | — |
+| … liste ouverte | idem | text + datalist | non | libre, 2 000 caractères | — |
+| `v_a-…` | cellule d'une ligne donnée, tableau ouvert aux corrections | selon la colonne | non | comme ci-dessus ; la même valeur que celle donnée n'est pas une correction et n'est pas gardée | la valeur donnée |
+| `r_f-…` | — | hidden, un par rubrique que le registre remplit et que le rôle peut corriger | non | ce que le registre disait quand la page a été servie, tel que la rubrique le renvoie si on n'y touche pas : `v_f-…` égal à `r_f-…` (ou à la valeur du registre du moment) n'est pas une saisie — rien n'est gardé pour la rubrique, et une correction antérieure est retirée | la valeur du registre |
+| `v_p-…` (deux par paragraphe) | *Français*, *English* | textarea | non | 2 000 caractères ; les deux vides retirent le paragraphe ; un texte égal à la rédaction standard (aux espaces près) n'est pas gardé | la rédaction standard |
+| `v_c-…` de libellé (deux par contrôle ajouté) | contrôle ou essai ajouté — français, anglais | text | non | 500 caractères ; sans libellé, le contrôle n'est pas imprimé | — |
+| `v_f-…` de rubrique (deux par rubrique ajoutée) | *Rubrique que vous ajoutez*, *Sa valeur* | text | non | 200 et 2 000 caractères | — |
+| `n_rows_<section>`, `n_pars_…`, `n_items_…`, `n_fields_…` | — | hidden | non | nombre d'emplacements ajoutés affichés ; plafonné ; ne fait jamais baisser le compte gardé | — |
+| `amend_<section>` | — | hidden | non | `1` quand le tableau est ouvert aux corrections | — |
+| `model` | *Partir d'un modèle* | select | pour `model:use` | `standard`, `preset:<code>`, identifiant d'un modèle du port ou de l'organisation ; sinon « Modèle inconnu. » | `standard` |
+| `model_name`, `model_usual` | *Nom du modèle*, *Notre modèle habituel* | text (80), checkbox | nom pour `model:keep` | « Donnez un nom au modèle. » ; « Rien à garder… » si la page ne porte que ce qui appartient à l'escale | le modèle dont part le brouillon |
+| `reg_type`, `reg_at`, `reg_cause`, `reg_cause_reason`, `reg_related`, `reg_note` | un événement (jalon) | select, datetime-local, select, text, select, text | type | ceux de l'action `milestone` de l'escale | heure : maintenant |
+| `reg_sheet`, `reg_at`, `reg_pressure_bar`, `reg_level_mm`, `reg_temperature_c`, `reg_hourly_m3`, `reg_cumulative_m3`, `reg_rate_m3h`, `reg_note` | un relevé de pompage | select, datetime-local, nombres, text | non | ceux de l'action `pumping` | heure : maintenant |
+| `reg_measurement`, `reg_tank`, `reg_at`, `reg_level_mm`, `reg_temperature_c`, `reg_free_water_mm`, `reg_density`, `reg_tov_m3`, `reg_gov_m3`, `reg_vcf`, `reg_gsv_m3`, `reg_weight_mt`, `reg_note` | une citerne jaugée | select, text, datetime-local, nombres, text | jaugeage, citerne, un chiffre au moins | ceux de l'action `tank_reading` | — |
+| `do` | voir le chapitre 8, § 8.7b | submit / envoi htmx | oui | `save`, `submit`, `submit_sign`, `discard`, `preview`, `calc`, `more:<quoi>:<section>`, `amend:<section>`, `amend_off:<section>`, `restore:<section>:<n>`, `model:use`, `model:keep`, `model:retire:<id>`, `reg:milestone`, `reg:pumping`, `reg:tank` | `save` |
+
+**Effets (1.10)** : `calc` ne garde rien ; `more`, `amend`, `restore`, `preview`, `reg:` et `model:retire` gardent d'abord la saisie telle quelle (valeurs illisibles comprises) ; `save`, `submit` et `model:keep` refusent une valeur illisible. Refus propres à la 1.10 : « Le port ne permet pas à votre rôle d'ajouter cela au formulaire. », « … de corriger les valeurs du registre sur ce formulaire. », « … de garder des modèles de ce formulaire. », « Un modèle est gardé par une organisation : un accès par lien n'en a pas. », « Cette section ne peut pas en recevoir davantage : déposez le formulaire et poursuivez sur un second. », « Ce modèle n'est pas l'un de ceux de votre organisation. ». Le dépôt écrit au journal `form.submitted` avec le décompte de ce que l'émetteur a adapté ; garder un modèle écrit au journal d'accès `form.model_kept`.
+
+**Signer un document** (`document_sign`, onglet Documents) gagne le champ `reservation` — *Signer sous réserve — votre réserve (facultative)*, textarea, 500 caractères, espaces resserrés — : avec une réserve, le message est « Document signé sous réserve : votre réserve est enregistrée avec votre signature. ».
+
 ### Assistant — actions `ai.*` — port dont `ai_assistance_enabled` est vrai ; jamais par un lien d'accès ; l'assistant propose, une personne valide
 
 | Action | Adresse (POST) | Rôles | Entrées | Effets |

@@ -113,6 +113,38 @@ def test_the_pumping_log_is_kept_by_the_ship_and_the_terminal_and_compared_readi
 
 
 @pytest.mark.django_db
+def test_the_hourly_deviation_compares_the_same_period_or_nothing(world):
+    """A side that skipped a reading then reports what it moved since its reading before — two hours, against the
+    one hour of the other side. Set side by side the two quantities cried wolf: “hourly deviation −50 %, stop for
+    investigation” on a discharge that balanced to the cubic metre (since 1.4, found while checking the computations
+    of the pumping log form in 1.10). The hourly deviation is no longer compared when each side had a reading before
+    and they were not taken together; the cumulated one always is."""
+    call = declared(world)
+    ter, nav = act(world, call, "TER"), master(world, call)
+    shore = meas_svc.open_pumping_sheet(call, ter, tank="TK-101")
+    ship = meas_svc.open_pumping_sheet(call, nav, tank="1P-6S")
+    t0 = now(-300)
+    for hour, cumulated in ((0, "1000"), (1, "2000"), (2, "3000"), (3, "4000"), (4, "5020")):
+        meas_svc.add_pumping_entry(call, ter, declared_at=t0 + timedelta(hours=hour), sheet=shore, cumulative_m3=cumulated)
+    for hour, cumulated in ((0, "1000"), (1, "2000"), (3, "4000"), (4, "5000")):  # the ship skips the third reading
+        meas_svc.add_pumping_entry(call, nav, declared_at=t0 + timedelta(hours=hour, minutes=4), sheet=ship, cumulative_m3=cumulated)
+    rows = meas_svc.compare_sides(call)
+    assert [r["ship"] is not None for r in rows] == [True, True, False, True, True]
+    assert rows[1]["hourly_deviation"] == Decimal("0.000") and not rows[1]["periods_differ"]
+    after = rows[3]
+    assert after["shore"].hourly_m3 == Decimal("1000.000") and after["ship"].hourly_m3 == Decimal("2000.000")  # one hour, two hours
+    assert after["ship"].flow_rate_m3h == Decimal("1000.00")  # the rate of each side already counted its own time
+    assert after["hourly_deviation"] is None and after["hourly_pct"] is None and after["periods_differ"]
+    assert after["cumulative_deviation"] == Decimal("0.000") and not after["exceeds"]
+    # the hour after, both sides have read together again: the hourly quantities are compared, and flagged when they differ
+    assert rows[4]["hourly_deviation"] == Decimal("20.000") and rows[4]["hourly_pct"] == Decimal("2.000") and rows[4]["exceeds"]
+    alerts = Alert.objects.filter(call=call, kind="QUANTITY")
+    assert alerts.count() == 1 and f"{t0 + timedelta(hours=4, minutes=4):%H:%M}" in alerts.get().message_fr
+    html = forms.render(call, "PUMPING_LOG", ter)
+    assert "-50.000" not in html and "+2.000 %" in html  # the printed log says the same
+
+
+@pytest.mark.django_db
 def test_the_port_decides_who_reads_the_pumping_log_and_the_measurements(world):
     call = declared(world)
     age, svc = act(world, call, "AGE"), act(world, call, "SVC")

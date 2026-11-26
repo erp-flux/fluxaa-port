@@ -40,7 +40,9 @@ def test_every_form_shares_the_same_structure_and_is_prefilled_from_the_registry
         # 2. body: at least one section; 3. one signature column per signing role; 4. sealed footer
         assert "<h2>" in html and "<h2>Signatures</h2>" in html and f"n° {seq}" in html
         for role, (_fr, en) in form.signers:
-            assert en in html and f"({role})" in html
+            # since 1.10 a signer without a role signs on paper (the recipient of a letter of protest, until the
+            # issuer chooses it among the parties of the call)
+            assert en in html and (f"({role})" in html if role else True)
     nor = forms.render(call, "NOR")
     assert "NOR tendered on" in nor and "Arrival at the port limit" in nor and "Gasoil" in nor
     assert "chargement / loading" not in nor  # M1 is a discharge

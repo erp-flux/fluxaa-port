@@ -249,6 +249,10 @@ class Command(BaseCommand):
                     return en if port.default_language == "en" else fr
 
                 self.notes_19 = load_19(port, orgs, vessels, self.calls_19, in_port_language)
+                # what 1.10 added: a model of a form published by the port
+                from ._demo110 import load as load_110
+
+                self.notes_19 += load_110(port, self.calls_19)
         self.stdout.write(self.style.SUCCESS(f"Demo data loaded in {port}."))
         self.stdout.write(f"Password for every demo user: {password}")
         self.stdout.write("Users (TOTP secrets to add in an authenticator app — deciding roles and port administrator):")

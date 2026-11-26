@@ -23,6 +23,9 @@ TARIFF = [
     ("PD-02", "PORT_DUES", "Droits de quai", "Berth dues", "LOA_H", "0.045", None, None, [], ["JETTY"]),
     ("PD-03", "PORT_DUES", "Droits de séjour en rade", "Anchorage dues", "GT_DAY", "0.008", None, None, [], []),
     ("PD-04", "PORT_DUES", "Droits de feux et balisage", "Light dues", "CALL", "180", None, None, [], []),
+    # v1.10 — the validity fixed at the announcement is billed: the days reserved, and the days beyond them
+    ("PD-05", "PORT_DUES", "Redevance d'annonce, par jour de validité", "Announcement fee, per day of validity", "VAL_DAY", "25", None, None, [], []),
+    ("PD-06", "PORT_DUES", "Dépassement de la validité de l'annonce, par jour", "Overrun of the validity of the announcement, per day", "OVR_DAY", "150", None, None, [], []),
     ("PI-01", "PILOTAGE", "Pilotage, entrée et sortie", "Pilotage, in and out", "MOVE", "640", None, "2", [], []),
     ("TW-01", "TOWAGE", "Remorquage, par remorqueur et par mouvement", "Towage, per tug and per movement", "MOVE", "1850", None, "4", [], ["JETTY"]),
     ("MO-01", "MOORING", "Lamanage, amarrage et largage", "Mooring and unmooring", "MOVE", "310", None, "2", [], ["JETTY"]),

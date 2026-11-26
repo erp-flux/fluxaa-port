@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from ...models import PortCall
 from .core import (
+    YES_NO,
+    Col,
     F,
     Form,
     _partner,
@@ -39,7 +41,7 @@ def build_waste_receipt(call: PortCall) -> list[dict]:
             F("Notification préalable n° / date", "Advance notification no. / date"),
         ]),
         table(("Déchets reçus", "Waste delivered"),
-              [("Type", "Type"), ("Quantité reçue (m³)", "Amount delivered (m³)"), ("Observations (conteneurs, teneur en eau…)", "Remarks (containers, water content…)")],
+              [("Type", "Type"), Col("Quantité reçue (m³)", "Amount delivered (m³)", name="amount", kind="number", total="sum"), ("Observations (conteneurs, teneur en eau…)", "Remarks (containers, water content…)")],
               [[f"{fr} / {en}", None, None] for fr, en in categories], blank_rows=1),
         text(("Attestation", "Attestation"), [
             ("L'installation de réception atteste avoir reçu du navire ci-dessus les quantités indiquées, qui seront traitées conformément à la réglementation applicable ; le capitaine en reporte la remise aux registres MARPOL du bord.",
@@ -111,7 +113,7 @@ def build_sts_compatibility(call: PortCall) -> list[dict]:
         fields(("Plan d'opération", "Operations plan"), [
             F("Zone, mouillage ou en route ; navire manœuvrant / navire constant", "Area, at anchor or under way; manoeuvring / constant heading ship"), F("Limites météo et critères d'abandon", "Weather limits and abort criteria"),
             F("Défenses : type, taille, nombre, pression, certificats", "Fenders: type, size, number, pressure, certificates", wide=True), F("Flexibles : nombre, diamètre, longueur, pression d'essai, continuité, coupleur de rupture", "Hoses: number, diameter, length, test pressure, continuity, breakaway coupling", wide=True),
-            F("Débits, pression, séquence ; communications", "Rates, pressure, sequence; communications"), F("Conclusion : compatibles ☐ sous conditions ☐ incompatibles ☐", "Conclusion: compatible ☐ with conditions ☐ incompatible ☐"),
+            F("Débits, pression, séquence ; communications", "Rates, pressure, sequence; communications"), F("Conclusion", "Conclusion", kind="choice", choices=[("COMPATIBLE", "compatibles", "compatible"), ("CONDITIONS", "compatibles sous conditions", "compatible with conditions"), ("INCOMPATIBLE", "incompatibles", "incompatible")]),
         ], note=("OCIMF Ship to Ship Transfer Guide for Petroleum, Chemicals and Liquefied Gases (2013), chapitres 2 (compatibilité), 4 (défenses), 5 (flexibles) et 6 (amarrage).",
                  "OCIMF Ship to Ship Transfer Guide for Petroleum, Chemicals and Liquefied Gases (2013), chapters 2 (compatibility), 4 (fenders), 5 (hoses) and 6 (mooring).")),
     ]
@@ -128,10 +130,10 @@ def build_sts_equipment(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Navire partenaire", "Partner vessel", _partner(call), source="PortCall.linked_call"), F("Prestataire STS", "STS provider", _party(call, "PRE"), source="CallParty PRE active")),
         table(("Défenses primaires et secondaires", "Primary and secondary fenders"),
-              [("Défense (n°, type)", "Fender (no., type)"), ("Dimensions / énergie", "Size / energy"), ("Pression de service (bar)", "Working pressure (bar)"), ("Certificat (n°, organisme, date)", "Certificate (no., body, date)"), ("Dernier essai / inspection", "Last test / inspection"), ("Vérification physique ☐", "Physical check ☐")],
+              [("Défense (n°, type)", "Fender (no., type)"), ("Dimensions / énergie", "Size / energy"), ("Pression de service (bar)", "Working pressure (bar)"), ("Certificat (n°, organisme, date)", "Certificate (no., body, date)"), ("Dernier essai / inspection", "Last test / inspection"), Col("Vérification physique ☐", "Physical check ☐", kind="choice", choices=YES_NO)],
               [], blank_rows=6),
         table(("Flexibles de transfert", "Transfer hoses"),
-              [("Flexible (n°)", "Hose (no.)"), ("Diamètre / longueur", "Diameter / length"), ("Pression d'essai (bar) / date", "Test pressure (bar) / date"), ("Continuité électrique (date)", "Electrical continuity (date)"), ("Certificat (n°)", "Certificate (no.)"), ("Coupleur de rupture ☐", "Breakaway coupling ☐")],
+              [("Flexible (n°)", "Hose (no.)"), ("Diamètre / longueur", "Diameter / length"), ("Pression d'essai (bar) / date", "Test pressure (bar) / date"), ("Continuité électrique (date)", "Electrical continuity (date)"), ("Certificat (n°)", "Certificate (no.)"), Col("Coupleur de rupture ☐", "Breakaway coupling ☐", kind="choice", choices=YES_NO)],
               [], blank_rows=6),
         fields(("Autres équipements", "Other equipment"), [
             F("Aussières, manilles, bouées de défense", "Hawsers, shackles, fender buoys"), F("Vedettes, remorqueurs d'assistance", "Launches, assisting tugs"),

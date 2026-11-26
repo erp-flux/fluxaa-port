@@ -7,6 +7,7 @@ import order below is the display order within each family (the reference forms 
 from .core import (  # noqa: F401
     FAMILIES,
     FORMS,
+    Col,
     F,
     Form,
     Pair,
@@ -40,5 +41,5 @@ from . import owner  # noqa: E402, F401
 from . import cargo  # noqa: E402, F401  — v1.5: dry bulk, containers, general cargo, ro-ro; PAEC, vetting grid, handling plan
 # isort: on
 
-__all__ = ["FAMILIES", "FORMS", "F", "Form", "Pair", "auto_issue", "available", "checklist", "context", "dt", "fields", "for_call", "grouped",
+__all__ = ["FAMILIES", "FORMS", "Col", "F", "Form", "Pair", "auto_issue", "available", "checklist", "context", "dt", "fields", "for_call", "grouped",
            "issue", "offered", "qr", "render", "table", "text"]

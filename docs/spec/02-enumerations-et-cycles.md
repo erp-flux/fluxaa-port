@@ -522,6 +522,9 @@ What the vessel carries (FLX-CDC-002 v1.5, EXG-R-08): the platform is open to ev
 | `HOUR` | HOUR | Par heure à quai / Per hour alongside |
 | `MOVE` | MOVE | Par mouvement (nombre ci-dessous) / Per movement (number below) |
 | `UNIT` | UNIT | Par unité (nombre ci-dessous) / Per unit (number below) |
+| `VAL_DAY` | VALIDITY_DAY | Par jour de validité de l'annonce / Per day of validity of the announcement |
+| `GT_VAL` | GT_VALIDITY_DAY | Par unité de jauge brute et par jour de validité de l'annonce / Per gross ton and per day of validity of the announcement |
+| `OVR_DAY` | OVERRUN_DAY | Par jour au-delà de la validité de l'annonce / Per day beyond the validity of the announcement |
 
 ### `PortAccount.Status`
 | Code | Nom | Libellé FR / EN |

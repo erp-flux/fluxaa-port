@@ -65,7 +65,11 @@ def facts(actor, params: Params) -> list[dict]:
             "cargo_kind": call.cargo_kind, "cargo": call.get_cargo_kind_display() if call.cargo_kind else "", "product": call.product,
             "declared_quantity": float(call.quantity) if call.quantity is not None else None, "declared_unit": call.quantity_unit or "",
             "final_quantity": final, "final_unit": figure.get("unit", "") if final else "", "final_kind": str(figure.get("kind", "")) if final else "",
-            "overrun_hours": call.billing_basis()["overrun_hours"],
+            # the validity fixed at the announcement is a fact of the bill (v1.10): the days reserved, their end, what
+            # ran beyond them — and whether the call was closed within them
+            "validity_days": call.validity_days if call.valid_until else None, "valid_from": call.created_at if call.valid_until else None,
+            "valid_until": call.valid_until, "overrun_hours": call.billing_basis()["overrun_hours"],
+            "closed_within_validity": (not call.billing_basis()["overrun_hours"]) if call.valid_until else None,
             "movements": [{"kind": m.kind, "label": m.get_kind_display(), "done_at": m.done_at, "from": m.place_from, "to": m.place_to,
                            "emergency": m.emergency,
                            "resources": [{"kind": resources[i].kind, "name": resources[i].name, "label": str(resources[i])}
@@ -95,7 +99,7 @@ def as_json(rows: list[dict]) -> list[dict]:
     out = []
     for row in rows:
         item = {k: v for k, v in row.items() if k not in ("call", "cargo", "final_kind")}
-        for key in ("arrived_at", "berthed_at", "departed_at"):
+        for key in ("arrived_at", "berthed_at", "departed_at", "valid_from", "valid_until"):
             item[key] = iso(row[key])
         item["movements"] = [{**{k: v for k, v in m.items() if k != "label"}, "done_at": iso(m["done_at"]),
                               "resources": [{"kind": x["kind"], "name": x["name"]} for x in m["resources"]]} for m in row["movements"]]
@@ -118,6 +122,7 @@ def billing(actor, params: Params):
         tugs = sum(1 for m in moves for x in m["resources"] if x["kind"] == MarineResource.Kind.TUG)
         line = [r["reference"], r["vessel"]["name"], r["vessel"]["imo"], r["vessel"]["flag"], r["vessel"]["gt"], r["vessel"]["loa_m"], r["agency"], r["berth"],
                 when(r["arrived_at"]), when(r["berthed_at"]), when(r["departed_at"]), r["days_in_port"], r["waiting_hours"], r["hours_alongside"],
+                r["validity_days"], when(r["valid_until"]), r["overrun_hours"],
                 r["product"] or str(r["cargo"]).split(" (")[0], r["declared_quantity"], r["declared_unit"]]
         if measures:
             line.append(r["final_quantity"])
@@ -134,7 +139,9 @@ def billing(actor, params: Params):
             services_rows.append((s["executed_at"], [when(s["executed_at"]), r["reference"], r["vessel"]["name"], str(s["label"]), s["provider"] or "—", ""]))
     columns = [_("Call"), _("Vessel"), "IMO", _("Flag"), ("GT", "n"), (_("Length overall (m)"), "n"), _("Agency"), _("Berth"), _("Arrived"), _("Berthed"),
                _("Departure"),
-               (_("Days in port"), "n"), (_("Waiting (h)"), "n"), (_("Alongside (h)"), "n"), _("Cargo"), (_("Declared quantity"), "n"), _("Unit")]
+               (_("Days in port"), "n"), (_("Waiting (h)"), "n"), (_("Alongside (h)"), "n"),
+               (_("Validity of the announcement (days)"), "n"), _("Valid until"), (_("Beyond the validity (h)"), "n"),
+               _("Cargo"), (_("Declared quantity"), "n"), _("Unit")]
     if measures:
         columns.append((_("Final figure"), "n"))
     columns += [(_("Movements done"), "n"), (_("Tugs"), "n"), (_("Services carried out"), "n")]
@@ -144,6 +151,8 @@ def billing(actor, params: Params):
     tonnes = sum(r["declared_quantity"] or 0 for r in rows if (r["declared_unit"] or "MT") == "MT")
     figures = [(_("Calls departed"), len(rows)), (_("Gross tonnage, total"), num(total_gt, 0) if rows else None),
                (_("Days in port, total"), sum(r["days_in_port"] or 0 for r in rows)),
+               (_("Days of validity announced, total"), sum(r["validity_days"] or 0 for r in rows)),
+               (_("Calls beyond their validity"), sum(1 for r in rows if r["overrun_hours"])),
                (_("Hours alongside, total"), num(sum(r["hours_alongside"] or 0 for r in rows), 1)),
                (_("Declared cargo (t)"), num(tonnes, 0) if tonnes else None),
                (_("Movements done"), sum(len(r["movements"]) for r in rows)), (_("Services carried out"), sum(len(r["services"]) for r in rows))]
@@ -153,6 +162,8 @@ def billing(actor, params: Params):
     notes = [_("The calls listed are those that left the port in the period: their facts are final. Times are those recorded in the registry, "
                "countersigned or not; quantities are those declared by the agency%(final)s.")
              % {"final": _(" and the final figure agreed at the berth") if measures else ""},
+             _("The validity is the number of days fixed when the call was announced: the port bills on it whether the call closed before "
+               "its end or not, and what ran beyond it is shown apart."),
              _("The port dues are computed from the public tariff of the port for these facts. They are a check, not an invoice: the invoice "
                "of the port prevails.") if with_dues else _("Amounts are not part of this report: it gives the facts an invoice is checked against.")]
     if incomplete:

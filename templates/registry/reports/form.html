@@ -34,6 +34,15 @@
   .check td.item { width: auto; }
   .note { margin: 6px 0 0; padding: 6px 10px; background: var(--soft); font-size: 10.5px; }
   .text p { margin: 4px 0; }
+  /* 2 bis. what the issuer made of the form (v1.10): its own wording, the rows it added, the values it corrected,
+     what the platform computed */
+  .own { border-left: 2.5px solid var(--ink); padding-left: 7px; }
+  tr.added td:first-child { border-left: 2.5px solid var(--ink); white-space: nowrap; }
+  tr.total td, tr.foot td { background: var(--soft); font-weight: 600; }
+  .mark { font-weight: 700; margin-right: 3px; }
+  .was { display: block; color: var(--muted); font-size: 9.5px; }
+  .legend { margin: 4px 0 0; font-size: 9.5px; color: var(--muted); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .intro { margin: 10px 0 0; font-size: 11px; }
   .qr { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; margin-top: 6px; }
   .qr p { margin: 2px 0; } .small { font-size: 9.5px; }
@@ -71,21 +80,25 @@
 <h2>{{ s.title.0 }} <span class="en">/ {{ s.title.1 }}</span></h2>
 {% if s.kind == "fields" %}
 <div class="fields">
-  {% for f in s.items %}<div class="f{% if f.wide %} wide{% endif %}"><b>{{ f.fr }} <span class="en">/ {{ f.en }}</span></b>{% if f.value %}<span class="v">{{ f.value }}</span>{% else %}<span class="blank"></span>{% endif %}{% if f.corrected_from %}<small class="en">(corrigé — registre : {{ f.corrected_from }} / corrected — registry: {{ f.corrected_from }})</small>{% endif %}</div>{% endfor %}
+  {% for f in s.printed %}<div class="f{% if f.wide %} wide{% endif %}{% if f.own %} own{% endif %}"><b>{% if f.own %}<span class="mark">＋</span>{% endif %}{{ f.fr }}{% if f.en %} <span class="en">/ {{ f.en }}</span>{% endif %}</b>{% if f.value %}<span class="v">{{ f.value|linebreaksbr }}</span>{% elif f.boxes %}<span class="v">{{ f.boxes }}</span>{% else %}<span class="blank"></span>{% endif %}{% if f.corrected_from %}<small class="was">{% if f.computed %}calculé — registre : {{ f.corrected_from }} / computed — registry: {{ f.corrected_from }}{% else %}corrigé par l'émetteur — registre : {{ f.corrected_from }} / corrected by the issuer — registry: {{ f.corrected_from }}{% endif %}</small>{% endif %}</div>{% endfor %}
 </div>
+{% if s.has_own %}<p class="legend"><span class="mark">＋</span>rubrique ajoutée par l'émetteur du document / heading added by the issuer of the document.</p>{% endif %}
 {% elif s.kind == "table" %}
 <table>
-  <tr>{% for c in s.columns %}<th>{{ c.0 }}<br><span class="en">{{ c.1 }}</span></th>{% endfor %}</tr>
-  {% for row in s.rows %}<tr>{% for cell in row %}<td{% if not cell %} class="blank"{% endif %}>{{ cell|default_if_none:"" }}</td>{% endfor %}</tr>{% endfor %}
+  <tr>{% for c in s.columns %}<th{% if c.kind == "number" or c.kind == "duration" %} class="num"{% endif %}>{{ c.0 }}<br><span class="en">{{ c.1 }}</span></th>{% endfor %}</tr>
+  {% for row in s.printed %}<tr class="{% if row.added %}added{% endif %}{% if row.kind == "total" %} total{% elif row.kind == "footer" %} foot{% endif %}">{% for cell in row.cells %}<td{% if cell.css %} class="{{ cell.css }}"{% endif %}>{% if forloop.first and row.added %}<span class="mark">＋</span>{% endif %}{{ cell.text|linebreaksbr }}{% if cell.was %}<small class="was">{% if s.registry %}registre / registry{% else %}formulaire standard / standard form{% endif %} : {{ cell.was }}</small>{% endif %}</td>{% endfor %}</tr>{% endfor %}
   {% for _ in s.blank %}<tr>{% for c in s.columns %}<td class="blank"></td>{% endfor %}</tr>{% endfor %}
 </table>
+{% if s.has_added or s.has_amended or s.computed_columns %}<p class="legend">{% if s.has_added %}<span class="mark">＋</span>ligne ajoutée par l'émetteur du document, absente du registre de l'escale / row added by the issuer of the document, not in the call's registry. {% endif %}{% if s.has_amended %}{% if s.registry %}« registre » : valeur du registre que l'émetteur a corrigée sur ce document ; le registre n'est pas modifié / “registry”: the registry value the issuer corrected on this document; the registry is unchanged. {% else %}« formulaire standard » : valeur du formulaire standard que l'émetteur a modifiée / “standard form”: the value of the standard form the issuer changed. {% endif %}{% endif %}{% if s.computed_columns %}Calculé par la plateforme / computed by the platform : {{ s.computed_columns }}.{% endif %}</p>{% endif %}
 {% elif s.kind == "checklist" %}
 <table class="check">
   <tr><th>Point de contrôle <span class="en">/ Check</span></th>{% for c in s.columns %}<th>{{ c.0 }}<br><span class="en">{{ c.1 }}</span></th>{% endfor %}<th>Remarques <span class="en">/ Remarks</span></th></tr>
-  {% for item in s.items %}<tr>{% if item.marks %}<td class="item">{{ item.fr }}<br><span class="en">{{ item.en }}</span></td>{% for m in item.marks %}<td class="box">{{ m }}</td>{% endfor %}<td{% if not item.remark %} class="blank"{% endif %}>{{ item.remark|default:"" }}</td>{% else %}<td class="item">{{ item.0 }}<br><span class="en">{{ item.1 }}</span></td>{% for c in s.columns %}<td class="box">☐</td>{% endfor %}<td class="blank"></td>{% endif %}</tr>{% endfor %}
+  {% for item in s.items %}<tr{% if item.own %} class="added"{% endif %}><td class="item">{% if item.own %}<span class="mark">＋</span>{% endif %}{{ item.fr }}{% if item.en and item.en != item.fr %}<br><span class="en">{{ item.en }}</span>{% endif %}</td>{% for m in item.marks %}<td class="box">{{ m }}</td>{% endfor %}<td{% if not item.remark %} class="blank"{% endif %}>{{ item.remark|default:"" }}</td></tr>{% endfor %}
 </table>
+{% if s.has_own %}<p class="legend"><span class="mark">＋</span>contrôle ou essai ajouté par l'émetteur du document / check or test added by the issuer of the document.</p>{% endif %}
 {% elif s.kind == "text" %}
-<div class="text">{% for p in s.paragraphs %}<p>{{ p.0 }}</p><p class="en">{{ p.1 }}</p>{% endfor %}</div>
+<div class="text">{% for p in s.printed %}<div{% if p.own %} class="own"{% endif %}>{% if p.fr %}<p>{{ p.fr|linebreaksbr }}</p>{% endif %}{% if p.en %}<p class="en">{{ p.en|linebreaksbr }}</p>{% endif %}</div>{% endfor %}</div>
+{% if s.has_own %}<p class="legend">Trait en marge : rédaction propre à l'émetteur du document (le texte standard du formulaire a été réécrit ou complété) / margin rule: the issuer's own wording (the standard text of the form was rewritten or completed).</p>{% endif %}
 {% elif s.kind == "qr" %}
 <div class="qr"><img src="{{ s.image }}" alt="QR" width="112" height="112"><div><p>{{ s.caption.0 }}</p><p class="en">{{ s.caption.1 }}</p><p class="mono small">{{ s.url }}</p></div></div>
 {% endif %}
@@ -96,11 +109,12 @@
 
 <h2>Signatures</h2>
 <div class="sign">
-  {% for role, label, fr, en in signers %}<div>{{ fr }}<small>{{ en }} — {{ label }} ({{ role }})</small><small>Nom, date, heure / Name, date, time</small></div>{% endfor %}
+  {% for role, label, fr, en in signers %}<div>{{ fr }}<small>{{ en }}{% if role %} — {{ label }} ({{ role }}){% endif %}</small><small>Nom, date, heure / Name, date, time</small></div>{% endfor %}
 </div>
 
 <div class="seal">
-  <div>Document généré depuis le registre de l'escale <span class="en">/ generated from the call's registry</span>{% if generated_by %} — par / by {{ generated_by }}{% endif %}.
+  <div>Document généré depuis le registre de l'escale <span class="en">/ generated from the call's registry</span>{% if generated_by %} — par / by {{ generated_by }}{% endif %}.{% if model %} Modèle de l'émetteur <span class="en">/ issuer's model</span> : {{ model }}.{% endif %}
+    {% if customised.any %}Contenu adapté par l'émetteur <span class="en">/ content adapted by the issuer</span> : {{ customised.fr }} <span class="en">/ {{ customised.en }}</span>.{% endif %}
     Dernière écriture du journal <span class="en">/ last journal entry</span> : n° {{ registry_seq }} — {{ signature_count }} signature(s) électronique(s) enregistrée(s) <span class="en">/ electronic signatures recorded</span>.<br>
     <span class="hash">{{ registry_hash|default:"—" }}</span></div>
   <div class="mono">{{ number }}</div>

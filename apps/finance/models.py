@@ -47,6 +47,11 @@ class TariffItem(models.Model):
         HOUR = "HOUR", _("Per hour alongside")
         MOVE = "MOVE", _("Per movement (number below)")
         UNIT = "UNIT", _("Per unit (number below)")
+        # v1.10 — the validity fixed when the call is announced is a basis of the port's bill (EXG-R-02): the days
+        # reserved are charged whether the call closes before their end or not, and the days beyond them apart
+        VALIDITY_DAY = "VAL_DAY", _("Per day of validity of the announcement")
+        GT_VALIDITY_DAY = "GT_VAL", _("Per gross ton and per day of validity of the announcement")
+        OVERRUN_DAY = "OVR_DAY", _("Per day beyond the validity of the announcement")
 
     port = models.ForeignKey(Port, on_delete=models.PROTECT, related_name="tariff_items", verbose_name=_("port"))
     code = models.CharField(_("code"), max_length=20)

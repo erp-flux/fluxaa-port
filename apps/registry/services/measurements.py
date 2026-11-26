@@ -491,10 +491,17 @@ def compare_sides(call) -> list[dict]:
     """The pumping log read as the terminal logs read it: each shore reading beside the ship reading of the same
     hour (within the pairing window), the quantity moved by each side, the deviation in m³ and in %, the cumulated
     quantities and their deviation. Neither side's figure is the reference: the deviation is signed shore − ship.
-    In an STS transfer the "shore" series is the partner vessel's own log."""
+    In an STS transfer the "shore" series is the partner vessel's own log.
+
+    The quantity of a reading is what moved since the reading before it on the same sheet. The two quantities of a
+    line are not set against each other when they plainly cover different periods — each side had a reading before,
+    and they were not taken together: after a side skipped a reading, its next quantity covers two hours and the
+    other's one (v1.10: such a line once raised “hourly deviation −50 %” on a transfer that balanced). A side's
+    first reading has no reading before it: its quantity is the one it declares for the hour, and is compared. The
+    cumulated quantities are compared on every line."""
     ship, shore = counterpart_entries(call)
     used: set[int] = set()
-    rows = []
+    pairs = []
 
     def nearest(candidates, when):
         best, best_delta = None, None
@@ -511,27 +518,49 @@ def compare_sides(call) -> list[dict]:
         partner = nearest(ship, s.declared_at)
         if partner is not None:
             used.add(partner.pk)
-        rows.append(_row(s, partner, tolerance))
-    for e in ship:
-        if e.pk not in used:
-            rows.append(_row(None, e, tolerance))
+        pairs.append((s, partner))
+    pairs.extend((None, e) for e in ship if e.pk not in used)
+    before = {**_before(shore), **_before(ship)}
+    partner_of = {s.pk: p.pk for s, p in pairs if s is not None and p is not None}
+    rows = []
+    for s, p in pairs:
+        same_period = True
+        if s is not None and p is not None:
+            earlier_shore, earlier_ship = before[s.pk], before[p.pk]
+            same_period = earlier_shore is None or earlier_ship is None or partner_of.get(earlier_shore) == earlier_ship
+        rows.append(_row(s, p, tolerance, same_period))
     rows.sort(key=lambda r: r["at"])
     return rows
 
 
-def _row(shore, ship, tolerance) -> dict:
+def _before(entries) -> dict:
+    """For each reading of one side, in the order of their hours: the reading before it on the same sheet (its key,
+    or None) — where the period its quantity covers begins."""
+    last: dict = {}
+    out = {}
+    for e in entries:
+        out[e.pk] = last.get(e.sheet_id)
+        last[e.sheet_id] = e.pk
+    return out
+
+
+def _row(shore, ship, tolerance, same_period: bool = True) -> dict:
     at = (shore or ship).declared_at
     hourly_dev = cum_dev = hourly_pct = cum_pct = None
+    periods_differ = False
     if shore is not None and ship is not None:
         if shore.hourly_m3 is not None and ship.hourly_m3 is not None:
-            hourly_dev = shore.hourly_m3 - ship.hourly_m3
-            hourly_pct = _pct(hourly_dev, ship.hourly_m3)
+            if same_period:
+                hourly_dev = shore.hourly_m3 - ship.hourly_m3
+                hourly_pct = _pct(hourly_dev, ship.hourly_m3)
+            else:
+                periods_differ = True
         if shore.cumulative_m3 is not None and ship.cumulative_m3 is not None:
             cum_dev = shore.cumulative_m3 - ship.cumulative_m3
             cum_pct = _pct(cum_dev, ship.cumulative_m3)
     exceeds = any(p is not None and abs(p) > tolerance for p in (hourly_pct, cum_pct))
     return {"at": at, "shore": shore, "ship": ship, "hourly_deviation": hourly_dev, "hourly_pct": hourly_pct,
-            "cumulative_deviation": cum_dev, "cumulative_pct": cum_pct, "exceeds": exceeds}
+            "cumulative_deviation": cum_dev, "cumulative_pct": cum_pct, "exceeds": exceeds, "periods_differ": periods_differ}
 
 
 def _check_deviation(call, entry: PumpingLogEntry, actor) -> None:

@@ -192,7 +192,7 @@ Chaque action lit `request.POST` (`back` facultatif : page de retour), passe par
 | `request_provider` | `provider` | `req_svc.assign_provider` |
 | `request_review`, `request_decide`, `request_schedule`, `request_execute`, `request_cancel`, `request_submit` | `berth`, `decision`, `reason`, `conditions`, `valid_from`, `valid_until`, `scheduled_for`, `note` | `req_svc.take_under_review`, `req_svc.decide_request`, `req_svc.schedule_request`, `req_svc.execute_request`, `req_svc.cancel_request`, `req_svc.submit_request` |
 | `document_upload` | `file (multipart)`, `task_id`, `previous_id`, `type`, `title`, `confidentiality`, `counterpart_role` | `doc_svc.upload_document` |
-| `document_sign` | `signature_image` | `doc_svc.sign_document` |
+| `document_sign` | `signature_image`, `reservation` | `doc_svc.sign_document` |
 | `document_cancel` | `reason` | `doc_svc.cancel_document` |
 | `statement` | `remarks`, `remarks_assisted` | `reports.issue_statement_of_facts` |
 | `form_issue` | `code` | `form_svc.issue` |

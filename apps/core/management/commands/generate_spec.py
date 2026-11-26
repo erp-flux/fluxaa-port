@@ -581,7 +581,25 @@ def gen_forms() -> str:
            "document » et décisions sur les demandes), et la plateforme les archive. Pour chaque champ : libellé FR / EN et "
            "**source** de préremplissage (champ du modèle, jalon ou calcul) ; un champ sans source est complété à la main sur "
            "le papier. Les listes de contrôle ont une case par colonne (partie) et une colonne « remarques » ; la section "
-           "`qr` dessine le code de vérification publique d'une autorisation.\n"]
+           "`qr` dessine le code de vérification publique d'une autorisation.\n",
+           "\nDepuis la 1.10, l'émetteur d'un formulaire **le fait sien** en le remplissant en ligne, dans ce que le port permet à "
+           "son rôle (`FormPolicy` : par formulaire et par rôle, tout est permis sans règle) : il réécrit, retire ou ajoute "
+           "les paragraphes d'une déclaration, d'un mandat ou d'une réserve ; ajoute des lignes aux tableaux (événements du time "
+           "sheet, relevés du journal de pompage, citernes d'un jaugeage), des contrôles ou des essais aux listes, des rubriques "
+           "aux sections de champs ; corrige une valeur donnée par le registre. Rien de cela ne modifie le registre : le "
+           "document déposé marque les lignes ajoutées (« ＋ … absente du registre »), la rédaction propre à l'émetteur (trait en "
+           "marge) et les valeurs corrigées (« registre : … »), et le journal en garde le décompte. Chaque emplacement a un "
+           "**type de saisie** (texte, date et heure à l'heure du port imprimée en UTC, date, heure, nombre, durée h:mm, liste "
+           "fermée ou liste ouverte de suggestions) et peut être **calculé** par le serveur (`services/forms/calc.py` : durée "
+           "écoulée, quantité depuis le relevé précédent — par le niveau du bac et son barème, ou par les cumuls —, débit, écart, "
+           "facteur de correction du volume des tables 54A et 54B, masse et poids, total, moyenne, dernière valeur, fin estimée) "
+           "— les colonnes ci-dessous donnent le type, la liste et l'expression, qui nomme les emplacements par le nom noté entre "
+           "parenthèses (`prev.` : la ligne précédente ; `above.colonne` : la ligne la plus proche au-dessus où cette colonne est "
+           "remplie, et `above.colonne.autre` une autre colonne de cette même ligne — le relevé précédent du même bord ; un nom "
+           "qui n'est pas une colonne du tableau est un champ nommé du formulaire — le barème du bac, la table choisie ; "
+           "`tableau.colonne` : toutes les lignes d'un tableau). Un calcul « saisie possible » cède à ce que l'émetteur tape. L'organisation "
+           "garde ses rédactions comme **modèles** (`FormTemplate`), le port peut en publier, et certains formulaires offrent des "
+           "**versions prêtes** alimentées par les faits du registre.\n"]
     out.append("\n## 6.1 Structure commune (toutes les feuilles)\n\n")
     out.append(md_table(["Zone", "Contenu", "Source"], [
         ["Bandeau", "Port (nom, code) · titre FR / EN · standard de référence · n° `CODE-RÉFÉRENCE-nn` · date et heure de génération (UTC)",
@@ -590,7 +608,12 @@ def gen_forms() -> str:
          "Vessel, PortCall, CallStage en cours, PortCall.ata / eta"],
         ["Corps", "Sections `fields` (champs), `table` (colonnes, lignes préremplies, lignes vierges), `checklist` (points, colonnes à cocher, remarques), `text` (paragraphes FR / EN) ; note facultative par section",
          "fonction `build_<code>(call)` du formulaire"],
-        ["Signatures", "Une colonne par rôle signataire : libellé du standard FR / EN, rôle FLUXAA, « nom, date, heure »", "Form.signers"],
+        ["Signatures", "Une colonne par rôle signataire : libellé du standard FR / EN, rôle FLUXAA, « nom, date, heure » ; un signataire sans rôle signe sur le papier ; "
+         "le bloc peut dépendre de la saisie (destinataire d'une lettre de protestation choisi parmi les parties) ; un signataire peut signer « sous réserve » (réserve scellée avec sa signature)",
+         "Form.signers, Form.signers_from, DocumentSignature.reservation"],
+        ["Contenu de l'émetteur (1.10)", "Lignes ajoutées (marque ＋), paragraphes propres (trait en marge), contrôles et rubriques ajoutés (marque ＋), valeurs du registre corrigées "
+         "(« registre : … »), valeurs calculées (colonnes nommées sous le tableau) ; au pied : « Contenu adapté par l'émetteur : … » et le modèle utilisé",
+         "FormEntry.values, services/forms/fill.py (apply_values, said), FormPolicy"],
         ["Pied scellé", "Généré par (acteur) · dernière écriture du journal (n° et empreinte SHA-256) · nombre de signatures électroniques enregistrées · n° du formulaire",
          "JournalEntry (seq, hash), MilestoneSignature.count"],
         ["Impression", "A4 portrait (paysage pour le time sheet et le rapport de jaugeage), marges 10 mm, sections insécables", "Form.landscape"],
@@ -629,24 +652,43 @@ def gen_forms() -> str:
                    f"Orientation : {'paysage' if form.landscape else 'portrait'}."
                    + (f" Objet : {form.purpose[0]}" if form.purpose else "")
                    + (f" Note : {form.confidentiality_note[0]}" if form.confidentiality_note else "") + "\n")
+        if form.presets:
+            out.append("\nVersions prêtes (faits du registre) : " + " · ".join(f"{fr} / {en}" for _c, (fr, en), _b in form.presets) + ".\n")
+        if form.registry_entry:
+            words = {"milestone": "un événement (jalon)", "pumping": "un relevé de pompage", "tank": "une citerne jaugée"}
+            out.append("\nSaisie au registre depuis la page du formulaire : " + ", ".join(words[w] for w in form.registry_entry) + ".\n")
         for section in form.build(call):
             title = f"{section['title'][0]} / {section['title'][1]}"
             if section["kind"] == "fields":
                 out.append(f"\n**Section (champs) — {title}**\n\n")
-                out.append(md_table(["Champ FR / EN", "Source de préremplissage", "Largeur"], [
-                    [f"{i['fr']} / {i['en']}", i.get("source") or "— (à compléter sur le papier)", "pleine" if i.get("wide") else "demi"]
+                out.append(md_table(["Champ FR / EN", "Source de préremplissage", "Saisie en ligne", "Largeur"], [
+                    [f"{i['fr']} / {i['en']}" + (f" (`{i['name']}`)" if i.get("name") else ""), i.get("source") or "— (à compléter sur le papier)", _entry_words(i), "pleine" if i.get("wide") else "demi"]
                     for i in section["items"]]))
+                if not section.get("addable", True):
+                    out.append("\nRubriques ajoutées par l'émetteur : non.\n")
             elif section["kind"] == "table":
-                out.append(f"\n**Section (tableau) — {title}**\n\n")
-                out.append("Colonnes : " + " · ".join(f"{c[0]} / {c[1]}" for c in section["columns"]) + ".\n\n")
-                out.append(f"Lignes préremplies : {section.get('source') or 'aucune'} ; lignes vierges ajoutées : {len(section['blank'])}.\n")
+                out.append(f"\n**Section (tableau{' `' + section['name'] + '`' if section.get('name') else ''}) — {title}**\n\n")
+                columns = [F.core.as_col(c) for c in section["columns"]]
+                if any(c.kind != "text" or c.calc or c.total for c in columns):
+                    out.append(md_table(["Colonne FR / EN", "Saisie en ligne", "Pied de colonne"], [
+                        [f"{c[0]} / {c[1]}" + (f" (`{c.name}`)" if c.name else ""), _entry_words({"kind": c.kind, "choices": c.choices, "open": c.open, "calc": c.calc, "free": c.free,
+                                                             "always": c.always, "short": c.short}),
+                         {"sum": "total", "avg": "moyenne", "last": "dernière valeur", "first": "première valeur", "min": "minimum", "max": "maximum",
+                          "count": "nombre"}.get(c.total, "—")] for c in columns]))
+                    out.append("\n")
+                else:
+                    out.append("Colonnes : " + " · ".join(f"{c[0]} / {c[1]}" for c in section["columns"]) + ".\n\n")
+                out.append(f"Lignes préremplies : {section.get('source') or 'aucune'} ; lignes vierges ajoutées : {len(section['blank'])} ; "
+                           f"lignes ajoutées par l'émetteur : {'oui (marquées si le tableau vient du registre)' if section.get('addable', True) else 'non'}"
+                           + (f" ; ordre d'impression : colonne « {next(c[0] for c in columns if c.name == section['order_by'])} »" if section.get("order_by") else "")
+                           + (f" ; pied fixe : {' · '.join(str(v) for v in section['footer'][0] if v)}" if section.get("footer") else "") + ".\n")
             elif section["kind"] == "checklist":
                 out.append(f"\n**Section (liste de contrôle) — {title}**\n\n")
                 out.append("Colonnes à cocher : " + " · ".join(f"{c[0]} / {c[1]}" for c in section["columns"]) + " ; colonne remarques.\n\n")
                 out.append(md_table(["Point de contrôle FR / EN"], [[f"{i['fr']} / {i['en']}" if isinstance(i, dict) else f"{i[0]} / {i[1]}"]
                                                                       for i in section["items"]]))
             elif section["kind"] == "text":
-                out.append(f"\n**Section (texte) — {title}**\n\n")
+                out.append(f"\n**Section (texte{'' if section.get('editable', True) else ', non modifiable'}) — {title}**\n\n")
                 for p in section["paragraphs"]:
                     out.append(f"> {p[0]}\n>\n> *{p[1]}*\n\n")
             elif section["kind"] == "qr":
@@ -654,8 +696,29 @@ def gen_forms() -> str:
                 out.append(f"QR de l'adresse publique de vérification (`/verifier/<code>/`) ; légende : {section['caption'][0]}\n")
             if section.get("note"):
                 out.append(f"\nNote de section : {section['note'][0]} / {section['note'][1]}\n")
-        out.append("\n**Signatures** : " + " · ".join(f"{role} — {fr} / {en}" for role, (fr, en) in form.signers) + "\n")
+        out.append("\n**Signatures** : " + " · ".join(f"{role or 'sur papier'} — {fr} / {en}" for role, (fr, en) in form.signers)
+                   + (" (le bloc suit la saisie : l'émetteur, puis le destinataire choisi)" if form.signers_from else "") + "\n")
     return "".join(out)
+
+
+ENTRY_KINDS = {"text": "texte", "datetime": "date et heure", "date": "date", "time": "heure", "number": "nombre", "duration": "durée h:mm"}
+
+
+def _entry_words(place: dict) -> str:
+    """How a place of a form is typed on line: its kind, its list, its computation (chapter 6)."""
+    kind = place.get("kind", "text")
+    if kind == "choice":
+        labels = [fr for _code, fr, _en in place.get("choices") or []]
+        if place.get("open"):
+            words = f"liste ouverte ({len(labels)} suggestions)" if labels else "liste ouverte"
+        else:
+            shown = " · ".join(labels) if len(labels) <= 6 else " · ".join(labels[:5]) + f" … ({len(labels)})"
+            words = f"liste : {shown}"
+    else:
+        words = ENTRY_KINDS.get(kind, kind) + (" (jj/mm hh:mm)" if place.get("short") else "")
+    if place.get("calc"):
+        words += f" — calcul `{place['calc']}`" + (" (saisie possible)" if place.get("free") else "") + (" (toutes les lignes)" if place.get("always") else "")
+    return words
 
 
 # ------------------------------------------------------------------------------------------------ 07 API

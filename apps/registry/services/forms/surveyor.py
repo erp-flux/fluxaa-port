@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from ...models import PortCall
 from .core import (
+    YES_NO,
+    Col,
     F,
     Form,
     _mt,
@@ -12,9 +14,36 @@ from .core import (
     _register,
     fields,
     identification,
+    suggestions,
     table,
     text,
 )
+
+# ------------------------------------------------------------------------------------------------ lists (v1.10)
+QUALITY_TESTS = [
+    ("Masse volumique à 15 °C (kg/m³) / Density at 15 °C", "ISO 12185 / ASTM D4052"), ("Point d'éclair (°C) / Flash point", "ISO 2719 / ASTM D93"),
+    ("Teneur en soufre (mg/kg ou % m/m) / Sulphur content", "ISO 20846 / ASTM D4294"), ("Teneur en eau (mg/kg ou % v/v) / Water content", "ISO 12937 / ASTM D6304"),
+    ("Sédiments / contamination (mg/kg) / Sediment / contamination", "ISO 12662 / ASTM D473"), ("Couleur / aspect / Colour / appearance", "ASTM D1500 / visuel"),
+    ("Viscosité cinématique à 40 °C (mm²/s) / Kinematic viscosity at 40 °C", "ISO 3104 / ASTM D445"), ("Distillation (°C) / Distillation", "ISO 3405 / ASTM D86"),
+    ("Indice de cétane ou d'octane / Cetane or octane number", "ISO 5165 / ASTM D613 — ISO 5164 / ASTM D2699"), ("Autres (benzène, plomb, oxygénés, conductivité…) / Others", None),
+]
+TEST_METHODS = [(str(n), m, m) for n, m in enumerate(sorted({
+    "ISO 12185 / ASTM D4052", "ISO 3675 / ASTM D1298", "ISO 2719 / ASTM D93", "ISO 13736 / IP 170", "ISO 20846 / ASTM D5453", "ISO 8754 / ASTM D4294",
+    "ISO 12937 / ASTM D6304", "ISO 3733 / ASTM D95", "ISO 12662 / ASTM D6217", "ISO 3735 / ASTM D473", "ASTM D1500", "ASTM D156 (Saybolt)", "ASTM D4176 (visuel / visual)",
+    "ISO 3104 / ASTM D445", "ISO 3405 / ASTM D86", "ISO 5165 / ASTM D613", "ISO 4264 / ASTM D4737", "ISO 5164 / ASTM D2699", "ISO 5163 / ASTM D2700",
+    "ISO 3016 / ASTM D97", "EN 116 / ASTM D6371", "ISO 10370 / ASTM D4530", "ISO 6245 / ASTM D482", "ISO 2160 / ASTM D130", "ASTM D2624 (conductivité / conductivity)",
+    "ASTM D3606 / EN 238 (benzène / benzene)", "ASTM D5191 / EN 13016-1 (RVP)", "ISO 6246 / ASTM D381", "ISO 7536 / ASTM D525", "EN 14078 (EMAG / FAME)", "ISO 12156-1 (HFRR)",
+}))]
+VERDICTS = [("OK", "conforme", "within limits"), ("OFF", "hors limites", "outside limits")]
+SAMPLE_TYPES = [(str(n), fr, en) for n, (fr, en) in enumerate([
+    ("haut", "upper"), ("milieu", "middle"), ("bas", "lower"), ("fond", "bottom"), ("composite", "composite"), ("tous niveaux", "all-levels"),
+    ("continu (en ligne)", "running (in-line)"), ("ponctuel", "spot"), ("collecteur — début de pompage", "manifold — start of pumping"),
+    ("eau libre", "free water"),
+])]
+SAMPLE_DESTINATIONS = [(str(n), fr, en) for n, (fr, en) in enumerate([
+    ("laboratoire", "laboratory"), ("bord", "ship"), ("terminal", "terminal"), ("rétention inspecteur", "retained by the surveyor"),
+    ("réceptionnaire", "receiver"), ("douane", "customs"),
+])]
 
 
 def _measures(call: PortCall, kinds: tuple) -> list[list]:
@@ -32,9 +61,12 @@ def build_sampling(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Produit", "Product", call.product or None, source="PortCall.product"), F("Inspecteur", "Surveyor", _party(call, "INS"), source="CallParty INS active")),
         table(("Échantillons prélevés", "Samples drawn"),
-              [("N°", "No."), ("Point (citerne, bac, ligne, collecteur)", "Point (tank, shore tank, line, manifold)"), ("Type (haut / milieu / bas / composite / continu)", "Type (upper / middle / lower / composite / running)"),
-               ("Heure", "Time"), ("Volume / flacon", "Volume / container"), ("N° de scellé", "Seal number"), ("Destination (laboratoire, bord, terminal, rétention)", "Distribution (laboratory, ship, terminal, retained)")],
-              [], blank_rows=12),
+              [Col("N°", "No.", name="n", kind="number", decimals=0, always=True, calc="add(ifblank(prev.n, 0), 1)"),
+               ("Point (citerne, bac, ligne, collecteur)", "Point (tank, shore tank, line, manifold)"),
+               Col("Type (haut / milieu / bas / composite / continu)", "Type (upper / middle / lower / composite / running)", kind="choice", open=True, choices=SAMPLE_TYPES),
+               Col("Heure", "Time", kind="datetime", short=True), ("Volume / flacon", "Volume / container"), ("N° de scellé", "Seal number"),
+               Col("Destination (laboratoire, bord, terminal, rétention)", "Distribution (laboratory, ship, terminal, retained)", kind="choice", open=True, choices=SAMPLE_DESTINATIONS)],
+              [], blank_rows=12, name="samples"),
         fields(("Conditions de prélèvement", "Sampling conditions"), [
             F("Méthode (manuelle, automatique en ligne)", "Method (manual, automatic in-line)"), F("Appareillage (préleveur, bouteille, flacons)", "Equipment (sampler, bottle, containers)"),
             F("Température du produit (°C)", "Product temperature (°C)"), F("Témoins (bord, terminal)", "Witnesses (ship, terminal)"),
@@ -84,22 +116,26 @@ _register(Form("QUANTITY_CERT", "QQ_CERT", ("Certificat de quantité", "Certific
 
 # ------------------------------------------------------------------------------------------------ quality certificate
 def build_quality_cert(call: PortCall) -> list[dict]:
-    tests = [["Masse volumique à 15 °C (kg/m³) / Density at 15 °C", "ISO 12185 / ASTM D4052", None, None], ["Point d'éclair (°C) / Flash point", "ISO 2719 / ASTM D93", None, None],
-             ["Teneur en soufre (mg/kg ou % m/m) / Sulphur content", "ISO 20846 / ASTM D4294", None, None], ["Teneur en eau (mg/kg ou % v/v) / Water content", "ISO 12937 / ASTM D6304", None, None],
-             ["Sédiments / contamination (mg/kg) / Sediment / contamination", "ISO 12662 / ASTM D473", None, None], ["Couleur / aspect / Colour / appearance", "ASTM D1500 / visuel", None, None],
-             ["Viscosité cinématique à 40 °C (mm²/s) / Kinematic viscosity at 40 °C", "ISO 3104 / ASTM D445", None, None], ["Distillation (°C) / Distillation", "ISO 3405 / ASTM D86", None, None],
-             ["Indice de cétane ou d'octane / Cetane or octane number", "ISO 5165 / ASTM D613 — ISO 5164 / ASTM D2699", None, None], ["Autres (benzène, plomb, oxygénés, conductivité…) / Others", None, None, None]]
+    tests = [[label, method, None, None, None, None] for label, method in QUALITY_TESTS]
     return [
         identification(call, F("Produit / grade", "Product / grade", call.product or None, source="PortCall.product"), F("Laboratoire", "Laboratory", _party(call, "INS"), source="CallParty INS active")),
         fields(("Échantillon analysé", "Sample analysed"), [
             F("Échantillon n° / scellé n°", "Sample no. / seal no."), F("Point et date de prélèvement", "Sampling point and date"),
-            F("Reçu au laboratoire le", "Received at the laboratory on"), F("Spécification de référence (norme, contrat)", "Reference specification (standard, contract)"),
+            F("Reçu au laboratoire le", "Received at the laboratory on", kind="datetime"), F("Spécification de référence (norme, contrat)", "Reference specification (standard, contract)"),
         ]),
         table(("Résultats d'analyse", "Analysis results"),
-              [("Caractéristique", "Property"), ("Méthode", "Method"), ("Spécification (min / max)", "Specification (min / max)"), ("Résultat", "Result")], tests, blank_rows=2),
+              [("Caractéristique", "Property"), Col("Méthode", "Method", kind="choice", open=True, choices=TEST_METHODS),
+               Col("Minimum", "Minimum", name="low"), Col("Maximum", "Maximum", name="high"), Col("Résultat", "Result", name="result", model=False),
+               Col("Conformité", "Conformity", name="verdict", kind="choice", choices=VERDICTS, free=True, calc="within(result, low, high)")],
+              tests, blank_rows=2, name="tests", fed=False,
+              source="essais du laboratoire ; conformité = résultat compris entre le minimum et le maximum saisis, quand ce sont des nombres — le laboratoire peut la saisir lui-même",
+              note=("Le laboratoire ajoute ses propres essais (lignes), choisit ou écrit la méthode, saisit les limites de la spécification et le résultat. La conformité est calculée quand les limites et le résultat sont des nombres ; ce que le laboratoire saisit l'emporte.",
+                    "The laboratory adds its own tests (rows), picks or writes the method, types the limits of the specification and the result. Conformity is computed when the limits and the result are numbers; what the laboratory types wins.")),
         fields(("Conclusion", "Conclusion"), [
-            F("Conforme à la spécification ☐ non conforme ☐ (caractéristiques hors spécification)", "On specification ☐ off specification ☐ (properties out of specification)", wide=True),
-            F("Analyste / responsable du laboratoire", "Analyst / laboratory manager"), F("Date du rapport", "Date of report"),
+            F("Conclusion", "Conclusion", kind="choice", choices=[("ON", "conforme à la spécification", "on specification"), ("OFF", "non conforme à la spécification", "off specification")]),
+            F("Essais hors limites (nombre)", "Tests outside limits (number)", kind="number", decimals=0, calc="ifblank(countif(tests.verdict, 'OFF'), 0)", source="tableau des résultats"),
+            F("Caractéristiques hors spécification, réserves", "Properties out of specification, reservations", wide=True),
+            F("Analyste / responsable du laboratoire", "Analyst / laboratory manager"), F("Date du rapport", "Date of report", kind="date"),
         ], note=("Rapport d'essai selon ISO/IEC 17025 ; méthodes ISO / ASTM / EN citées par caractéristique ; les spécifications sont celles du contrat ou de la norme nationale du produit.",
                  "Test report under ISO/IEC 17025; ISO / ASTM / EN methods cited per property; specifications are those of the contract or of the national product standard.")),
     ]
@@ -117,7 +153,7 @@ def build_cleanliness_cert(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Produit à charger", "Product to be loaded", call.product or None, source="PortCall.product"), F("Inspection le (date, heure)", "Inspection on (date, time)")),
         table(("Inspection des citernes", "Tank inspection"),
-              [("Citerne", "Tank"), ("Dernière cargaison", "Last cargo"), ("Méthode d'inspection (visuelle, wall-wash, mesure)", "Inspection method (visual, wall-wash, measurement)"), ("Résultat", "Result"), ("Acceptée ☐ refusée ☐", "Accepted ☐ rejected ☐"), ("Observations", "Remarks")],
+              [("Citerne", "Tank"), ("Dernière cargaison", "Last cargo"), ("Méthode d'inspection (visuelle, wall-wash, mesure)", "Inspection method (visual, wall-wash, measurement)"), ("Résultat", "Result"), Col("Acceptée ☐ refusée ☐", "Accepted ☐ rejected ☐", kind="choice", choices=[("ACCEPTED", "acceptée", "accepted"), ("REJECTED", "refusée", "rejected")]), ("Observations", "Remarks")],
               [], blank_rows=12),
         fields(("Lignes, pompes, collecteur", "Lines, pumps, manifold"), [
             F("Lignes et pompes inspectées / purgées", "Lines and pumps inspected / drained"), F("Collecteur et réducteurs", "Manifold and reducers"),
@@ -142,12 +178,16 @@ def build_empty_tanks_cert(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Produit déchargé", "Product discharged", call.product or None, source="PortCall.product"), F("Fin du déchargement", "Completion of discharge", _mt(call, "TRANSFER_END"), source="jalon TRANSFER_END")),
         table(("Reste à bord par citerne (ROB)", "Remaining on board per tank (ROB)"),
-              [("Citerne", "Tank"), ("Sondage (mm)", "Sounding (mm)"), ("Liquide (m³)", "Liquid (m³)"), ("Non liquide (m³)", "Non-liquid (m³)"), ("Pompable ☐ / non pompable ☐", "Pumpable ☐ / non-pumpable ☐"), ("Observations", "Remarks")],
-              [], blank_rows=12),
+              [("Citerne", "Tank"), Col("Sondage (mm)", "Sounding (mm)", kind="number"), Col("Liquide (m³)", "Liquid (m³)", name="liquid", kind="number", decimals=3, total="sum"),
+               Col("Non liquide (m³)", "Non-liquid (m³)", name="solid", kind="number", decimals=3, total="sum"),
+               Col("Pompable ☐ / non pompable ☐", "Pumpable ☐ / non-pumpable ☐", kind="choice", choices=[("YES", "pompable", "pumpable"), ("NO", "non pompable", "non-pumpable")]),
+               ("Observations", "Remarks")],
+              [], blank_rows=12, name="rob"),
         fields(("Totaux et conditions", "Totals and conditions"), [
             F("ROB total liquide / non liquide (m³)", "Total ROB liquid / non-liquid (m³)"), F("OBQ à l'arrivée (m³) pour comparaison", "OBQ on arrival (m³) for comparison"),
-            F("Assiette et gîte lors du sondage", "Trim and list at sounding"), F("Lignes et pompes : vidangées ☐ — contenu estimé (m³)", "Lines and pumps: drained ☐ — estimated content (m³)"),
-            F("Citernes vides au sens du contrat ☐ (seuil)", "Tanks empty within the meaning of the contract ☐ (threshold)"), F("Réserves (navire, terminal)", "Reservations (ship, terminal)", wide=True),
+            F("Assiette et gîte lors du sondage", "Trim and list at sounding"), F("Lignes et pompes vidangées", "Lines and pumps drained", kind="choice", choices=YES_NO),
+            F("Contenu estimé des lignes et pompes (m³)", "Estimated content of lines and pumps (m³)", kind="number"),
+            F("Citernes vides au sens du contrat", "Tanks empty within the meaning of the contract", kind="choice", choices=YES_NO), F("Seuil du contrat", "Contract threshold"), F("Réserves (navire, terminal)", "Reservations (ship, terminal)", wide=True),
         ]),
         text(("Constat", "Statement"), [
             ("Le présent constat, établi contradictoirement, consigne les quantités restant à bord après déchargement ; il sert de base au calcul de la quantité livrée et à toute réclamation de ROB.",
@@ -166,13 +206,15 @@ _register(Form("EMPTY_TANKS_CERT", "EMPTY_TANKS_CERT", ("Certificat de citernes 
 # ------------------------------------------------------------------------------------------------ gas-free
 def build_gas_free_cert(call: PortCall) -> list[dict]:
     return [
-        identification(call, F("Objet : travaux par point chaud ☐ entrée en espace clos ☐ nettoyage ☐ réparation à quai ☐", "Purpose: hot work ☐ enclosed space entry ☐ cleaning ☐ repair alongside ☐"),
+        identification(call, F("Objet", "Purpose", kind="choice", open=True, choices=suggestions(("travaux par point chaud", "hot work"), ("entrée en espace clos", "enclosed space entry"), ("nettoyage", "cleaning"), ("réparation à quai", "repair alongside"))),
                        F("Certificat n° / validité (de / à)", "Certificate no. / validity (from / to)")),
         table(("Espaces contrôlés", "Spaces tested"),
-              [("Espace", "Space"), ("Heure", "Time"), ("O₂ (% vol.)", "O₂ (% vol.)"), ("Hydrocarbures (% LEL)", "Hydrocarbons (% LEL)"), ("H₂S (ppm)", "H₂S (ppm)"), ("Benzène / autres toxiques (ppm)", "Benzene / other toxics (ppm)"), ("Conclusion", "Conclusion")],
+              [("Espace", "Space"), Col("Heure", "Time", kind="datetime", short=True), Col("O₂ (% vol.)", "O₂ (% vol.)", kind="number"), Col("Hydrocarbures (% LEL)", "Hydrocarbons (% LEL)", kind="number"),
+               Col("H₂S (ppm)", "H₂S (ppm)", kind="number"), ("Benzène / autres toxiques (ppm)", "Benzene / other toxics (ppm)"), ("Conclusion", "Conclusion")],
               [], blank_rows=10),
         fields(("Conditions", "Conditions"), [
-            F("Appareils de mesure (type, n° de série, étalonnage)", "Instruments (type, serial no., calibration)", wide=True), F("Ventilation à maintenir ☐ ; nouvelles mesures toutes les (h)", "Ventilation to be maintained ☐; new tests every (h)"),
+            F("Appareils de mesure (type, n° de série, étalonnage)", "Instruments (type, serial no., calibration)", wide=True), F("Ventilation à maintenir", "Ventilation to be maintained", kind="choice", choices=YES_NO),
+            F("Nouvelles mesures toutes les (h)", "New tests every (h)", kind="number"),
             F("Espaces adjacents couverts par le certificat", "Adjacent spaces covered by the certificate", wide=True), F("Restrictions", "Restrictions", wide=True),
         ]),
         text(("Certificat", "Certificate"), [

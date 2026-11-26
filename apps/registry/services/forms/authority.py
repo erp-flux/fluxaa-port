@@ -17,6 +17,8 @@ from django.urls import reverse
 from ...catalog import REQUEST_TYPES
 from ...models import PortCall
 from .core import (
+    YES_NO,
+    Col,
     F,
     Form,
     _authorization,
@@ -33,6 +35,8 @@ from .core import (
     table,
     text,
 )
+
+GRANTED = [("GRANTED", "autorisé", "granted"), ("REFUSED", "refusé", "refused")]
 
 # ------------------------------------------------------------------------------------------------ decisions (acts)
 # What each kind of authorization adds to the common structure: specific fields and the records kept on paper.
@@ -64,7 +68,7 @@ SPECIFICS: dict[str, dict] = {
     "FREE_PRATIQUE": {
         "title": ("Libre pratique", "Free pratique"),
         "fields": [F("Déclaration maritime de santé reçue le", "Maritime declaration of health received on"),
-                   F("Inspection sanitaire : non requise ☐ réalisée ☐", "Health inspection: not required ☐ carried out ☐"),
+                   F("Inspection sanitaire", "Health inspection", kind="choice", choices=[("NOT_REQUIRED", "non requise", "not required"), ("DONE", "réalisée", "carried out")]),
                    F("Certificat de contrôle sanitaire du navire (validité)", "Ship sanitation certificate (validity)"),
                    F("Mesures sanitaires prescrites", "Health measures prescribed", wide=True)],
         "note": ("Règlement sanitaire international (2005), articles 27 et 28 : la libre pratique est accordée sur la base de la déclaration maritime de santé, sauf inspection.",
@@ -77,7 +81,7 @@ SPECIFICS: dict[str, dict] = {
                    F("Provisions de bord (FAL 3) et effets (FAL 4) contrôlés", "Ship's stores (FAL 3) and crew's effects (FAL 4) checked"),
                    F("Laissez-passer à terre délivrés (nombre)", "Shore passes issued (number)")],
         "tables": [table(("Scellés relevés et apposés", "Seals removed and applied"),
-                         [("Local / magasin", "Store / compartment"), ("N° de scellé", "Seal number"), ("Apposé ☐ / relevé ☐", "Applied ☐ / removed ☐"),
+                         [("Local / magasin", "Store / compartment"), ("N° de scellé", "Seal number"), Col("Apposé ☐ / relevé ☐", "Applied ☐ / removed ☐", kind="choice", choices=[("APPLIED", "apposé", "applied"), ("REMOVED", "relevé", "removed")]),
                           ("Heure", "Time"), ("Agent", "Officer")], [], blank_rows=5)],
     },
     "OUTWARD_FORMALITIES": {
@@ -117,7 +121,7 @@ SPECIFICS: dict[str, dict] = {
     "BALLAST_DISCHARGE": {
         "title": ("Rejet d'eaux de ballast", "Ballast water discharge"),
         "fields": [F("Volume autorisé (m³)", "Authorized volume (m³)"), F("Méthode de conformité (D-1 / D-2)", "Compliance method (D-1 / D-2)"),
-                   F("Lieu de rejet", "Place of discharge"), F("Réception à terre imposée ☐", "Reception ashore required ☐"),
+                   F("Lieu de rejet", "Place of discharge"), F("Réception à terre imposée", "Reception ashore required", kind="choice", choices=YES_NO),
                    F("Conditions", "Conditions", wide=True)],
     },
     "GAS_FREEING": {
@@ -142,9 +146,9 @@ SPECIFICS: dict[str, dict] = {
     "CREW_CHANGE": {
         "title": ("Relève d'équipage et laissez-passer", "Crew change and shore passes"),
         "fields": [F("Documents contrôlés (passeports, visas, brevets, certificats médicaux)", "Documents checked (passports, visas, certificates, medical)", wide=True),
-                   F("Effectif minimal de sécurité maintenu ☐", "Minimum safe manning maintained ☐")],
+                   F("Effectif minimal de sécurité maintenu", "Minimum safe manning maintained", kind="choice", choices=YES_NO)],
         "tables": [table(("Laissez-passer délivrés", "Passes issued"),
-                         [("Nom", "Name"), ("Fonction", "Rank"), ("Passeport", "Passport"), ("Embarque ☐ / débarque ☐", "Joining ☐ / leaving ☐"),
+                         [("Nom", "Name"), ("Fonction", "Rank"), ("Passeport", "Passport"), Col("Embarque ☐ / débarque ☐", "Joining ☐ / leaving ☐", kind="choice", choices=[("JOINING", "embarque", "joining"), ("LEAVING", "débarque", "leaving")]),
                           ("N° de laissez-passer", "Pass number"), ("Validité", "Validity")], [], blank_rows=6)],
     },
     "DOUBLE_BANKING": {
@@ -292,9 +296,9 @@ def build_access_list(call: PortCall) -> list[dict]:
                        F("Période d'accès demandée (de / à)", "Access period requested (from / to)")),
         table(("Personnes", "Persons"),
               [("Nom et prénom", "Full name"), ("Organisation / fonction", "Organisation / capacity"), ("Pièce d'identité n°", "Identity document no."),
-               ("Motif", "Purpose"), ("Date et heures", "Date and hours"), ("Autorisé ☐ / refusé ☐", "Granted ☐ / refused ☐")], [], blank_rows=8),
+               ("Motif", "Purpose"), ("Date et heures", "Date and hours"), Col("Autorisé ☐ / refusé ☐", "Granted ☐ / refused ☐", kind="choice", choices=GRANTED)], [], blank_rows=8),
         table(("Véhicules et matériel", "Vehicles and equipment"),
-              [("Immatriculation / type", "Registration / type"), ("Conducteur", "Driver"), ("Chargement", "Load"), ("Date et heures", "Date and hours"), ("Autorisé ☐ / refusé ☐", "Granted ☐ / refused ☐")],
+              [("Immatriculation / type", "Registration / type"), ("Conducteur", "Driver"), ("Chargement", "Load"), ("Date et heures", "Date and hours"), Col("Autorisé ☐ / refusé ☐", "Granted ☐ / refused ☐", kind="choice", choices=GRANTED)],
               [], blank_rows=4),
         fields(("Décision de l'autorité de sûreté", "Security authority's decision"), [
             F("Niveau de sûreté en vigueur", "Security level in force"), F("Badges délivrés (numéros)", "Badges issued (numbers)"),

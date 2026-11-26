@@ -22,6 +22,35 @@ Et sept règles valables pour toutes les parties de l'escale :
 
 ---
 
+## Ce qui change avec la version 1.10 — vos documents sont les vôtres
+
+Sur la page **Remplir et soumettre** d'un formulaire, un premier cadre — *Ce formulaire est le vôtre : adaptez-le* — dit ce que votre rôle peut faire sur ce formulaire dans votre port. Par défaut, tout :
+
+* **Écrire vos propres textes.** Les paragraphes d'une déclaration, d'un mandat, d'une réserve s'affichent dans deux zones, français et anglais : réécrivez-les, videz-les pour les retirer, ajoutez les vôtres (*Ajouter un paragraphe*). *Rétablir la rédaction standard* revient au texte du formulaire. Si vous ne réécrivez qu'une langue, le document n'imprime que celle-là : pensez à l'autre.
+* **Ajouter des lignes** à n'importe quel tableau — une activité ou un arrêt sur le time sheet, un relevé sur le journal de pompage, une citerne sur le rapport de jaugeage, un essai sur un certificat. *Ajouter des lignes* en donne trois de plus, autant de fois que nécessaire.
+* **Ajouter des contrôles, des essais, des rubriques** de la même façon.
+* **Corriger une valeur du registre.** Un champ se corrige directement. Dans un tableau, cliquez *Corriger des valeurs du registre* : les cellules deviennent modifiables, la valeur du registre reste rappelée dessous.
+* **Laisser la plateforme calculer.** Les emplacements marqués ∑ se calculent pendant la saisie : durée entre deux heures, totaux, conformité d'un essai… Là où une saisie reste possible, ce que vous tapez l'emporte, et le calcul reste montré dessous.
+  * *Journal de pompage* : saisissez **l'heure, la pression et le niveau du bac**, comme sur votre feuille de pompage. La quantité reçue ou livrée, le cumul en m³ et en tonnes, le débit, l'écart avec le bord, le reste à transférer et la fin estimée se calculent avec le barème, la densité et le VCF de la feuille terre. Si le registre n'a pas de feuille terre, saisissez son en-tête en haut du document. Vous préférez saisir le cumul ? Les mêmes calculs en partent. Aux totaux, l'écart cumulé est celui du dernier relevé pris par les deux bords à la même heure (son heure est indiquée) : un relevé que vous prenez seul n'est pas un écart.
+  * *Rapport de jaugeage, relevé des bacs* : choisissez la **table de correction du volume** (54B produits raffinés, 54A pétroles bruts), puis saisissez pour chaque citerne la température, la densité à 15 °C et le volume. Le VCF, le GSV, la masse, le poids dans l'air, les tonnes longues et les barils se calculent. Le VCF de votre certificat, tapé, l'emporte ; sans table choisie, aucun n'est calculé.
+  * *Un écart horaire vide* dans le journal de pompage n'est pas un oubli : quand un bord a manqué un relevé, sa quantité suivante couvre deux heures et celle de l'autre une seule — elles ne sont pas comparées. L'écart cumulé, lui, l'est toujours.
+* **Choisir dans des listes** : imputation d'un arrêt, cause, méthode d'essai ou de jaugeage, destinataire d'une lettre, nature d'un relevé, conformité, autorisé ou refusé… Là où un formulaire demandait de cocher une case, vous choisissez dans une liste ; le papier garde ses cases quand vous ne choisissez pas. Une liste ouverte propose, et vous écrivez ce qu'elle ne contient pas.
+* **Saisir les heures à l'heure du port.** Le document les imprime en UTC, comme le registre.
+
+**Ce que vos lecteurs verront.** Le document déposé dit ce qui vient de vous : « ＋ » devant une ligne ajoutée à un tableau du registre (« absente du registre de l'escale »), un trait en marge de votre rédaction, « registre : … » sous une valeur que vous avez corrigée, et au pied le résumé de ce que vous avez adapté. C'est ce qui permet aux autres parties de signer en connaissance de cause.
+
+**Une ligne ajoutée au document n'entre pas au registre.** Elle n'est pas contresignée et ne compte ni dans le rapport des faits ni dans les statistiques. Pour qu'un fait compte, enregistrez-le au registre — vous pouvez le faire **sans quitter le formulaire** sur le time sheet (un événement), le journal de pompage (un relevé) et le rapport de jaugeage (une citerne) : cadre *Enregistrer au registre, depuis cette page*. Votre brouillon est conservé.
+
+**Vos modèles.** *Garder ce formulaire comme modèle* enregistre votre rédaction, vos lignes et vos rubriques sous un nom, pour votre organisation ; cochez *modèle habituel* pour que vos prochains formulaires de ce type en partent d'eux-mêmes. *Partir d'un modèle* propose aussi les modèles publiés par le port et, pour la lettre de protestation, quatre **versions prêtes** qui reprennent les faits du registre (attente, arrêts, écart de quantité, débit).
+
+**Lettre de protestation.** Choisissez le destinataire parmi les parties de l'escale : il sera appelé à signer en ligne pour accuser réception. Un destinataire hors plateforme s'écrit dans le champ voisin et signe sur le papier.
+
+**Signer sous réserve.** Dans l'onglet Documents, *Signer* propose *Signer sous réserve — votre réserve* : écrivez-la (« reçu sous réserve », « signé pour réception seulement, heures contestées »). Elle est scellée avec votre signature et lue par tous les lecteurs du document.
+
+**Aperçu.** *Enregistrer et prévisualiser le document* montre le document tel qu'il sera déposé. *Formulaire vierge à imprimer* donne le formulaire sans votre saisie, pour une signature sur papier.
+
+**Facturation.** La validité fixée à l'annonce de l'escale (en jours) est une assiette du barème du port : les jours réservés sont dus que l'escale se clôture avant leur terme ou non, les jours au-delà sont comptés à part. Le pro forma des droits de port et les faits de facturation l'affichent.
+
 ## Ce qui change avec la version 1.9 — autour du registre
 
 Le menu s'organise en groupes : **Port** (conférence de placement, tableau AIS, plan des postes, mouvements du jour, météo aux postes, main courante, barème du port, contrôles du terminal), **Rapports** (centre de rapports, rapports conservés, statistiques, pilotage), **Sécurité** (sécurité du port, conformité des navires, espace sûreté), **Finances**, **Assistant**. Chacun n'y voit que ce que son rôle ouvre. Sur un téléphone, le menu se replie derrière le bouton en haut à droite.
@@ -258,8 +287,8 @@ Comptes : `<rôle>.tglfw@demo.fluxaa.test` (Lomé, en français) ou `<rôle>.slf
 Les documents que votre rôle émet (avis, relevés, déclarations, procès-verbaux, certificats…) se remplissent directement sur FLUXAA, sans papier.
 
 1. Ouvrez **Formulaires** de l'escale — ou, dans une tâche « fournir un document », le bouton du formulaire — puis **Remplir et soumettre**.
-2. Le formulaire s'affiche avec ce que le registre connaît déjà (pastille *registre*). Un champ prérempli se corrige si besoin (pastille *corrigé* : le document déposé montrera aussi ce que disait le registre). Dans un tableau, les lignes qui viennent du registre (heures, relevés, journal de pompage) ne se retouchent pas ici — corrigez-les à leur source ; remplissez leurs cases vides et les lignes vierges. Cochez les cases (☐ ✔ ✘ n/a) et ajoutez vos remarques.
-3. **Enregistrer le brouillon** pour reprendre plus tard (vos collègues de la même organisation le retrouvent). **Soumettre** dépose le formulaire dans les documents de l'escale ; **Soumettre et signer** le signe aussitôt de votre rôle (signature manuscrite facultative). Une confirmation est demandée.
+2. Le formulaire s'affiche avec ce que le registre connaît déjà (pastille *registre*). Un champ prérempli se corrige si besoin (pastille *corrigé* : le document déposé montrera aussi ce que disait le registre). Dans un tableau, les lignes qui viennent du registre (heures, relevés, journal de pompage) se corrigent à leur source — ou ici, depuis la 1.10, une fois le tableau ouvert aux corrections, le document montrant alors les deux valeurs ; remplissez leurs cases vides et les lignes vierges. Cochez les cases (☐ ✔ ✘ n/a) et ajoutez vos remarques.
+3. **Enregistrer le brouillon** pour reprendre plus tard (vos collègues de la même organisation le retrouvent). Le brouillon garde ce que vous avez saisi ou modifié ; ce que vous avez laissé tel que le registre l'a rempli continue de suivre le registre : si le poste est attribué ou si un relevé s'ajoute pendant que votre brouillon attend, vous retrouvez la valeur du jour, sans pastille *corrigé*. Pour retirer une correction, retapez la valeur du registre (elle est rappelée sous la pastille). **Soumettre** dépose le formulaire dans les documents de l'escale ; **Soumettre et signer** le signe aussitôt de votre rôle (signature manuscrite facultative). Une confirmation est demandée.
 4. Les autres rôles nommés en bas du formulaire — ceux qui sont présents sur l'escale — le signent depuis l'onglet Documents ; un bandeau du formulaire le leur rappelle. Le document est figé quand tous ont signé.
 5. Pour modifier un formulaire déposé, ouvrez-le à nouveau (**Modifier — nouvelle version**) : il repart de votre dernière version, et l'ancienne reste lisible. Un document déposé par erreur s'**annule** depuis sa ligne de l'onglet Documents (vous seul, avec un motif).
 

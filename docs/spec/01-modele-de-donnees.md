@@ -951,6 +951,7 @@ Garde-fou : ajout seul (ni UPDATE ni DELETE en base). Base : `default`.
 | `signed_at` | DateTime |  | défaut `now()` |  |
 | `document_sha256` | Char(64) |  |  |  |
 | `signature_image` | Text |  | peut être vide | Hand-drawn signature (PNG data URL), optional |
+| `reservation` | Char(500) |  | peut être vide |  |
 | `seal` | Char(64) |  |  |  |
 
 Contraintes et index : tri par défaut : signed_at.
@@ -1457,6 +1458,48 @@ Garde-fou : ordinaire. Base : `default`.
 | `submitted_at` | DateTime |  | nullable |  |
 
 Contraintes et index : index (call, code, status) ; tri par défaut : -updated_at.
+
+### `FormPolicy` — table `registry_formpolicy`
+What the issuer of a standard form may do to its content in this port, beyond typing in the places left blank (v1.10): rewrite, remove or add the paragraphs of a statement or a mandate, add rows to the tables (events, readings, tanks), add checks or tests, add headings, correct a value given by the registry, keep and use models. One rule per form and per role: an empty form code is the rule of every form, an empty role the rule of every issuing role; the most specific rule applies. A port that writes no rule allows everything
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `form_code` | Char(40) | formulaire / form | peut être vide | Vide : tous les formulaires. / Empty: every form. |
+| `role` | Char(3) | rôle émetteur / issuing role | peut être vide | Vide : tous les rôles qui émettent le formulaire. / Empty: every role that issues the form. |
+| `allow_texts` | Boolean | réécrire, retirer ou ajouter des paragraphes / rewrite, remove or add paragraphs | défaut `True` |  |
+| `allow_rows` | Boolean | ajouter des lignes aux tableaux / add rows to the tables | défaut `True` |  |
+| `allow_items` | Boolean | ajouter des contrôles ou des essais aux listes / add checks or tests to the lists | défaut `True` |  |
+| `allow_fields` | Boolean | ajouter des rubriques / add headings | défaut `True` |  |
+| `allow_amend` | Boolean | corriger les valeurs données par le registre / correct the values given by the registry | défaut `True` | Le document déposé montre toujours la valeur corrigée avec ce que disait le registre. / The filed document always shows the corrected value with what the registry said. |
+| `allow_templates` | Boolean | garder et utiliser des modèles / keep and use models | défaut `True` |  |
+| `note` | Char(200) |  | peut être vide |  |
+
+Contraintes et index : `uniq_form_policy` (port, form_code, role) — unicité ; tri par défaut : port, form_code, role.
+
+### `FormTemplate` — table `registry_formtemplate`
+A model of a standard form (v1.10): the wording, the rows, the checks and the headings an issuer keeps to start its next forms from — its usual letter of protest, its own mandate, the tests of its laboratory. Kept by an organisation for itself; a model without organisation is published by the port for every issuer of the form. Never what belongs to one call: the values of the registry and the corrections stay with the call
+
+Garde-fou : ordinaire. Base : `default`.
+
+| Champ | Type | Libellé FR / EN | Règles | Aide |
+|---|---|---|---|---|
+| `id` | BigAuto | ID | clé primaire (auto) |  |
+| `port` | FK → Port |  | indexé ; on_delete `PROTECT` |  |
+| `organization` | FK → Organization |  | nullable ; indexé ; on_delete `PROTECT` | Vide : publié par le port pour tous les émetteurs du formulaire. / Empty: published by the port for every issuer of the form. |
+| `code` | Char(40) | formulaire / form |  |  |
+| `name` | Char(80) | nom / name |  |  |
+| `values` | JSON |  | peut être vide ; défaut `dict()` |  |
+| `is_default` | Boolean | modèle habituel / usual model | défaut `False` | Les nouveaux formulaires de ce type de l'organisation en partent. / The organisation's new forms of this kind start from it. |
+| `is_active` | Boolean |  | défaut `True` |  |
+| `author_label` | Char(200) |  | peut être vide |  |
+| `created_at` | DateTime |  | horodatage automatique à la création ; non modifiable |  |
+| `updated_at` | DateTime |  | horodatage automatique à chaque enregistrement |  |
+
+Contraintes et index : `uniq_form_template` (port, organization, code, name) — unicité ; `uniq_port_form_template` (port, code, name) — unicité ; tri par défaut : port, code, name.
 
 ## 1.3 Application `ais — tableau AIS`
 

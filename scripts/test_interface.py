@@ -39,6 +39,7 @@ ARGS.add_argument("--secrets", nargs="*", default=[], help="sorties de load_demo
 ARGS.add_argument("--mail-log", default="", help="journal où le backend de courriel « console » écrit les convocations")
 ARGS.add_argument("--out", default="test-interface")
 ARGS.add_argument("--only-19", action="store_true", help="seulement la section de la version 1.9 (mise au point), sur une installation déjà parcourue")
+ARGS.add_argument("--only-110", action="store_true", help="seulement la section de la version 1.10 (mise au point), sur une installation déjà parcourue")
 OPTS = ARGS.parse_args()
 BASE = OPTS.base.rstrip("/")
 PW = OPTS.password
@@ -2049,7 +2050,7 @@ def version_19(browser, sessions):
     rows = a.locator("#tariff-list tr[data-row]").count()
     table_text = a.locator("#tariff-list").inner_text()
     record(H, "Le barème du port se lit en toutes lettres (nature de cargaison, zone, assiette), sans code de catalogue", "AGE",
-           "douze lignes ; « Vrac liquide », « par escale ordinaire » ; ni LIQUID ni JETTY", rows == 12 and "Vrac liquide" in table_text and "par escale ordinaire" in table_text and "LIQUID" not in table_text and "JETTY" not in table_text,
+           "quatorze lignes ; « Vrac liquide », « par escale ordinaire » ; ni LIQUID ni JETTY", rows == 14 and "Vrac liquide" in table_text and "par escale ordinaire" in table_text and "LIQUID" not in table_text and "JETTY" not in table_text,
            f"{rows} lignes — " + table_text[:160].replace("\n", " "), a, "bareme")
     age.goto("/escales/1/proforma/")
     text = a.locator("main").inner_text()
@@ -2098,6 +2099,13 @@ def version_19(browser, sessions):
            cp, "plans-largeur")
     sv = svc.page
     svc.goto("/port/mouvements/")
+    # The list is the one of a calendar day. Late in the evening what is left to assign is tomorrow's: the officer turns
+    # the page with the arrow of the screen, and so does this check — run at 23:27, it once found nothing left today.
+    for _turn in range(2):
+        if sv.locator("table.grid tr").filter(has_text="aucun affecté").count():
+            break
+        sv.locator("form.period a.btn", has_text="›").first.click()
+        sv.wait_for_load_state("load")
     row = sv.locator("table.grid tr").filter(has_text="aucun affecté").first
     unassigned = sv.locator("table.grid tr").filter(has_text="aucun affecté").count()
     assigned = ""
@@ -2418,23 +2426,426 @@ def crawl(browser, sessions):
     anon.close()
 
 
+# ----------------------------------------------------------------------------------------------- version 1.10
+def fill_section(page, title):
+    """The section of a form page (completion on line) by its French title."""
+    return page.locator(f'section.section:has(> h2:text-is("{title}"))').first
+
+
+def version_110(browser, sessions):
+    """What the version 1.10 adds, through the screens: a form made its issuer's own — rows, paragraphs, checks and
+    headings added, registry values corrected with their trace —, the kinds of input and the dropdown lists, the
+    computations made as the person types, the registry entry beside the document, the ready-made versions and the
+    issuer's models, the signature under reserve, the rule of the port by form and role; the validity of the
+    announcement in the tariff, the pro forma and the billing facts; the occupation plan over two months."""
+    def session(key, email):
+        if key not in sessions:
+            sessions[key] = login(browser, email)
+        return sessions[key]
+
+    age, ter, ins = session("age", "age.tglfw@demo.fluxaa.test"), session("ter", "ter.tglfw@demo.fluxaa.test"), session("ins", "ins.tglfw@demo.fluxaa.test")
+    dirs, cap = session("dir", "dir.tglfw@demo.fluxaa.test"), session("cap", "cap.tglfw@demo.fluxaa.test")
+    stamp = dt.datetime.now().strftime("%H%M%S")
+    a, t, i = age.page, ter.page, ins.page
+    sheet = "/escales/1/formulaires/TIME_SHEET/remplir/"
+    B, C, E = "B · Activités standard", "C · Activités non standard et arrêts", "E · Récapitulatif des temps"
+
+    # ---------------------------------------------------------------- the time sheet: kinds, rows, computations
+    H = "1.10 — Formulaires : contenu de l'émetteur, calculs, listes"
+    age.goto(sheet)
+    if a.locator('button[name="do"][value="discard"]').count():  # a draft left by an earlier run
+        a.locator('button[name="do"][value="discard"]').click()
+        a.wait_for_load_state("load")
+        age.goto(sheet)
+    own = a.locator("section.fillown").inner_text()
+    kinds = {"datetime": a.locator('#fillform input[type="datetime-local"]').count(), "durée": a.locator('#fillform input[placeholder="h:mm"]').count(),
+             "liste": a.locator('#fillform select:has(option[value="SHORE"])').count(), "suggestions": a.locator("#fillform datalist").count(),
+             "calculé": a.locator("#fillform output.computed").count()}
+    record(H, "Time sheet en ligne : ce que le rôle peut faire est annoncé ; chaque emplacement a la saisie de son type (date et heure, durée, liste, suggestions) et les emplacements calculés sont en lecture", "AGE",
+           "six habilitations ; champs date-heure, durée, liste d'imputation, listes de suggestions, sorties calculées",
+           all(kinds.values()) and "ajouter des lignes aux tableaux" in own and "corriger les valeurs du registre" in own and "garder et utiliser des modèles" in own,
+           f"{kinds} — {own[:120]}".replace("\n", " "), a, "110-time-sheet-types")
+    stops = fill_section(a, C)
+    before = stops.locator("tbody tr").count()
+    stops.locator('button:has-text("Ajouter des lignes")').click()
+    a.wait_for_timeout(900)
+    stops = fill_section(a, C)
+    after = stops.locator("tbody tr").count()
+    record(H, "« Ajouter des lignes » sur les arrêts du time sheet : trois lignes de plus, sans quitter la page", "AGE", "trois lignes ajoutées à la section, adresse inchangée",
+           after == before + 3 and a.url.split("#")[0].endswith(sheet), f"{before} → {after} lignes — {a.url[-60:]}", a, "110-lignes-ajoutees")
+    row = stops.locator("tr.typedrow").first
+    day = NOW.strftime("%Y-%m-%d")
+    row.locator('input[type="datetime-local"]').nth(0).fill(f"{day}T02:00")
+    row.locator('input[type="datetime-local"]').nth(1).fill(f"{day}T03:30")
+    row.locator('input[placeholder="h:mm"]').fill("1h30")
+    row.locator("select").select_option("SHORE")
+    row.locator("input[list]").fill("Panne de pompe à terre (E2E)")
+    row.locator("input[list]").dispatch_event("change")
+    a.wait_for_timeout(1200)
+    computed = [o.strip() for o in row.locator("output").all_inner_texts()]
+    foot = [o.strip() for o in stops.locator("tfoot output").all_inner_texts()]
+    summary = [o.strip() for o in fill_section(a, E).locator("output").all_inner_texts()]
+    record(H, "Un arrêt saisi : la durée (au − du), le rang, le total des retards comptés et la part imputable à terre sont calculés par le serveur pendant la saisie", "AGE",
+           "durée 1:30 sur la ligne ; pied de colonne ; récapitulatif en heures décimales",
+           "1:30" in computed and any(f.endswith(":30") or f.endswith(":10") for f in foot) and len(summary) >= 2 and summary[0] not in ("", "0.00"),
+           f"ligne {computed} — pied {foot} — récapitulatif {summary}", a, "110-calculs-time-sheet")
+    acts = fill_section(a, B)
+    acts.locator('button:has-text("Corriger des valeurs du registre")').click()
+    a.wait_for_timeout(900)
+    acts = fill_section(a, B)
+    first = acts.locator("tbody tr").first
+    amendable = first.locator('input[type="datetime-local"]').count()
+    was = first.locator('input[type="datetime-local"]').nth(1).input_value()
+    corrected = (dt.datetime.strptime(was, "%Y-%m-%dT%H:%M") + dt.timedelta(minutes=12)).strftime("%Y-%m-%dT%H:%M") if was else f"{day}T09:40"
+    first.locator('input[type="datetime-local"]').nth(1).fill(corrected)
+    record(H, "« Corriger des valeurs du registre » : les heures du registre deviennent modifiables dans ce tableau, avec la valeur du registre rappelée", "AGE",
+           "champs date-heure sur la première activité ; mention « registre : »", amendable >= 2 and "registre :" in first.inner_text(), f"{amendable} champs — {first.inner_text()[:140]}".replace("\n", " "), a, "110-corrections")
+    out = post_form(a, "#fillform", button=("do", "save"))
+    age.goto("/escales/1/formulaires/TIME_SHEET/?draft=1")
+    paper = a.locator("body").inner_text()
+    record(H, "Aperçu du brouillon : la ligne ajoutée est marquée « ＋ … absente du registre », la valeur corrigée porte « registre / registry : … », les totaux et le pied disent ce qui a été adapté", "AGE",
+           "marque ＋, mention du registre, total, « Contenu adapté par l'émetteur »",
+           "＋" in paper and "absente du registre" in paper and "registre / registry :" in paper and "Contenu adapté par l'émetteur" in paper and "Panne de pompe à terre (E2E)" in paper,
+           (out + " — " + paper[paper.find("Contenu adapté"):][:200]).replace("\n", " "), a, "110-apercu-brouillon")
+    age.goto("/escales/1/?tab=jalons")
+    untouched = "Panne de pompe à terre (E2E)" not in a.locator("main").inner_text()
+    age.goto(sheet)
+    out = post_form(a, "#fillform", button=("do", "submit"))
+    age.goto("/escales/1/?tab=journal")
+    journal_text = a.locator("main").inner_text()
+    record(H, "Dépôt du time sheet adapté : le registre des jalons n'a pas changé, et le journal consigne ce que l'émetteur a ajouté et corrigé", "AGE",
+           "document déposé ; l'arrêt saisi n'est pas un jalon ; « ligne(s) ajoutée(s) » et « valeur(s) du registre corrigée(s) » au journal",
+           "success" in out and untouched and "ligne(s) ajoutée(s)" in journal_text and "valeur(s) du registre corrigée(s)" in journal_text,
+           out[:140] + " — " + journal_text[journal_text.find("rempli en ligne"):][:160].replace("\n", " "), a, "110-depot-journal")
+
+    # ---------------------------------------------------------------- a draft follows the registry where its author changed nothing
+    # the page posts back what the registry filled; from 1.8 to 1.9 the draft kept that copy, and once the registry
+    # had moved on showed it — and printed it — as a correction made by the issuer
+    A = "A · Informations générales"
+
+    def flag_place():
+        return fill_section(a, A).locator('div:has(> label:has-text("Pavillon"))').first
+
+    age.goto(sheet)
+    flag_before = flag_place().locator('input:not([type="hidden"])').input_value()
+    served = a.locator('#fillform input[type="hidden"][name^="r_f-"]').count()
+    post_form(a, "#fillform", button=("do", "save"))  # a new edition, kept as a draft with nothing touched
+    age.goto("/navires/1/")
+    post_form(a, "form:has(input[name='flag'])", {"flag": "Panama"})  # the registry moves on: the flag of the vessel is rectified
+    age.goto(sheet)
+    flag_after = flag_place().locator('input:not([type="hidden"])').input_value()
+    chips = [c.strip() for c in flag_place().locator(".chip").all_inner_texts()]
+    corrected = a.locator("#fillform label .chip.pending").count()
+    flag_place().scroll_into_view_if_needed()
+    record(H, "Un brouillon suit le registre là où son auteur n'a rien changé : le pavillon du navire rectifié sur sa fiche après l'enregistrement du brouillon est celui que le time sheet montre, sans être marqué « corrigé » (depuis la 1.8 le brouillon gardait une copie de ce que le registre disait, puis l'imprimait comme une correction de l'émetteur)", "AGE",
+           "la page renvoie avec chaque rubrique ce que le registre y a mis ; après la rectification, le pavillon affiché est « Panama », pastille « registre », aucune rubrique « corrigé »",
+           served >= 5 and flag_before != "Panama" and flag_after == "Panama" and chips == ["registre"] and corrected == 0,
+           f"{served} rubriques renvoyées avec la valeur du registre — pavillon {flag_before} → {flag_after} — pastilles {chips} — rubriques « corrigé » : {corrected}", a, "110-brouillon-suit-le-registre")
+    age.goto("/navires/1/")
+    post_form(a, "form:has(input[name='flag'])", {"flag": flag_before})  # the demonstration vessel gets its flag back
+    age.goto(sheet)
+    if a.locator('button[name="do"][value="discard"]').count():
+        a.locator('button[name="do"][value="discard"]').click()
+        a.wait_for_load_state("load")
+
+    # ---------------------------------------------------------------- the pumping log: the registry beside the document
+    log = "/escales/1/formulaires/PUMPING_LOG/remplir/"
+    R = "Relevés horaires — bord et terre"
+    ter.goto(log)
+    if t.locator('button[name="do"][value="discard"]').count():
+        t.locator('button[name="do"][value="discard"]').click()
+        t.wait_for_load_state("load")
+        ter.goto(log)
+    registry_rows = fill_section(t, R).locator("tbody tr:not(.typedrow)").count()
+    t.locator('#registry details').first.evaluate("d => { d.open = true }")
+    t.fill('#registry input[name="reg_level_mm"]', "7325")
+    t.fill('#registry input[name="reg_pressure_bar"]', "6,1")
+    t.fill('#registry input[name="reg_note"]', f"relevé E2E {stamp}")
+    t.locator('button[name="do"][value="reg:pumping"]').click()
+    t.wait_for_load_state("load")
+    told = flash_text(t)
+    now_rows = fill_section(t, R).locator("tbody tr:not(.typedrow)").count()
+    log_text = fill_section(t, R).inner_text()
+    record(H, "Journal de pompage : un relevé de niveau enregistré au registre depuis la page du formulaire y devient une ligne du registre, sa quantité et son cumul calculés par le registre avec le barème du bac", "TER",
+           "message de succès ; une ligne du registre de plus, avec sa remarque ; (7325 − 6625) mm × 1684 m³/m = 1178.800 m³, cumul 10104.000 m³",
+           "success" in told and now_rows == registry_rows + 1 and f"relevé E2E {stamp}" in log_text and "10104.000" in log_text,
+           f"{told[:120]} — {registry_rows} → {now_rows} lignes du registre", t, "110-releve-au-registre")
+    readings = fill_section(t, R)
+    readings.locator('button:has-text("Ajouter des lignes")').click()
+    t.wait_for_timeout(900)
+    readings = fill_section(t, R)
+    # as the terminal's own sheet works: a time, the dip of the tank and what the ship says; the rest is computed
+    first, second = readings.locator("tr.typedrow").nth(0), readings.locator("tr.typedrow").nth(1)
+    first.locator('input[type="datetime-local"]').fill((NOW + dt.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"))
+    first.locator("td").nth(2).locator("input").fill("8025")
+    first.locator("td").nth(8).locator("input").fill("11276")
+    second.locator('input[type="datetime-local"]').fill((NOW + dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M"))
+    second.locator("td").nth(2).locator("input").fill("8725")
+    second.locator("td").nth(8).locator("input").fill("12452")
+    second.locator("td").nth(8).locator("input").dispatch_event("change")
+    t.wait_for_timeout(1500)
+    one = [o.strip() for o in first.locator("output").all_inner_texts()]
+    two = [o.strip() for o in second.locator("output").all_inner_texts()]
+    totals = [o.strip() for o in fill_section(t, "Totaux").locator("output").all_inner_texts()]
+    record(H, "Deux lignes ajoutées au journal de pompage, saisies comme sur la feuille du terminal — l'heure, le niveau du bac, le cumul du bord : la quantité reçue (niveau − niveau précédent) × barème, le cumul en m³ et en tonnes, le débit et les écarts sont calculés ; l'écart horaire n'est pas comparé tant que les deux bords n'ont pas relevé ensemble la fois précédente", "TER",
+           "ligne 1 : 1178.800 m³ reçus (700 mm × 1684), cumul 11282.800, écart horaire vide (le bord n'avait pas relevé avec la terre la fois précédente : ses 2358 m³ couvrent deux heures), écart cumulé +0.060 % ; ligne 2 : écart 2.800 m³, +0.238 %, cumul 12461.600 ; reste à transférer 19584.400 m³ et fin estimée",
+           "1178.800" in one and "11282.800" in one and "2358.000" in one and "+0.060 %" in one and not any(o.startswith("-1179") or o.startswith("-50") for o in one)
+           and sum(1 for o in one if "%" in o) == 1 and "2.800" in two and "+0.238 %" in two and "12461.600" in two
+           and "12461.600" in totals and "19584.400" in totals and any("UTC" in o for o in totals),
+           f"ligne 1 {one} — ligne 2 {two} — totaux {totals}", t, "110-calculs-pompage")
+
+    # ---------------------------------------------------------------- the gauging report: the correction table, the conversions
+    gauging = "/escales/1/formulaires/ULLAGE/remplir/"
+    ins.goto(gauging)
+    if i.locator('button[name="do"][value="discard"]').count():
+        i.locator('button[name="do"][value="discard"]').click()
+        i.wait_for_load_state("load")
+        ins.goto(gauging)
+    tanks = fill_section(i, "Citernes")
+    tank = tanks.locator("tbody tr").nth(0)
+    tank.locator("td").nth(0).locator("input").fill("4P")
+    tank.locator("td").nth(2).locator("input").fill("31,2")
+    tank.locator("td").nth(4).locator("input").fill("6,165")
+    tank.locator("td").nth(5).locator("input").fill("0,8332")
+    tank.locator("td").nth(6).locator("input").fill("2680")
+    tank.locator("td").nth(6).locator("input").dispatch_event("change")
+    i.wait_for_timeout(1200)
+    without = [o.strip() for o in tank.locator("output").all_inner_texts()]
+    table_choice = i.locator('select:has(option[value="54B"])').first
+    options = [o.strip() for o in table_choice.locator("option").all_inner_texts()]
+    table_choice.select_option("54B")
+    i.wait_for_timeout(1500)
+    with_table = [o.strip() for o in tank.locator("output").all_inner_texts()]
+    totals = [o.strip() for o in fill_section(i, "Totaux").locator("output").all_inner_texts()]
+    tanks.evaluate("e => e.scrollIntoView({block: 'start'})")
+    record(H, "Rapport de jaugeage : le GOV est le TOV moins l'eau libre ; le VCF n'est calculé qu'une fois la table choisie dans la liste (54B produits raffinés, 54A pétroles bruts), avec la température et la densité de la citerne ; le GSV, la masse dans le vide, le poids dans l'air, les tonnes longues et les barils en découlent", "INS",
+           "sans table : GOV 2673.835, pas de VCF ; table 54B : VCF 0.9861 (0,8332 à 31,2 °C), GSV 2636.669, masse 2196.873 t ; totaux : poids dans l'air 2193.973 t, tonnes longues 2159.321, 16593 barils",
+           "2673.835" in without and "0.9861" not in without and any("54B" in o for o in options) and any("54A" in o for o in options)
+           and "0.9861" in with_table and "2636.669" in with_table and "2196.873" in with_table
+           and "2193.973" in totals and "2159.321" in totals and "16593" in totals,
+           f"sans table {without} — table 54B {with_table} — totaux {totals}", i, "110-jaugeage-vcf")
+
+    # ---------------------------------------------------------------- a list where a label asked to tick a box
+    shore_tanks = "/escales/1/formulaires/SHORE_TANK_REPORT/remplir/"
+    ter.goto(shore_tanks)
+    if t.locator('button[name="do"][value="discard"]').count():
+        t.locator('button[name="do"][value="discard"]').click()
+        t.wait_for_load_state("load")
+        ter.goto(shore_tanks)
+    kind = t.locator('select:has(option[value="BEFORE"])').first
+    kind_options = [o.strip() for o in kind.locator("option").all_inner_texts()]
+    kind.select_option("AFTER")
+    post_form(t, "#fillform", button=("do", "save"))
+    ter.goto("/escales/1/formulaires/SHORE_TANK_REPORT/?draft=1")
+    paper = t.locator("body").inner_text()
+    record(H, "Relevé des bacs : « Nature : avant transfert ☐ après transfert ☐ » était une ligne à écrire ; c'est une liste à l'écran, la valeur choisie sur le document, et des cases à cocher sur le papier pour ce qui n'a pas été choisi", "TER",
+           "liste « avant transfert / après transfert » ; l'aperçu imprime « après transfert / after transfer » ; la méthode, non choisie, garde ses cases",
+           any("avant transfert" in o for o in kind_options) and "après transfert / after transfer" in paper and "☐ avant transfert" not in paper and "☐ jaugeage manuel / manual gauging" in paper,
+           f"options {kind_options} — aperçu : {paper[max(paper.find('après transfert / after transfer') - 30, 0):][:230]}".replace("\n", " "), t, "110-liste-cases")
+
+    # ---------------------------------------------------------------- the laboratory's tests
+    lab = "/escales/1/formulaires/QUALITY_CERT/remplir/"
+    T = "Résultats d'analyse"
+    ins.goto(lab)
+    if i.locator('button[name="do"][value="discard"]').count():
+        i.locator('button[name="do"][value="discard"]').click()
+        i.wait_for_load_state("load")
+        ins.goto(lab)
+    tests = fill_section(i, T)
+    density = tests.locator("tbody tr").nth(0)
+    density.locator("td").nth(2).locator("input").fill("820")
+    density.locator("td").nth(3).locator("input").fill("845")
+    density.locator("td").nth(4).locator("input").fill("841,2")
+    flash = tests.locator("tbody tr").nth(1)
+    flash.locator("td").nth(2).locator("input").fill("55")
+    flash.locator("td").nth(4).locator("input").fill("52")
+    own_test = tests.locator("tr.typedrow").first
+    own_test.locator("td").nth(0).locator("input").fill(f"Conductivité (pS/m) — essai du laboratoire {stamp}")
+    own_test.locator("td").nth(1).locator("input").fill("ASTM D2624 (conductivité / conductivity)")
+    own_test.locator("td").nth(2).locator("input").fill("50")
+    own_test.locator("td").nth(4).locator("input").fill("210")
+    own_test.locator("td").nth(4).locator("input").dispatch_event("change")
+    i.wait_for_timeout(1200)
+    verdicts = [o.strip() for o in tests.locator("output").all_inner_texts() if o.strip()]
+    count = fill_section(i, "Conclusion").locator("output").first.inner_text().strip()
+    methods = i.locator('#fillform datalist option').count()
+    record(H, "Certificat de qualité : le laboratoire saisit ses limites et ses résultats, ajoute son propre essai et choisit la méthode dans une liste ; la conformité de chaque essai est calculée", "INS",
+           "conforme / hors limites / conforme ; un essai hors limites compté ; liste de méthodes proposée",
+           verdicts[:3] == ["conforme / within limits", "hors limites / outside limits", "conforme / within limits"] and count == "1" and methods >= 20,
+           f"{verdicts} — hors limites : {count} — {methods} méthodes", i, "110-essais-laboratoire")
+    fill_section(i, "Conclusion").locator("select").first.select_option("OFF")
+    out = post_form(i, "#fillform", button=("do", "submit_sign"))
+    ins.goto("/escales/1/?tab=documents")
+    listed = i.locator('tr:has-text("Certificat de qualité")').first.inner_text() if i.locator('tr:has-text("Certificat de qualité")').count() else ""
+    record(H, "Dépôt et signature du certificat adapté par le laboratoire", "INS", "déposé, signé par le laboratoire, listé dans les documents de l'escale",
+           "success" in out and "Surveyor" in listed, (out[:140] + " — " + listed[:140]).replace("\n", " "), i, "110-certificat-depose")
+
+    # ---------------------------------------------------------------- the letter of protest
+    letter = "/escales/1/formulaires/PROTEST/remplir/"
+    age.goto(letter)
+    if a.locator('button[name="do"][value="discard"]').count():
+        a.locator('button[name="do"][value="discard"]').click()
+        a.wait_for_load_state("load")
+        age.goto(letter)
+    presets = [o.get_attribute("value") for o in a.locator("#model option").all()]
+    a.select_option("#model", "preset:STOPPAGES")
+    a.locator('button[name="do"][value="model:use"]').click()
+    a.wait_for_load_state("load")
+    facts = fill_section(a, "Faits constatés")
+    fact_values = [x.input_value() for x in facts.locator("tbody tr").first.locator("input").all()]
+    subject = a.locator('input[list][value*="Arrêt des opérations"]').count()
+    record(H, "Lettre de protestation : la version prête « Arrêts des opérations » reprend du registre l'objet, les arrêts avec leur heure, leur cause et leur durée, et un paragraphe de synthèse", "AGE",
+           "quatre versions prêtes ; objet renseigné ; un fait par arrêt du registre, daté",
+           sum(1 for v in presets if v and v.startswith("preset:")) == 4 and subject == 1 and len(fact_values) == 3 and all(fact_values) and "INTERRUPTION_START" in fact_values[2],
+           f"{presets} — {fact_values}"[:400], a, "110-protestation-version-prete")
+    who = fill_section(a, "Expéditeur et destinataire")
+    recipient = who.locator("select").first
+    terminal = next(o.get_attribute("value") for o in recipient.locator("option").all() if (o.get_attribute("value") or "").startswith("TER:"))
+    recipient.select_option(terminal)
+    who.locator("textarea").first.fill("Agence maritime (démo) — agent du navire")
+    reserve = fill_section(a, "Réserves")
+    reserve.locator("textarea").nth(0).fill(f"Tous droits réservés, y compris au titre des surestaries (E2E {stamp}).")
+    reserve.locator("textarea").nth(1).fill(f"All rights reserved, demurrage included (E2E {stamp}).")
+    a.locator('details:has(#model_name)').evaluate("d => { d.open = true }")
+    a.fill("#model_name", f"Protestation maison {stamp}")
+    a.check('input[name="model_usual"]')
+    a.locator('button[name="do"][value="model:keep"]').click()
+    a.wait_for_load_state("load")
+    kept = flash_text(a)
+    record(H, "L'agence garde sa rédaction comme modèle habituel de son organisation", "AGE", "modèle gardé, proposé dans la liste",
+           "success" in kept and a.locator(f'#model option:has-text("Protestation maison {stamp}")').count() == 1, kept[:200], a, "110-modele-garde")
+    signers = a.locator('section.section:has(> h2:text-is("Signatures")) p.small').first.inner_text()
+    out = post_form(a, "#fillform", button=("do", "submit_sign"))
+    record(H, "Dépôt de la lettre : le bloc de signatures suit le destinataire choisi parmi les parties de l'escale (l'expéditeur, puis le terminal)", "AGE",
+           "AGE expéditeur, TER destinataire ; déposée et signée par l'agence, en attente du terminal", "AGE" in signers and "TER" in signers and "success" in out, f"{signers} — {out[:120]}".replace("\n", " "), a, "110-protestation-deposee")
+    ter.goto("/escales/1/?tab=documents")
+    row = t.locator('tr:has-text("Lettre de protestation"):has(details.action summary:has-text("Signer"))').first
+    found = row.count() == 1
+    if found:
+        row.locator("details.action").first.evaluate("d => { d.open = true }")
+        row.locator('textarea[name="reservation"]').fill(f"Reçu sous réserve : la pompe était disponible à 03:00 (E2E {stamp}).")
+        row.locator('form[action$="/action/document_sign/"] button.btn:not([type=button])').click()
+        t.wait_for_load_state("load")
+    told = flash_text(t)
+    ter.goto("/escales/1/?tab=documents")
+    shown = t.locator("main").inner_text()
+    record(H, "Le terminal accuse réception en signant « sous réserve » : sa réserve est enregistrée avec sa signature et lue par tous les lecteurs du document", "TER",
+           "message « signé sous réserve » ; la réserve affichée sous la signature", found and "sous réserve" in told and f"la pompe était disponible à 03:00 (E2E {stamp})" in shown,
+           told[:160] or "ligne à signer introuvable", t, "110-signature-sous-reserve")
+    age.goto("/escales/2/formulaires/PROTEST/remplir/")
+    started = a.locator(".callhead").inner_text()
+    wording = fill_section(a, "Réserves").locator("textarea").first.input_value() if a.locator("#fillform").count() else ""
+    record(H, "Sur une autre escale, la lettre de l'agence part de son modèle habituel : sa rédaction est là, les valeurs du registre sont celles de cette escale", "AGE",
+           "« part de votre modèle habituel » ; la réserve de l'agence ; le navire de l'escale 2",
+           "modèle habituel" in started and f"(E2E {stamp})" in wording and "MT ATLANTIC DEMO" not in fill_section(a, "Expéditeur et destinataire").inner_html(),
+           f"{started[-160:]} — {wording[:80]}".replace("\n", " "), a, "110-modele-habituel")
+
+    # ---------------------------------------------------------------- the rule of the port
+    d = dirs.page
+    dirs.goto("/admin/registry/formpolicy/add/")
+    form_ok = d.locator("#formpolicy_form").count() == 1
+    if form_ok:
+        d.select_option('#formpolicy_form select[name="form_code"]', "TIME_SHEET")
+        d.select_option('#formpolicy_form select[name="role"]', "TER")
+        for name in ("allow_amend", "allow_rows"):
+            d.uncheck(f'#formpolicy_form input[name="{name}"]')
+        d.fill('#formpolicy_form input[name="note"]', f"E2E {stamp}")
+        d.locator('#formpolicy_form input[name="_save"]').click()
+        d.wait_for_load_state("load")
+    saved = d.locator(".messagelist .success, ul.messagelist li.success").count() >= 1
+    ter.goto(sheet)
+    page_ter = t.locator("#fillform").inner_text()
+    locked = t.locator("#fillform .lockedvalue").count()
+    age.goto(sheet)
+    page_age = a.locator("#fillform").inner_text()
+    record(H, "Règle du port par formulaire et par rôle : le terminal ne corrige plus le registre ni n'ajoute de lignes au time sheet (valeurs du registre en lecture) ; l'agence garde toutes ses habilitations", "DIR / TER / AGE",
+           "règle enregistrée dans l'administration ; boutons absents pour le terminal, présents pour l'agence",
+           form_ok and saved and "Ajouter des lignes" not in page_ter and "Corriger des valeurs du registre" not in page_ter and locked > 5 and "Ajouter une rubrique" in page_ter
+           and "Ajouter des lignes" in page_age and "Corriger des valeurs du registre" in page_age,
+           f"règle : {saved} — terminal : {locked} valeurs verrouillées, lignes {'Ajouter des lignes' in page_ter} — agence : lignes {'Ajouter des lignes' in page_age}", t, "110-regle-du-port")
+    # the rule of the test is removed: the demonstration keeps every ability open
+    dirs.goto("/admin/registry/formpolicy/")
+    link = d.locator('#result_list a:has-text("TIME_SHEET")').first
+    if link.count():
+        link.click()
+        d.wait_for_load_state("load")
+        for name in ("allow_amend", "allow_rows"):
+            d.check(f'#formpolicy_form input[name="{name}"]')
+        d.locator('#formpolicy_form input[name="_save"]').click()
+        d.wait_for_load_state("load")
+    ter.goto(sheet)
+    record(H, "La règle rouverte par le port, le terminal retrouve ses habilitations", "DIR / TER", "bouton « Ajouter des lignes » de retour", "Ajouter des lignes" in t.locator("#fillform").inner_text(),
+           t.locator("section.fillown").inner_text()[:160].replace("\n", " "), t, "110-regle-rouverte")
+    i_small = Session(browser, "phone110", width=390)
+    p = i_small.page
+    p.goto(BASE + "/compte/connexion/")
+    p.fill("#id_username", "ter.tglfw@demo.fluxaa.test")
+    p.fill("#id_password", PW)
+    p.click("button.btn")
+    p.wait_for_load_state("load")
+    if "/compte/mfa/verifier/" in p.url and SECRETS.get("ter.tglfw@demo.fluxaa.test"):
+        p.fill("#code", pyotp.TOTP(SECRETS["ter.tglfw@demo.fluxaa.test"]).now())
+        p.click("button.btn")
+        p.wait_for_load_state("load")
+    p.goto(BASE + log)
+    overflow = p.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+    record(H, "Sur un téléphone (390 px), la page d'un formulaire à treize colonnes se lit sans déborder de l'écran : le tableau défile dans son cadre", "TER",
+           "pas de débordement horizontal de la page", overflow <= 2 and p.locator("#fillform .tablewrap").count() >= 1, f"débordement : {overflow}px", p, "110-telephone")
+    i_small.close()
+
+    # ---------------------------------------------------------------- the validity of the announcement in the bill
+    H = "1.10 — Facturation : la validité de l'annonce"
+    age.goto("/finances/bareme/")
+    tariff_text = a.locator("#tariff-list").inner_text()
+    record(H, "Le barème du port porte des lignes assises sur la validité de l'annonce : par jour de validité, et par jour au-delà", "AGE",
+           "« Par jour de validité de l'annonce » et « Par jour au-delà de la validité de l'annonce »",
+           "Par jour de validité de l'annonce" in tariff_text and "Par jour au-delà de la validité de l'annonce" in tariff_text, tariff_text[tariff_text.find("Redevance d'annonce"):][:200].replace("\n", " "), a, "110-bareme-validite")
+    age.goto("/escales/1/proforma/")
+    text = a.locator("main").inner_text()
+    record(H, "Pro forma des droits de port : la validité fixée à l'annonce est une assiette — les jours réservés sont dus que l'escale se clôture avant leur terme ou non", "AGE",
+           "« Validité de l'annonce (jours) » dans les faits de l'escale ; ligne « Redevance d'annonce » lue « n jour(s) de validité »",
+           "Validité de l'annonce (jours)" in text and "Redevance d'annonce" in text and "jour(s) de validité" in text, text[text.find("Redevance d'annonce"):][:200].replace("\n", " "), a, "110-proforma-validite")
+    cap.goto("/rapports/facturation/")
+    report = cap.page.locator("main").inner_text()
+    api = cap.page.request.get(BASE + "/rapports/facturation/?format=csv")
+    record(H, "Faits de facturation des escales : la validité annoncée, son terme et le dépassement figurent par escale, à l'écran et à l'export", "CAP",
+           "colonnes « Validité de l'annonce (jours) », « Valable jusqu'au », « Au-delà de la validité (h) » ; note de lecture",
+           "Validité de l'annonce (jours)" in report and "Au-delà de la validité (h)" in report and "le port facture sur cette durée" in report and api.status == 200,
+           report[report.find("Validité de l'annonce"):][:160].replace("\n", " ") + f" — export {api.status}", cap.page, "110-faits-de-facturation")
+
+    # ---------------------------------------------------------------- the occupation plan
+    H = "1.10 — Plan d'occupation"
+    cap.goto("/escales/port/occupation/")
+    c = cap.page
+    start, end = c.input_value("#start"), c.input_value("#end")
+    first = NOW.replace(day=1)
+    after_next = (first + dt.timedelta(days=62)).replace(day=1) - dt.timedelta(days=1)
+    record(H, "Le plan d'occupation s'ouvre sur le mois en cours et le suivant : en fin de mois, les arrivées de la semaine prochaine y figurent", "CAP",
+           f"du {first:%Y-%m-%d} au {after_next:%Y-%m-%d}", start == f"{first:%Y-%m-%d}" and end == f"{after_next:%Y-%m-%d}", f"du {start} au {end}", c, "110-plan-occupation")
+
+
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--no-proxy-server"])
         sessions = {}
-        if not OPTS.only_19:
+        if not (OPTS.only_19 or OPTS.only_110):
             try:
                 call_id, sessions = scenario(browser)
             except Exception:  # noqa: BLE001
                 record("Escale de bout en bout", "Interruption du scénario", "—", "scénario complet", False, traceback.format_exc()[-600:], None)
                 sessions = {}
         try:
-            if sessions or OPTS.only_19:
+            if (sessions or OPTS.only_19) and not OPTS.only_110:
                 version_19(browser, sessions)
         except Exception:  # noqa: BLE001
             record("Version 1.9", "Interruption de la section 1.9", "—", "section complète", False, traceback.format_exc()[-900:], None)
         try:
-            if sessions and not OPTS.only_19:
+            if sessions or OPTS.only_110:
+                version_110(browser, sessions)
+        except Exception:  # noqa: BLE001
+            record("Version 1.10", "Interruption de la section 1.10", "—", "section complète", False, traceback.format_exc()[-900:], None)
+        try:
+            if sessions and not (OPTS.only_19 or OPTS.only_110):
                 crawl(browser, sessions)
         except Exception:  # noqa: BLE001
             record("Parcours des écrans", "Interruption du parcours", "—", "parcours complet", False, traceback.format_exc()[-600:], None)

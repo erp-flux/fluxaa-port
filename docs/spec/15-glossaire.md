@@ -8,6 +8,7 @@
 | --- | --- |
 | Acteur | une personne ou un lien sans compte, avec les rôles qu'il exerce sur une escale, son organisation et ses drapeaux (`strong_auth`, `is_link`, `is_master`) ; toute fonction de service reçoit un acteur |
 | Ancre | heure de référence d'une échéance : NOM, ETA, ETB, ATB, T0, T1, ATD, NOR ; réelle si elle existe, estimée sinon |
+| Assiette de validité (1.10) | assiette d'une ligne du barème assise sur la validité fixée à l'annonce de l'escale : par jour de validité (`VAL_DAY`), par unité de jauge brute et par jour de validité (`GT_VAL`), par jour au-delà (`OVR_DAY`) |
 | Autorisation | objet distinct produit par une approbation : validité obligatoire, sceau, code de vérification public ; en vigueur à une heure donnée ou non |
 | Contresignature | accord d'une partie sur un jalon émis par une autre ; **tacite** quand le silence a duré plus que le délai du port (jamais un accord) |
 | Contestation | désaccord d'une partie sur un jalon, une tâche, une mesure, un document, une demande ; répondue puis close avec ou sans accord ; jamais rejetée |
@@ -27,6 +28,13 @@
 | NOR | notice de disponibilité (notice of readiness) remise par l'agence, contresignée par le terminal et l'affréteur |
 | SOF | rapport des faits (statement of facts), généré du registre, signé par le capitaine et le terminal |
 | STS, SPM, POAC | transbordement navire-navire, poste bouée (single point mooring), personne responsable de l'opération STS (prestataire) |
+| Emplacement calculé (1.10) | champ ou cellule d'un formulaire dont la valeur est donnée par une expression (`calc`) — durée écoulée, quantité, débit, écart, total — calculée par le serveur ; « saisie possible » : ce que l'émetteur tape l'emporte |
+| Ligne ajoutée (1.10) | ligne qu'un émetteur ajoute à un tableau de son document ; dans un tableau alimenté par le registre, le document la marque « ＋ … absente du registre de l'escale » ; elle n'entre pas au registre |
+| Modèle de formulaire (1.10) | ce qu'une organisation garde d'un formulaire rempli pour les suivants — rédaction, lignes, contrôles et rubriques ajoutés, champs que le registre laisse vides (`FormTemplate`) ; *habituel* : ses nouveaux formulaires en partent ; *du port* : publié pour tous les émetteurs |
+| Règle de personnalisation (1.10) | ce que le port permet à l'émetteur d'un formulaire, par formulaire et par rôle (`FormPolicy`) : réécrire, ajouter des lignes, des contrôles, des rubriques, corriger le registre, garder des modèles ; sans règle, tout est permis |
+| Signature sous réserve (1.10) | signature d'un document assortie d'un texte du signataire, scellé avec elle, inscrit au journal et lu par tous les lecteurs du document (`DocumentSignature.reservation`) |
+| Type de saisie (1.10) | ce que tient un emplacement d'un formulaire : texte, date et heure (saisie à l'heure du port, imprimée en UTC), date, heure, nombre, durée, liste fermée ou liste ouverte de suggestions |
+| Version prête (1.10) | version d'un formulaire écrite avec lui et alimentée par les faits du registre au moment où l'émetteur la choisit (lettre de protestation : attente, arrêts, écart de quantité, débit) |
 
 **Onglets de référence.** Modèle de données champ par champ : 1. Modèle de données · Catalogue des écrans avec captures : 2. Écrans · Formulaires de saisie champ par champ : 3. Formulaires de saisie · Formulaires standards : 4. Formulaires standards · Catalogues de paramétrage (gabarits, jalons, demandes, documents, points d'arrêt, causes, ports) : 5. Catalogues de paramétrage · API publique : 6. API.
 

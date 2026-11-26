@@ -551,6 +551,8 @@ def _form_json(form) -> dict:
             "purpose_fr": form.purpose[0] if form.purpose else "", "purpose_en": form.purpose[1] if form.purpose else "",
             "answers": list(form.answers), "templates": sorted(form.templates), "needs_link": form.needs_link,
             "signers": [{"role": role, "label_fr": fr, "label_en": en} for role, (fr, en) in form.signers],
+            # v1.10 — the signature block of this form follows what its issuer types (the party a letter is addressed to)
+            "signers_follow_entry": form.signers_from is not None,
             "landscape": form.landscape}
 
 
@@ -599,14 +601,14 @@ class DocumentDownloadView(CallAPIView):
 
 class DocumentSignView(CallAPIView):
     scope = "documents"
-    @extend_schema(request=JSON, responses=JSON, summary="Sign a document (optional hand-drawn signature PNG)")
+    @extend_schema(request=JSON, responses=JSON, summary="Sign a document (optional hand-drawn signature PNG; optional reservation — signed under reserve)")
     def post(self, request, reference, document_id):
         call, actor = self.resolve(request, reference)
         doc = Document.objects.filter(call=call, pk=document_id).first()
         if doc is None or not rights.document_visible(actor, doc):
             raise NotVisible()
         doc_svc.sign_document(doc, actor, signature_image=request.data.get("signature_image", ""),
-                              as_role=request.data.get("role"))
+                              as_role=request.data.get("role"), reservation=str(request.data.get("reservation") or ""))
         doc.refresh_from_db()
         return Response(rep.document_dict(doc))
 
@@ -737,7 +739,7 @@ class PumpingLogView(CallAPIView):
                        "ship": r["ship"].pk if r["ship"] is not None else None,
                        "hourly_deviation_m3": rep.num(r["hourly_deviation"]), "hourly_pct": rep.num(r["hourly_pct"]),
                        "cumulative_deviation_m3": rep.num(r["cumulative_deviation"]), "cumulative_pct": rep.num(r["cumulative_pct"]),
-                       "exceeds_tolerance": r["exceeds"]} for r in meas_svc.compare_sides(call)]
+                       "exceeds_tolerance": r["exceeds"], "periods_differ": r["periods_differ"]} for r in meas_svc.compare_sides(call)]
         return Response({"results": [rep.pumping_entry_dict(p) for p in call.pumping_log.select_related("sheet")],
                          "comparison": comparison, "tolerance_pct": str(call.port.quantity_tolerance_pct)})
 
@@ -997,7 +999,9 @@ class BoardOccupationView(APIView):
         try:
             end = datetime.strptime(request.query_params.get("end", ""), "%Y-%m-%d").replace(hour=23, minute=59, tzinfo=dt_timezone.utc)
         except ValueError:
-            end = (start + timedelta(days=45)).replace(day=1) - timedelta(minutes=1)
+            # the month of the start and the one after it: on the 25th the arrivals of next week are in the plan (until 1.9
+            # the period ended with the calendar month, and the plan emptied as the month went by)
+            end = (start + timedelta(days=62)).replace(day=1) - timedelta(minutes=1)
         journal.audit(port=user.port, user=user, action="view", object_kind="board", detail="occupation-api", request=request._request)
         rows = [{"area": r["area"], "reference": r["call"].reference, "vessel": r["vessel"], "operations": r["operations"], "agency": r["agency"],
                  "trader": r["trader"] or None, "cargo": r["cargo"] or None, "quantity": r["quantity"] or None, "state": r["state"],

@@ -48,10 +48,16 @@ def quantities(call) -> dict:
     in_port = (end - start).total_seconds() / 3600 if start and end and end > start else None
     alongside = (left - berthed).total_seconds() / 3600 if berthed and left and left > berthed else None
     tonnes = call.quantity if call.quantity is not None and (call.quantity_unit or "MT") == "MT" else None
+    # the validity fixed at the announcement and what ran beyond it (v1.10): a day begun is a day due
+    basis = call.billing_basis()
+    overrun = basis["overrun_hours"]
     return {
         "gt": Decimal(vessel.gt) if vessel.gt else None, "loa": vessel.loa_m, "tonnes": tonnes,
         "hours_alongside": Decimal(str(round(alongside, 2))) if alongside is not None else None,
         "days_in_port": Decimal(max(math.ceil(in_port / 24), 1)) if in_port is not None else None,
+        "validity_days": Decimal(call.validity_days) if call.valid_until else None,
+        "valid_from": basis["valid_from"], "valid_until": basis["valid_until"], "overrun_hours": overrun,
+        "overrun_days": Decimal(math.ceil(overrun / 24)) if overrun else Decimal(0),
         "estimated": not (call.ata and call.atd),
     }
 
@@ -94,6 +100,15 @@ def _quantity(item: TariffItem, q: dict) -> tuple[Decimal | None, str, str]:
         return (tonnes, f"{tonnes:,.0f} t".replace(",", " "), "") if tonnes else (None, "", _("declared quantity in tonnes"))
     if item.basis == B.HOUR:
         return (hours, f"{short(hours)} h", "") if hours else (None, "", _("times alongside"))
+    validity, beyond = q["validity_days"], q["overrun_days"]
+    if item.basis == B.VALIDITY_DAY:
+        return (validity, f"{validity:.0f} " + _("day(s) of validity"), "") if validity else (None, "", _("validity of the announcement"))
+    if item.basis == B.GT_VALIDITY_DAY:
+        if gt and validity:
+            return gt * validity, f"GT {gt:,.0f} × {validity:.0f} ".replace(",", " ") + _("day(s) of validity"), ""
+        return None, "", _("gross tonnage of the vessel") if not gt else _("validity of the announcement")
+    if item.basis == B.OVERRUN_DAY:  # nothing ran beyond the validity: the charge is not due (a quantity of zero)
+        return beyond, f"{beyond:.0f} " + _("day(s) beyond the validity"), ""
     number = item.default_quantity
     unit = _("movement(s)") if item.basis == B.MOVE else _("unit(s)")
     return (number, f"{short(number)} {unit}", "") if number else (None, "", _("number of movements or units"))
@@ -113,6 +128,8 @@ def proforma(call) -> dict:
         quantity, reading, lack = _quantity(item, q)
         if quantity is None:
             missing.append({"item": item, "lack": lack})
+            continue
+        if quantity == 0:  # a charge that is not due (no day beyond the validity): no line, and no minimum charge
             continue
         amount = money(quantity * item.rate)
         floor = item.minimum is not None and amount < item.minimum

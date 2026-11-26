@@ -15,6 +15,7 @@ from .core import (
     _vessel,
     fields,
     identification,
+    suggestions,
     table,
     text,
 )
@@ -54,7 +55,7 @@ def build_doc_instructions(call: PortCall) -> list[dict]:
         identification(call, F("Mandant", "Principal", _parties(call, "COM"), source="CallParty COM actives"), F("Produit / quantité", "Product / quantity", f"{call.product or '—'} — {_quantity(call) or '—'}", source="PortCall.product, quantity")),
         fields(("Connaissement", "Bill of lading"), [
             F("Expéditeur (shipper)", "Shipper", wide=True), F("Destinataire (consignee) — à l'ordre de", "Consignee — to the order of", wide=True), F("Notifier", "Notify party", wide=True),
-            F("Nombre d'originaux et de copies", "Number of originals and copies"), F("Base du chiffre : terre ☐ bord ☐ inspecteur ☐", "Basis of figure: shore ☐ ship ☐ surveyor ☐"),
+            F("Nombre d'originaux et de copies", "Number of originals and copies"), F("Base du chiffre", "Basis of figure", kind="choice", choices=[("SHORE", "terre", "shore"), ("SHIP", "bord", "ship"), ("SURVEYOR", "inspecteur", "surveyor")]),
             F("Description des marchandises (libellé exact)", "Description of goods (exact wording)", wide=True), F("Port de déchargement / destination", "Port of discharge / destination"),
             F("Mentions de fret ; clauses à insérer", "Freight terms; clauses to insert", wide=True), F("Remise des originaux à (personne, adresse)", "Originals to be delivered to (person, address)", wide=True),
         ]),
@@ -87,7 +88,7 @@ def build_insurance(call: PortCall) -> list[dict]:
                [_party(call, "PRE") or "Prestataire / Provider", "RC prestataire / Provider's liability", None, None, None, None]], blank_rows=2,
               source="Vessel, PortCall.linked_call, CallParty PRE"),
         fields(("Confirmation", "Confirmation"), [
-            F("Opération couverte : STS ☐ accostage à couple ☐ autre ☐", "Operation covered: STS ☐ double banking ☐ other ☐"), F("Clauses particulières (STS clause, knock-for-knock)", "Special clauses (STS clause, knock-for-knock)", wide=True),
+            F("Opération couverte", "Operation covered", kind="choice", open=True, choices=suggestions(("transbordement navire à navire (STS)", "ship-to-ship transfer (STS)"), ("accostage à couple", "double banking"))), F("Clauses particulières (STS clause, knock-for-knock)", "Special clauses (STS clause, knock-for-knock)", wide=True),
             F("Certificat CLC / Bunkers / assurance pollution (n°, validité)", "CLC / Bunkers / pollution insurance certificate (no., validity)", wide=True), F("Confirmé par (nom, fonction)", "Confirmed by (name, capacity)"),
         ], note=("Les attestations des assureurs sont jointes au dossier ; la confirmation du mandant ne se substitue pas aux certificats d'assurance statutaires du navire (CLC 1992, Convention Bunkers 2001).",
                  "The insurers' certificates are attached to the file; the principal's confirmation does not replace the ship's statutory insurance certificates (CLC 1992, Bunkers Convention 2001).")),
@@ -108,7 +109,7 @@ def build_loi(call: PortCall) -> list[dict]:
         fields(("Cargaison et livraison demandée", "Cargo and delivery requested"), [
             F("Cargaison (produit, quantité)", "Cargo (product, quantity)", f"{call.product or '—'} — {_quantity(call) or '—'}", source="PortCall.product, quantity"),
             F("Connaissement(s) n° / date / port de chargement", "Bill(s) of lading no. / date / port of loading", wide=True), F("Livrer à (réceptionnaire)", "Deliver to (receiver)", _parties(call, "TER"), source="CallParty TER actives"),
-            F("Lieu de livraison", "Place of delivery", f"{call.port.name}", source="Port.name"), F("Motif : originaux non parvenus ☐ port autre que celui du connaissement ☐", "Reason: originals not arrived ☐ port other than the B/L port ☐"),
+            F("Lieu de livraison", "Place of delivery", f"{call.port.name}", source="Port.name"), F("Motif", "Reason", kind="choice", choices=[("NO_ORIGINALS", "originaux non parvenus", "originals not arrived"), ("OTHER_PORT", "port autre que celui du connaissement", "port other than the B/L port")]),
         ]),
         text(("Engagement", "Undertaking"), [
             ("En contrepartie de la livraison de la cargaison sans présentation des connaissements originaux, le soussigné s'engage à indemniser l'armateur, le capitaine et leurs assureurs de toute responsabilité, perte, dommage ou dépense résultant de cette livraison, à fournir les fonds nécessaires à la défense de toute action, à procurer la mainlevée de toute saisie du navire et à remettre les originaux dès réception.",

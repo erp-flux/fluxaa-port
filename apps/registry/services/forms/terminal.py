@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ...models import PortCall
 from .core import (
+    Col,
     F,
     Form,
     _mt,
@@ -22,6 +23,7 @@ from .core import (
     table,
     text,
 )
+from .standard import VCF_TABLES
 
 
 # ------------------------------------------------------------------------------------------------ vetting request
@@ -95,17 +97,36 @@ def build_shore_tank_report(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Produit", "Product", call.product or None, source="PortCall.product"), F("Opération", "Operation", _operation(call), source="PortCall.template_codes")),
         fields(("Relevé", "Measurement"), [
-            F("Nature : avant transfert ☐ après transfert ☐", "Kind: before transfer ☐ after transfer ☐"), F("Date et heure", "Date and time"),
-            F("Méthode : jaugeage manuel ☐ ATG ☐ compteurs ☐", "Method: manual gauging ☐ ATG ☐ meters ☐"), F("Tables de bac (date d'étalonnage)", "Tank tables (calibration date)"),
+            F("Nature", "Kind", kind="choice", choices=[("BEFORE", "avant transfert", "before transfer"), ("AFTER", "après transfert", "after transfer")]),
+            F("Date et heure", "Date and time", kind="datetime"),
+            F("Méthode", "Method", kind="choice", choices=[("MANUAL", "jaugeage manuel", "manual gauging"), ("ATG", "téléjaugeage (ATG)", "automatic tank gauging (ATG)"), ("METERS", "compteurs", "meters")]),
+            F("Table de correction du volume (VCF)", "Volume correction table (VCF)", kind="choice", choices=VCF_TABLES, name="vcf_table"), F("Tables de bac (date d'étalonnage)", "Tank tables (calibration date)"),
             F("Inspecteur présent", "Surveyor present", _party(call, "INS"), source="CallParty INS active"), F("Opérateur terminal", "Terminal operator"),
         ]),
         table(("Bacs", "Tanks"),
-              [("Bac", "Tank"), ("Niveau (mm)", "Level (mm)"), ("Eau libre (mm)", "Free water (mm)"), ("Temp. (°C)", "Temp. (°C)"), ("Densité à 15 °C", "Density at 15 °C"), ("Volume brut (m³)", "Gross volume (m³)"), ("VCF", "VCF"), ("Volume à 15 °C (m³)", "Volume at 15 °C (m³)"), ("Masse (t)", "Mass (t)")],
-              [], blank_rows=8),
+              [("Bac", "Tank"), Col("Niveau (mm)", "Level (mm)", kind="number"), Col("Eau libre (mm)", "Free water (mm)", kind="number"), Col("Temp. (°C)", "Temp. (°C)", name="temp", kind="number"),
+               Col("Densité à 15 °C", "Density at 15 °C", name="density", kind="number"),
+               Col("Volume brut (m³)", "Gross volume (m³)", name="gov", kind="number", decimals=3, total="sum"),
+               Col("VCF", "VCF", name="vcf", kind="number", decimals=4, free=True, calc="vcf(vcf_table, density, temp)"),
+               Col("Volume à 15 °C (m³)", "Volume at 15 °C (m³)", name="v15", kind="number", decimals=3, total="sum", free=True, calc="mul(gov, vcf)"),
+               Col("Masse (t)", "Mass (t)", name="mass", kind="number", decimals=3, total="sum", free=True, calc="mul(v15, tm3(density))")],
+              [], blank_rows=8, name="tanks", fed=False,
+              source="saisie du terminal ; VCF de la table choisie (54A ou 54B, ASTM D1250-80) avec la température et la densité à 15 °C, volume à 15 °C = volume brut × VCF et masse = volume à 15 °C × densité, calculés quand ils ne sont pas saisis ; totaux calculés",
+              note=("Quand ils ne sont pas saisis : le VCF est celui de la table choisie plus haut, avec la température et la densité à 15 °C du bac ; le volume à 15 °C et la masse (dans le vide) en découlent. Une valeur saisie l'emporte ; sans table choisie, aucun VCF n'est supposé.",
+                    "When they are not typed: the VCF is that of the table chosen above, with the temperature and the density at 15 °C of the tank; the volume at 15 °C and the mass (in vacuum) follow. A typed value wins; with no table chosen, no VCF is supposed.")),
         table(("Compteurs (le cas échéant)", "Meters (if any)"),
-              [("Compteur", "Meter"), ("Index début", "Opening reading"), ("Index fin", "Closing reading"), ("Facteur", "Meter factor"), ("Volume (m³)", "Volume (m³)"), ("Étalonnage (date)", "Calibration (date)")], [], blank_rows=3),
+              [("Compteur", "Meter"), Col("Index début", "Opening reading", name="opening", kind="number"), Col("Index fin", "Closing reading", name="closing", kind="number"),
+               Col("Facteur", "Meter factor", name="factor", kind="number"),
+               Col("Volume (m³)", "Volume (m³)", name="volume", kind="number", decimals=3, total="sum", free=True, calc="mul(sub(closing, opening), ifblank(factor, 1))"),
+               Col("Étalonnage (date)", "Calibration (date)", kind="date")], [], blank_rows=3, name="meters", fed=False,
+              source="saisie du terminal ; volume = (index fin − index début) × facteur, calculé quand il n'est pas saisi"),
         fields(("Totaux", "Totals"), [
-            F("Total bacs à 15 °C (m³) / masse (t)", "Total tanks at 15 °C (m³) / mass (t)"), F("Lignes : pleines ☐ vides ☐ — volume (m³)", "Lines: full ☐ empty ☐ — volume (m³)"),
+            F("Total bacs à 15 °C (m³)", "Total tanks at 15 °C (m³)", name="v15_total", kind="number", decimals=3, free=True, calc="sum(tanks.v15)", source="somme des bacs"),
+            F("Masse totale des bacs (t)", "Total mass of the tanks (t)", name="mass_total", kind="number", decimals=3, free=True, calc="sum(tanks.mass)", source="somme des bacs — masse dans le vide"),
+            F("Poids total des bacs (t, dans l'air)", "Total weight of the tanks (t, in air)", kind="number", decimals=3, free=True, calc="sub(mass_total, mul(0.0011, v15_total))",
+              source="table 56, méthode courte : masse − 0,0011 × volume à 15 °C"),
+            F("Total compteurs (m³)", "Total meters (m³)", kind="number", decimals=3, free=True, calc="sum(meters.volume)", source="somme des compteurs"),
+            F("Lignes", "Lines", kind="choice", choices=[("FULL", "pleines", "full"), ("EMPTY", "vides", "empty")]), F("Volume des lignes (m³)", "Volume of the lines (m³)", kind="number"),
             F("Quantité terre retenue (unité)", "Shore figure retained (unit)"), F("Observations", "Remarks", wide=True),
         ], note=("API MPMS chapitres 3 (jaugeage), 7 (température), 12 (calculs) ; EI HM ; tables ASTM D1250. La quantité terre est saisie dans le registre (onglet Mesures) et comparée à la quantité bord.",
                  "API MPMS chapters 3 (gauging), 7 (temperature), 12 (calculations); EI HM; ASTM D1250 tables. The shore figure is entered in the registry (Quantities tab) and compared with the ship figure.")),
@@ -135,7 +156,8 @@ def build_terminal_receipt(call: PortCall) -> list[dict]:
         fields(("Réception", "Receipt"), [
             F("Quantité reçue dans les bacs (unité, base de calcul)", "Quantity received into tanks (unit, basis)"), F("Bacs récepteurs", "Receiving tanks"),
             F("Température moyenne (°C) / densité à 15 °C", "Average temperature (°C) / density at 15 °C"), F("Eau libre et sédiments (BS&W)", "Free water and sediment (BS&W)"),
-            F("Écart bord/terre (quantité, %)", "Ship/shore difference (quantity, %)"), F("Dans la tolérance ☐ hors tolérance — lettre de protestation ☐", "Within tolerance ☐ outside tolerance — letter of protest ☐"),
+            F("Écart bord/terre (quantité, %)", "Ship/shore difference (quantity, %)"), F("Écart au regard de la tolérance", "Difference against the tolerance", kind="choice",
+              choices=[("WITHIN", "dans la tolérance", "within tolerance"), ("OUTSIDE", "hors tolérance — lettre de protestation", "outside tolerance — letter of protest")]),
             F("Observations", "Remarks", wide=True),
         ]),
         text(("Bon de réception", "Receipt"), [
@@ -157,7 +179,7 @@ def build_spm_inspection(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Bouée / poste", "Buoy / berth", _where(call), source="PortCall.berth"), F("Dernière inspection complète (date, organisme)", "Last full inspection (date, body)")),
         table(("Inspection avant l'escale", "Pre-call inspection"),
-              [("Élément", "Item"), ("Contrôle effectué (méthode, date)", "Check carried out (method, date)"), ("État : conforme ☐ réserve ☐", "Condition: compliant ☐ reservation ☐"), ("Observations", "Remarks")],
+              [("Élément", "Item"), ("Contrôle effectué (méthode, date)", "Check carried out (method, date)"), Col("État : conforme ☐ réserve ☐", "Condition: compliant ☐ reservation ☐", kind="choice", choices=[("COMPLIANT", "conforme", "compliant"), ("RESERVATION", "réserve", "reservation")]), ("Observations", "Remarks")],
               [["Corps de bouée, flottabilité, feux et signalisation / Buoy body, buoyancy, lights and marks", None, None, None],
                ["Système d'amarrage : aussières, manilles, chaînes, bouées de soutien / Mooring system: hawsers, shackles, chains, support buoys", None, None, None],
                ["Ancrage et lignes d'ancre / Anchor legs", None, None, None],
@@ -168,7 +190,8 @@ def build_spm_inspection(call: PortCall) -> list[dict]:
                ["Moyens d'assistance : remorqueurs, vedettes, équipe d'amarrage / Assistance means: tugs, launches, mooring crew", None, None, None]],
               blank_rows=2),
         fields(("Conclusion", "Conclusion"), [
-            F("Bouée apte à recevoir le navire ☐ sous réserve ☐ inapte ☐", "Buoy fit to receive the vessel ☐ with reservations ☐ unfit ☐"), F("Limites d'exploitation rappelées (houle, vent, courant)", "Operating limits recalled (swell, wind, current)"),
+            F("Aptitude de la bouée à recevoir le navire", "Fitness of the buoy to receive the vessel", kind="choice",
+              choices=[("FIT", "apte", "fit"), ("RESERVATIONS", "apte sous réserve", "fit with reservations"), ("UNFIT", "inapte", "unfit")]), F("Limites d'exploitation rappelées (houle, vent, courant)", "Operating limits recalled (swell, wind, current)"),
             F("Inspecté par (nom, fonction)", "Inspected by (name, capacity)"), F("Date et heure", "Date and time"),
         ], note=("OCIMF — Single Point Mooring Maintenance and Operations Guide (SMOG) et Guide to Purchasing, Manufacturing and Testing of Loading and Discharge Hoses for Offshore Moorings (GMPHOM).",
                  "OCIMF — Single Point Mooring Maintenance and Operations Guide (SMOG) and Guide to Purchasing, Manufacturing and Testing of Loading and Discharge Hoses for Offshore Moorings (GMPHOM).")),
@@ -188,7 +211,8 @@ def build_double_banking_study(call: PortCall) -> list[dict]:
     pv = partner.vessel if partner else None
     return [
         identification(call, F("Navire partenaire", "Partner vessel", _partner(call), source="PortCall.linked_call"),
-                       F("Configuration : ce navire intérieur ☐ extérieur ☐", "Configuration: this vessel inner ☐ outer ☐", {"INNER": "intérieur / inner", "OUTER": "extérieur / outer"}.get(call.link_kind), source="PortCall.link_kind")),
+                       F("Configuration : ce navire", "Configuration: this vessel", call.link_kind if call.link_kind in ("INNER", "OUTER") else None, source="PortCall.link_kind",
+                         kind="choice", choices=[("INNER", "intérieur", "inner"), ("OUTER", "extérieur", "outer")])),
         table(("Compatibilité des deux navires", "Compatibility of the two vessels"),
               [("Caractéristique", "Particular"), ("Ce navire", "This vessel"), ("Navire partenaire", "Partner vessel"), ("Compatible ☐ / réserve", "Compatible ☐ / reservation")],
               [["LOA / largeur (m) / LOA / beam (m)", f"{call.vessel.loa_m or '—'} / {call.vessel.beam_m or '—'}", f"{pv.loa_m or '—'} / {pv.beam_m or '—'}" if pv else None, None],

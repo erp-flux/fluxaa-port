@@ -156,7 +156,7 @@ def document_dict(doc) -> dict:
         "status": doc.status, "confidentiality": doc.confidentiality, "issuer_role": doc.issuer_role,
         "issuer": doc.issuer_label, "issued_at": dt(doc.issued_at), "sha256": doc.sha256, "size": doc.size,
         "mime_type": doc.mime_type, "required_signers": doc.required_signers,
-        "signatures": [{"role": s.role, "signer": s.signer_label, "at": dt(s.signed_at)} for s in doc.signatures.all()],
+        "signatures": [{"role": s.role, "signer": s.signer_label, "at": dt(s.signed_at), "reservation": s.reservation} for s in doc.signatures.all()],
         "deferred": doc.deferred, "download": f"/api/v1/calls/{doc.call.reference}/documents/{doc.pk}/download/",
     }
 

@@ -19,7 +19,7 @@
           {% if d.deferred %}<span class="chip deferred">{% trans "deferred entry" %}</span>{% endif %}</td>
         <td>{% with who=d.issuer_label|label_parts %}{{ who.0 }}{% if who.1 %}<div class="small muted">{{ who.1 }}</div>{% endif %}{% endwith %}<div class="small"><span class="role" title="{{ d.issuer_role|role_name }}">{{ d.issuer_role }}</span> <time>{{ d.issued_at|date:"d/m H:i" }}</time></div></td>
         <td><span class="chip {% if d.status == 'SIGNED' %}done{% elif d.status == 'CANCELLED' or d.status == 'REPLACED' %}na{% else %}pending{% endif %}">{{ d.get_status_display }}</span>{% if d.cancel_reason %}<div class="small muted">{{ d.cancel_reason }}</div>{% endif %}</td>
-        <td>{% for s in d.signatures.all %}<div class="small">✓ {{ s.signer_label }} ({{ s.role }})</div>{% endfor %}
+        <td>{% for s in d.signatures.all %}<div class="small">✓ {{ s.signer_label }} ({{ s.role }}){% if s.reservation %}<div class="reservation"><span class="chip contested">{% trans "under reserve" %}</span> {{ s.reservation }}</div>{% endif %}</div>{% endfor %}
           {% if d.required_signers %}<div class="small muted">{% trans "required:" %} {{ d.required_signers|join:", " }}</div>{% endif %}</td>
         <td class="actions">
           <a class="btn small secondary" href="{% url 'registry:document_download' call.pk d.pk %}">{% trans "Download" %}</a>
@@ -28,8 +28,9 @@
             <form method="post" action="{% url 'registry:call_action' call.pk 'document_sign' %}" class="form">{% csrf_token %}<input type="hidden" name="document_id" value="{{ d.pk }}"><input type="hidden" name="back" value="?tab=documents#d{{ d.pk }}">
               <input type="hidden" name="signature_image" id="sigval{{ d.pk }}">
               <label for="sig{{ d.pk }}">{% trans "Hand-drawn signature (optional)" %}</label><canvas class="sigpad" id="sig{{ d.pk }}" data-target="sigval{{ d.pk }}"></canvas>
+              <label for="res{{ d.pk }}">{% trans "Sign under reserve — your reservation (optional)" %}</label><textarea id="res{{ d.pk }}" name="reservation" rows="2" maxlength="500" placeholder="{% trans 'e.g. received under protest; signed for receipt only, the times are disputed' %}"></textarea>
               <div class="actions"><button type="button" class="btn quiet small" data-clear="sig{{ d.pk }}">{% trans "Clear" %}</button><button class="btn small">{% trans "Sign the document" %}</button></div>
-              <p class="hint">{% trans "Your signature is attached to this exact version (its SHA-256 fingerprint)." %}</p></form></div></details>{% endif %}
+              <p class="hint">{% trans "Your signature is attached to this exact version (its SHA-256 fingerprint). A reservation is sealed with your signature, written in the journal and shown to every reader of the document; it does not change the document." %}</p></form></div></details>{% endif %}
           {% if d.edit_form %}<a class="btn small" href="{% url 'registry:form_fill' call.pk d.edit_form %}">{% trans "Edit (new version)" %}</a>{% endif %}
           {% if d.can_cancel %}<details class="action"><summary>{% trans "Cancel" %}</summary><div>
             <form method="post" action="{% url 'registry:call_action' call.pk 'document_cancel' %}" class="form" data-confirm="{% trans 'Cancel this document? It stays readable, marked cancelled, with your reason.' %}">{% csrf_token %}<input type="hidden" name="document_id" value="{{ d.pk }}"><input type="hidden" name="back" value="?tab=documents#d{{ d.pk }}">

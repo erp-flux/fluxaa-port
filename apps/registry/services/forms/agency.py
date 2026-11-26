@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from ...models import PortCall
 from .core import (
+    YES_NO,
+    Col,
     F,
     Form,
     _m,
@@ -53,7 +55,7 @@ def build_arrival_notice(call: PortCall) -> list[dict]:
             ("Dépôt de déchets (notification préalable jointe)", "Waste delivery (advance notification attached)"), ("Travaux / immobilisation", "Repairs / immobilization"),
         ], columns=[("Oui", "Yes"), ("Non", "No")]),
         fields(("Pré-arrivée", "Pre-arrival"), [
-            F("Jeu de données navire (Q88 / VPQ) transmis le", "Vessel dataset (Q88 / VPQ) sent on"), F("Certificats statutaires valides au départ prévu ☐", "Statutory certificates valid at planned departure ☐"),
+            F("Jeu de données navire (Q88 / VPQ) transmis le", "Vessel dataset (Q88 / VPQ) sent on"), F("Certificats statutaires valides au départ prévu", "Statutory certificates valid at planned departure", kind="choice", choices=YES_NO),
             F("Contrôle des listes de sanctions (date, résultat)", "Sanctions screening (date, result)"), F("Dernière cargaison / état des citernes", "Last cargo / tank condition"),
             F("Marchandises dangereuses en colis à bord", "Packaged dangerous goods on board"), F("Observations", "Remarks", wide=True),
         ], note=("Avis d'arrivée transmis à la capitainerie, à l'autorité portuaire, aux services nautiques et au terminal au moins 72 h, puis 48 h et 24 h avant l'arrivée (ou dès le départ du port précédent si le voyage est plus court).",
@@ -162,7 +164,8 @@ _register(Form("POAC_DESIGNATION", "STS_DOC", ("Désignation du POAC — mandat 
 def _fal_header(call: PortCall, arrival: bool | None = None) -> dict:
     v = call.vessel
     return fields(("Navire et escale", "Ship and call"), [
-        F("Arrivée ☐ Départ ☐", "Arrival ☐ Departure ☐", "Arrivée / Arrival ☒" if arrival else ("Départ / Departure ☒" if arrival is False else None)),
+        F("Mouvement", "Movement", "ARRIVAL" if arrival else ("DEPARTURE" if arrival is False else None), kind="choice",
+          choices=[("ARRIVAL", "arrivée", "arrival"), ("DEPARTURE", "départ", "departure")]),
         F("Nom et type du navire", "Name and type of ship", f"{v.name} — {v.vessel_type or '—'}", source="Vessel.name, vessel_type"),
         F("Numéro OMI", "IMO number", v.imo, source="Vessel.imo"), F("Indicatif", "Call sign", v.call_sign or None, source="Vessel.call_sign"),
         F("Pavillon", "Flag State of ship", v.flag or None, source="Vessel.flag"), F("Nom du capitaine", "Name of master"),
@@ -236,7 +239,7 @@ def build_crew_change(call: PortCall) -> list[dict]:
         identification(call, F("Date de relève prévue", "Planned crew change date"), F("Effectif minimal de sécurité (document n°)", "Minimum safe manning (document no.)")),
         table(("Embarquants", "Joiners"),
               [("Nom et prénoms", "Full name"), ("Fonction", "Rank"), ("Nationalité", "Nationality"), ("Passeport n° / validité", "Passport no. / validity"), ("Visa / lettre de garantie", "Visa / guarantee letter"),
-               ("Brevet (STCW) n°", "Certificate (STCW) no."), ("Certificat médical valide ☐", "Valid medical certificate ☐"), ("Vol / arrivée", "Flight / arrival")], [], blank_rows=6),
+               ("Brevet (STCW) n°", "Certificate (STCW) no."), Col("Certificat médical valide ☐", "Valid medical certificate ☐", kind="choice", choices=YES_NO), ("Vol / arrivée", "Flight / arrival")], [], blank_rows=6),
         table(("Débarquants", "Leavers"),
               [("Nom et prénoms", "Full name"), ("Fonction", "Rank"), ("Nationalité", "Nationality"), ("Passeport n° / validité", "Passport no. / validity"), ("Visa / transit", "Visa / transit"),
                ("Vol / départ", "Flight / departure"), ("Rapatriement organisé par", "Repatriation arranged by")], [], blank_rows=6),

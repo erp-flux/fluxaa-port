@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ...models import PortCall
 from .core import (
+    Col,
     F,
     Form,
     _mt,
@@ -33,7 +34,7 @@ def build_movement_order(call: PortCall) -> list[dict]:
                        F("Demande de services n°", "Service request no.", req.reference if req else None, source="ServiceRequest MARINE_SERVICES")),
         fields(("Demande de services telle que déposée", "Service request as filed"), _request_rows(req) or [F("Services demandés", "Services requested", wide=True)]),
         fields(("Mouvement ordonné", "Movement ordered"), [
-            F("Nature : entrée ☐ accostage ☐ déhalage ☐ sortie ☐", "Kind: inward ☐ berthing ☐ shifting ☐ outward ☐"), F("De / à", "From / to", _where(call), source="poste ou zone de l'étape"),
+            F("Nature", "Kind", kind="choice", choices=[("INWARD", "entrée", "inward"), ("BERTHING", "accostage", "berthing"), ("SHIFTING", "déhalage", "shifting"), ("OUTWARD", "sortie", "outward")]), F("De / à", "From / to", _where(call), source="poste ou zone de l'étape"),
             F("Heure prévue d'embarquement du pilote", "Planned pilot boarding time"), F("Point d'embarquement du pilote", "Pilot boarding point"),
             F("Pilote désigné", "Pilot assigned"), F("Remorqueurs (noms, puissance, nombre)", "Tugs (names, bollard pull, number)"),
             F("Lamaneurs (équipe, vedette)", "Mooring gang (team, launch)"), F("Canal VHS de travail", "Working VHF channel"),
@@ -61,13 +62,14 @@ def build_service_note(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Prestataire", "Provider", _party(call, "SVC") or _party(call, "PRE"), source="CallParty SVC ou PRE active"), F("Commande / demande n°", "Order / request no.")),
         table(("Prestation", "Service"),
-              [("Service", "Service"), ("Moyens (noms, nombre)", "Means (names, number)"), ("Début", "Start"), ("Fin", "End"), ("Durée / quantité", "Duration / quantity"), ("Observations", "Remarks")],
+              [("Service", "Service"), ("Moyens (noms, nombre)", "Means (names, number)"), Col("Début", "Start", name="start", kind="datetime"), Col("Fin", "End", name="end", kind="datetime"),
+               Col("Durée / quantité", "Duration / quantity", free=True, calc="elapsed(start, end)"), ("Observations", "Remarks")],
               [["Pilotage / Pilotage", None, None, None, None, None], ["Remorquage / Towage", None, None, None, None, None], ["Lamanage / Mooring", None, None, None, None, None],
                ["Vedette, transport / Launch, transport", None, None, None, None, None], ["Eau douce (m³, potabilité contrôlée ☐) / Fresh water (m³, potability checked ☐)", None, None, None, None, None],
                ["Provisions, pièces / Provisions, spares", None, None, None, None, None], ["Autre / Other", None, None, None, None, None]], blank_rows=2),
         table(("Heures du registre", "Registry times"), [("Événement", "Event"), ("Heure (UTC)", "Time (UTC)")], times, source="jalons PILOT_ON_BOARD_ARR, FIRST_LINE, ALL_FAST, PILOT_ON_BOARD_DEP, LAST_LINE, DEPARTED"),
         fields(("Constat", "Acknowledgement"), [
-            F("Prestation exécutée conformément à la commande ☐ avec réserves ☐", "Service performed as ordered ☐ with reservations ☐"), F("Réserves (retard, attente, dommage)", "Reservations (delay, waiting, damage)", wide=True),
+            F("Prestation exécutée", "Service performed", kind="choice", choices=[("AS_ORDERED", "conformément à la commande", "as ordered"), ("RESERVATIONS", "avec réserves", "with reservations")]), F("Réserves (retard, attente, dommage)", "Reservations (delay, waiting, damage)", wide=True),
             F("Certificats joints (potabilité, étalonnage, agrément)", "Certificates attached (potability, calibration, licence)", wide=True), F("Représentant du prestataire (nom)", "Provider's representative (name)"),
         ], note=("Bon de prestation signé par le capitaine (ou l'agent) et le prestataire ; base de facturation du compte d'escale. Les heures de pilotage, d'amarrage et d'appareillage viennent du registre contradictoire.",
                  "Service note signed by the master (or the agent) and the provider; basis of the disbursement account. Pilotage, mooring and departure times come from the contradictory registry.")),

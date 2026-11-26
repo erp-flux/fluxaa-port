@@ -4,6 +4,7 @@ from __future__ import annotations
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
+from django.utils.text import capfirst
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.admin import PortScopedAdmin, RolesField
@@ -11,6 +12,8 @@ from apps.core.admin import PortScopedAdmin, RolesField
 from .models import (
     CallTemplate,
     DocumentType,
+    FormPolicy,
+    FormTemplate,
     HoldPoint,
     HoldPointRequirement,
     InterruptionCause,
@@ -258,3 +261,75 @@ class VesselAdmin(PortScopedAdmin):
 class WebhookSubscriptionAdmin(PortScopedAdmin):
     list_display = ("name", "url", "is_active", "created_at")
     readonly_fields = ("secret",)
+
+
+class FormPolicyForm(forms.ModelForm):
+    """The form and the role of a customisation rule are chosen from the lists of the platform (v1.10)."""
+
+    class Meta:
+        model = FormPolicy
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        from apps.core.roles import Role
+        from apps.registry.services import forms as form_svc
+
+        super().__init__(*args, **kwargs)
+        codes = [("", _("— every form —"))] + sorted(((f.code, f"{f.title[0]} / {f.title[1]} ({f.code})") for f in form_svc.FORMS.values()), key=lambda c: c[1])
+        # (a field written here is not a model field: its label is not capitalised for it)
+        self.fields["form_code"] = forms.ChoiceField(label=capfirst(_("form")), choices=codes, required=False)
+        self.fields["role"] = forms.ChoiceField(label=capfirst(_("issuing role")), required=False,
+                                                choices=[("", _("— every issuing role —"))] + [(code, f"{code} — {label}") for code, label in Role.choices])
+
+    def clean(self):
+        from apps.registry.services import forms as form_svc
+
+        data = super().clean()
+        form = form_svc.FORMS.get(data.get("form_code") or "")
+        if form is not None and data.get("role") and data["role"] not in form.roles:
+            raise ValidationError(_("This role does not issue this form: the rule would never apply."))
+        return data
+
+
+@admin.register(FormPolicy)
+class FormPolicyAdmin(PortScopedAdmin):
+    form = FormPolicyForm
+    list_display = ("form_code", "role", "allow_texts", "allow_rows", "allow_items", "allow_fields", "allow_amend", "allow_templates", "note")
+    list_filter = ("role",)
+    fieldsets = (
+        (None, {"fields": ("port", "form_code", "role", "note"),
+                "description": _("What the issuer of a form may do to its content, beyond typing in the places left blank. "
+                                 "The most specific rule applies: form and role, then form, then role, then every form. "
+                                 "Without any rule everything is allowed. Whatever the rule, the registry is never changed "
+                                 "from a form, and the filed document shows what the issuer added, rewrote or corrected.")}),
+        (_("Allowed"), {"fields": ("allow_texts", "allow_rows", "allow_items", "allow_fields", "allow_amend", "allow_templates")}),
+    )
+
+
+@admin.register(FormTemplate)
+class FormTemplateAdmin(PortScopedAdmin):
+    """The models the organisations keep of their forms. The port publishes one for every issuer of the form, or
+    withdraws it, from the actions; a model is written from the form's page, never here."""
+
+    list_display = ("code", "name", "organization", "is_default", "is_active", "author_label", "updated_at")
+    list_filter = ("is_active", "code")
+    search_fields = ("name", "code")
+    readonly_fields = ("code", "values", "author_label", "created_at", "updated_at")
+    fields = ("port", "organization", "code", "name", "is_default", "is_active", "author_label", "created_at", "updated_at", "values")
+    actions = ["publish_for_port", "withdraw"]
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description=_("Publish for every issuer of the form in the port (copy)"), permissions=["change"])
+    def publish_for_port(self, request, queryset):
+        for template in queryset.filter(is_active=True):
+            FormTemplate.objects.update_or_create(
+                port=template.port, organization=None, code=template.code, name=template.name,
+                defaults={"values": template.values, "author_label": template.author_label, "is_active": True, "is_default": False})
+            self.message_user(request, _("“%(name)s” is now offered to every issuer of %(code)s.") % {"name": template.name, "code": template.code})
+
+    @admin.action(description=_("Withdraw (no longer offered)"), permissions=["change"])
+    def withdraw(self, request, queryset):
+        count = queryset.update(is_active=False, is_default=False)
+        self.message_user(request, _("%(n)s model(s) withdrawn.") % {"n": count}, messages.SUCCESS)

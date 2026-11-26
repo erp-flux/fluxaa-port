@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from ...models import PortCall
 from .core import (
+    YES_NO,
+    Col,
     F,
     Form,
     _operation,
@@ -17,6 +19,7 @@ from .core import (
     dt,
     fields,
     identification,
+    suggestions,
     table,
     text,
 )
@@ -35,11 +38,13 @@ def build_ballast(call: PortCall) -> list[dict]:
             F("Nombre de citernes de ballast", "Total number of ballast tanks"), F("Citernes à rejeter dans le port (nombre)", "Tanks to be discharged in port (number)"),
         ]),
         fields(("Gestion des eaux de ballast", "Ballast water management"), [
-            F("Plan de gestion des eaux de ballast à bord ☐ appliqué ☐", "Ballast water management plan on board ☐ implemented ☐"),
-            F("Méthode de conformité : D-1 échange ☐ D-2 système de traitement ☐ autre ☐", "Compliance method: D-1 exchange ☐ D-2 treatment system ☐ other ☐"),
-            F("Système de traitement (type, approbation) — état : opérationnel ☐ en dérogation ☐", "Treatment system (type, approval) — status: operational ☐ under exemption ☐", wide=True),
+            F("Plan de gestion des eaux de ballast", "Ballast water management plan", kind="choice",
+              choices=[("IMPLEMENTED", "à bord et appliqué", "on board and implemented"), ("ON_BOARD", "à bord, non appliqué", "on board, not implemented"), ("NONE", "absent", "none")]),
+            F("Méthode de conformité", "Compliance method", kind="choice", open=True, choices=suggestions(("D-1 — échange", "D-1 — exchange"), ("D-2 — système de traitement", "D-2 — treatment system"))),
+            F("Système de traitement (type, approbation)", "Treatment system (type, approval)", wide=True),
+            F("État du système de traitement", "Status of the treatment system", kind="choice", choices=[("OPERATIONAL", "opérationnel", "operational"), ("EXEMPTION", "en dérogation", "under exemption")]),
             F("Certificat international de gestion des eaux de ballast (validité)", "International ballast water management certificate (validity)"),
-            F("Registre des eaux de ballast à jour ☐", "Ballast water record book up to date ☐"),
+            F("Registre des eaux de ballast à jour", "Ballast water record book up to date", kind="choice", choices=YES_NO),
         ]),
         table(("Historique des eaux de ballast par citerne", "Ballast water history per tank"),
               [("Citerne / cale", "Tank / hold"), ("Origine : date, port ou position, volume (m³), temp. (°C)", "Source: date, port or position, volume (m³), temp. (°C)"),
@@ -70,7 +75,7 @@ def build_cargo_plan(call: PortCall, loading: bool) -> list[dict]:
         fields(("Paramètres du plan", "Plan parameters"), [
             F("Débit initial / maximal / de fin (m³/h)", "Initial / maximum / topping-off rate (m³/h)"), F("Pression maximale au collecteur (bar)", "Maximum manifold pressure (bar)"),
             F("Nombre de lignes et de pompes", "Number of lines and pumps"), F("Température du produit (°C) / densité", "Product temperature (°C) / density"),
-            F("Tirant d'eau et assiette : début / fin (m)", "Draft and trim: start / end (m)"), F("Stabilité (GM) et contraintes de structure (SF, BM) vérifiées ☐", "Stability (GM) and structural limits (SF, BM) checked ☐"),
+            F("Tirant d'eau et assiette : début / fin (m)", "Draft and trim: start / end (m)"), F("Stabilité (GM) et contraintes de structure (SF, BM) vérifiées", "Stability (GM) and structural limits (SF, BM) checked", kind="choice", choices=YES_NO),
             F("Gaz inerte : O₂ (%) et pression des citernes", "Inert gas: O₂ (%) and tank pressure"), F("Durée prévue (h)", "Planned duration (h)"),
         ]),
         table((f"Séquence de {op[0]} des citernes", f"Tank {op[1]} sequence"),
@@ -104,7 +109,7 @@ def build_last_cargoes(call: PortCall) -> list[dict]:
         identification(call, F("Produit à charger", "Product to be loaded", call.product or None, source="PortCall.product"), F("Terminal", "Terminal", _party(call, "TER"), source="CallParty TER active")),
         table(("Trois dernières cargaisons par citerne", "Last three cargoes per tank"),
               [("Citerne", "Tank"), ("Dernière cargaison (produit, port, date)", "Last cargo (product, port, date)"), ("Avant-dernière", "Second last"), ("Antépénultième", "Third last"),
-               ("Nettoyage effectué (méthode, date)", "Cleaning carried out (method, date)"), ("État : inerté ☐ dégazé ☐", "Condition: inerted ☐ gas-free ☐")],
+               ("Nettoyage effectué (méthode, date)", "Cleaning carried out (method, date)"), Col("État : inerté ☐ dégazé ☐", "Condition: inerted ☐ gas-free ☐", kind="choice", choices=[("INERTED", "inerté", "inerted"), ("GAS_FREE", "dégazé", "gas-free")])],
               [], blank_rows=12),
         fields(("Lignes et pompes", "Lines and pumps"), [
             F("Dernier produit dans les lignes et pompes", "Last product in lines and pumps"), F("Lignes purgées / rincées (méthode)", "Lines drained / flushed (method)"),
@@ -130,12 +135,13 @@ def build_inert_gas(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Opération", "Operation", _operation(call), source="PortCall.template_codes"), F("Terminal", "Terminal", _party(call, "TER"), source="CallParty TER active")),
         fields(("Système de gaz inerte", "Inert gas system"), [
-            F("Type (gaz de combustion, générateur, azote)", "Type (flue gas, generator, nitrogen)"), F("En service ☐ hors service ☐ — depuis", "Operational ☐ out of service ☐ — since"),
+            F("Type (gaz de combustion, générateur, azote)", "Type (flue gas, generator, nitrogen)"), F("État du système de gaz inerte", "Status of the inert gas system", kind="choice", choices=[("OPERATIONAL", "en service", "operational"), ("OUT", "hors service", "out of service")]),
+            F("Depuis", "Since"),
             F("Teneur en O₂ du gaz délivré (%)", "O₂ content of the gas delivered (%)"), F("Pression de dégagement / dépression (mbar)", "P/V valve setting (mbar)"),
             F("Analyseurs d'oxygène étalonnés le", "Oxygen analysers calibrated on"), F("Heure du relevé", "Time of readings"),
         ]),
         table(("Relevé par citerne", "Readings per tank"),
-              [("Citerne", "Tank"), ("O₂ (%)", "O₂ (%)"), ("Pression (mbar)", "Pressure (mbar)"), ("Teneur en hydrocarbures (% LEL / vol.)", "Hydrocarbon content (% LEL / vol.)"), ("Inertée ☐", "Inerted ☐"), ("Observations", "Remarks")],
+              [("Citerne", "Tank"), ("O₂ (%)", "O₂ (%)"), ("Pression (mbar)", "Pressure (mbar)"), ("Teneur en hydrocarbures (% LEL / vol.)", "Hydrocarbon content (% LEL / vol.)"), Col("Inertée ☐", "Inerted ☐", kind="choice", choices=YES_NO), ("Observations", "Remarks")],
               [], blank_rows=12),
         text(("Déclaration", "Declaration"), [
             ("Le capitaine déclare que les citernes à cargaison sont inertées, que leur teneur en oxygène ne dépasse pas 8 % en volume et qu'une pression positive est maintenue ; en cas d'indisponibilité du système, aucune opération cargaison n'est entreprise sans l'accord écrit du terminal et de la capitainerie.",
@@ -170,7 +176,7 @@ def build_hot_work_permit(call: PortCall) -> list[dict]:
             ("Communication avec la passerelle / salle de contrôle ; arrêt immédiat sur alarme", "Communication with the bridge / control room; immediate stop on alarm"),
         ], columns=[("Fait", "Done"), ("S.O.", "N/A")]),
         table(("Mesures d'atmosphère répétées", "Repeated atmosphere tests"),
-              [("Heure", "Time"), ("Lieu", "Location"), ("O₂ (%)", "O₂ (%)"), ("LEL (%)", "LEL (%)"), ("H₂S / CO (ppm)", "H₂S / CO (ppm)"), ("Testé par", "Tested by")], [], blank_rows=4),
+              [Col("Heure", "Time", name="at", kind="datetime", short=True), ("Lieu", "Location"), Col("O₂ (%)", "O₂ (%)", kind="number"), Col("LEL (%)", "LEL (%)", kind="number"), ("H₂S / CO (ppm)", "H₂S / CO (ppm)"), ("Testé par", "Tested by")], [], blank_rows=4, order_by="at"),
         text(("Permis", "Permit"), [
             ("Le capitaine délivre le présent permis, nominatif et limité dans le temps, aux conditions ci-dessus ; il est suspendu dès qu'une condition cesse d'être remplie. Il est délivré après l'autorisation écrite de la capitainerie et porté à la connaissance du terminal.",
              "The master issues this permit, nominative and time-limited, on the conditions above; it is suspended as soon as a condition ceases to be met. It is issued after the harbour master's written authorization and brought to the terminal's attention."),
@@ -200,7 +206,7 @@ def build_enclosed_space_permit(call: PortCall) -> list[dict]:
             ("Communication convenue (radio, signaux) ; passerelle informée", "Communication agreed (radio, signals); bridge informed"),
         ], columns=[("Fait", "Done"), ("S.O.", "N/A")]),
         table(("Mesures d'atmosphère", "Atmosphere tests"),
-              [("Heure", "Time"), ("Niveau", "Level"), ("O₂ (%)", "O₂ (%)"), ("LEL (%)", "LEL (%)"), ("H₂S / CO / autre (ppm)", "H₂S / CO / other (ppm)"), ("Testé par", "Tested by")], [], blank_rows=4),
+              [Col("Heure", "Time", name="at", kind="datetime", short=True), ("Niveau", "Level"), Col("O₂ (%)", "O₂ (%)", kind="number"), Col("LEL (%)", "LEL (%)", kind="number"), ("H₂S / CO / autre (ppm)", "H₂S / CO / other (ppm)"), ("Testé par", "Tested by")], [], blank_rows=4, order_by="at"),
         text(("Permis", "Permit"), [
             ("Le capitaine autorise l'entrée aux conditions ci-dessus ; le permis est nominatif, limité dans le temps et annulé dès qu'une condition change. Personne n'entre pour secourir sans équipement respiratoire.",
              "The master authorizes the entry on the conditions above; the permit is nominative, time-limited and cancelled as soon as a condition changes. No one enters to rescue without breathing apparatus."),
@@ -221,13 +227,15 @@ def build_incident(call: PortCall) -> list[dict]:
     return [
         identification(call, F("Déclaré par (nom, fonction)", "Declared by (name, capacity)"), F("Date et heure de l'événement", "Date and time of the event")),
         fields(("Événement", "Event"), [
-            F("Nature : blessé grave ☐ décès ☐ passager clandestin ☐ pollution ☐ incendie ☐ avarie ☐ autre ☐", "Nature: serious injury ☐ death ☐ stowaway ☐ pollution ☐ fire ☐ damage ☐ other ☐", wide=True),
+            F("Nature", "Nature", kind="choice", open=True, wide=True,
+              choices=suggestions(("blessé grave", "serious injury"), ("décès", "death"), ("passager clandestin", "stowaway"), ("pollution", "pollution"), ("incendie", "fire"), ("avarie", "damage"))),
             F("Lieu (à bord, à quai, en rade)", "Place (on board, alongside, in the roads)", _where(call), source="poste ou zone de l'étape"), F("Personnes concernées (nombre, nationalité)", "Persons involved (number, nationality)"),
             F("Circonstances", "Circumstances", wide=True), F("Mesures prises à bord", "Measures taken on board", wide=True),
             F("Secours et autorités alertés (heure)", "Rescue services and authorities alerted (time)", wide=True), F("Conséquences sur l'opération", "Consequences for the operation"),
         ]),
         fields(("Suites", "Follow-up"), [
-            F("Rapport de mer / déclaration d'accident déposé ☐ (référence)", "Sea protest / accident report filed ☐ (reference)"), F("Assureur / P&I informé ☐", "Insurer / P&I informed ☐"),
+            F("Rapport de mer / déclaration d'accident déposé (référence)", "Sea protest / accident report filed (reference)"),
+            F("Assureur / P&I informé", "Insurer / P&I informed", kind="choice", choices=YES_NO),
             F("Enquête demandée par", "Investigation requested by"), F("Pièces jointes (photos, témoignages)", "Attachments (photos, statements)"),
         ], note=("La déclaration est faite sans délai à la capitainerie, qui la transmet aux services compétents (santé, police, environnement) ; elle ne préjuge pas des responsabilités.",
                  "The declaration is made without delay to the harbour master, who passes it to the competent services (health, police, environment); it prejudges no liability.")),

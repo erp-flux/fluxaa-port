@@ -27,7 +27,7 @@
         {% if f.purpose %}<div class="small">{% if LANGUAGE_CODE == 'en' %}{{ f.purpose.1 }}{% else %}{{ f.purpose.0 }}{% endif %}</div>{% endif %}</td>
       <td class="small">{% for a in f.answers %}<span class="code">{{ a }}</span> {% empty %}—{% endfor %}</td>
       <td class="small">{% if LANGUAGE_CODE == 'en' %}{{ f.standard.1 }}{% else %}{{ f.standard.0 }}{% endif %}</td>
-      <td class="small">{% for role, label in f.signers %}<div><span class="role" title="{{ role|role_name }}">{{ role }}</span> {% if LANGUAGE_CODE == 'en' %}{{ label.1 }}{% else %}{{ label.0 }}{% endif %}</div>{% endfor %}</td>
+      <td class="small">{% if f.signers_from %}<div>{% trans "its issuer, then the party it is addressed to" %}</div>{% else %}{% for role, label in f.signers %}<div>{% if role %}<span class="role" title="{{ role|role_name }}">{{ role }}</span> {% endif %}{% if LANGUAGE_CODE == 'en' %}{{ label.1 }}{% else %}{{ label.0 }}{% endif %}</div>{% endfor %}{% endif %}</td>
       <td class="small">{% if row.filed %}<a href="{% url 'registry:document_download' call.pk row.filed.pk %}?inline=1" target="_blank" rel="noopener">v{{ row.filed.version }}</a> — {{ row.filed.get_status_display }}<div class="muted"><time>{{ row.filed.issued_at|date:"d/m H:i" }}</time> {{ row.filed.issuer_label|truncatechars:40 }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="actions">
         {% if can_issue %}<a class="btn small" href="{% url 'registry:form_fill' call.pk f.code %}">{% if row.mine %}{% trans "Edit (new version)" %}{% else %}{% trans "Fill in and submit" %}{% endif %}</a>{% endif %}

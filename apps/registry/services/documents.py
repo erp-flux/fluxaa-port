@@ -218,8 +218,13 @@ def _complete_document_tasks(call, actor, doc: Document, task) -> None:
 
 
 @transaction.atomic
-def sign_document(doc: Document, actor, *, signature_image: str = "", as_role: str | None = None) -> DocumentSignature:
+def sign_document(doc: Document, actor, *, signature_image: str = "", as_role: str | None = None,
+                  reservation: str = "") -> DocumentSignature:
+    """*reservation* (v1.10): what the signer writes beside its signature — "received under protest", "signed for
+    receipt only, times disputed". The document is signed all the same; the reservation is sealed with the signature,
+    written in the journal and shown wherever the signature is."""
     ensure_open(doc.call)
+    reservation = " ".join((reservation or "").split())[:500]
     if doc.status not in (DocumentStatus.ISSUED,):
         raise RuleViolation(_("Only an issued document awaiting signatures can be signed."))
     already = set(doc.signatures.values_list("role", flat=True))
@@ -230,13 +235,19 @@ def sign_document(doc: Document, actor, *, signature_image: str = "", as_role: s
     now = timezone.now()
     sig = DocumentSignature.objects.create(
         document=doc, role=role, user=actor.user, master=actor.master, signer_label=actor.label, signed_at=now,
-        document_sha256=doc.sha256, signature_image=signature_image,
-        seal=seal({"document": doc.pk, "sha256": doc.sha256, "role": role, "by": actor.label, "at": now.isoformat()}),
+        document_sha256=doc.sha256, signature_image=signature_image, reservation=reservation,
+        # the reservation enters the seal only when there is one: the seals of the signatures without one keep the
+        # material they always had
+        seal=seal({"document": doc.pk, "sha256": doc.sha256, "role": role, "by": actor.label, "at": now.isoformat(),
+                   **({"reservation": reservation} if reservation else {})}),
     )
     journal.record(port=doc.call.port, call=doc.call, actor=actor, role=role, action="document.signed", obj=doc,
                    visible_roles=visibility_roles(doc),
-                   summary_fr=f"{doc.title_in('fr')} signé par {actor.label} ({role_label(role)})",
-                   summary_en=f"{doc.title_in('en')} signed by {actor.label} ({role})")
+                   summary_fr=f"{doc.title_in('fr')} signé" + (" sous réserve" if reservation else "") + f" par {actor.label} ({role_label(role)})"
+                   + (f" — réserve : « {reservation} »" if reservation else ""),
+                   summary_en=f"{doc.title_in('en')} signed" + (" under reserve" if reservation else "") + f" by {actor.label} ({role})"
+                   + (f" — reservation: “{reservation}”" if reservation else ""),
+                   payload={"reservation": reservation} if reservation else None)
     if set(doc.required_signers) <= (already | {role}):
         doc.status = DocumentStatus.SIGNED
         doc.save(update_fields=["status"])

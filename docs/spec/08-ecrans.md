@@ -451,6 +451,39 @@ Accès depuis : la page *Formulaires* (*Remplir et soumettre*, ou *Modifier (nou
 
 *Captures : complément du catalogue des écrans (`fluxaa-port-ecrans-complement-1.7-1.8.pdf`), J01 à J07 — la page Formulaires, le formulaire à remplir (champs, lignes, cases), les onglets Documents et Tâches de chaque rôle.*
 
+#### Depuis la 1.10 — le formulaire de l'émetteur (EXG-R-25 à R-29)
+
+La même page porte désormais ce que l'émetteur ajoute, modifie et fait calculer. Elle fonctionne sans JavaScript (chaque bouton est un envoi du formulaire qui garde la saisie et revient à la section, `#s-<section>`) ; avec htmx, un bouton de section ne remplace que sa section et les valeurs calculées se mettent à jour à chaque emplacement quitté.
+
+| Zone | Contenu |
+|---|---|
+| En-tête | « part de votre modèle habituel “…” » quand le brouillon naît d'un modèle ; « modèle “…” » ensuite ; *Formulaire vierge à imprimer* (l'aperçu sans saisie) |
+| *Ce formulaire est le vôtre : adaptez-le* | les six habilitations du rôle sur ce formulaire (pastilles ✓ ; pastille pointillée et infobulle pour celles que le port ne lui accorde pas) ; rappel : rien ne modifie le registre, heures à l'heure du port imprimées en UTC, emplacements ∑ calculés ; *Partir d'un modèle* (liste : formulaire standard, versions prêtes, modèles du port, modèles de l'organisation ; bouton *En partir*, confirmation) ; *Garder ce formulaire comme modèle* (nom, *Notre modèle habituel*, *Garder comme modèle* ; modèles de l'organisation avec *retirer*) |
+| *Enregistrer au registre, depuis cette page* | sur le time sheet, le journal de pompage et le rapport de jaugeage, pour le rôle qui peut l'enregistrer : *Un événement (jalon)* (événement, heure déclarée, cause d'une interruption, motif, interruption qui se termine, note), *Relevé de pompage* (feuille, heure, pression, niveau, température, quantité, cumul, débit, remarque), *Une citerne jaugée* (jaugeage, citerne, heure, creux, température, eau libre, densité, TOV, GOV, VCF, GSV, masse, remarque) |
+| Champs | l'emplacement de son type : date et heure, date, heure, nombre, durée (`h:mm`), liste déroulante, zone à suggestions ; un champ calculé est une sortie (∑) — avec, s'il diffère, « registre : … » ; un champ calculé à saisie possible est une zone de saisie suivie de « calculé : … — ce que vous saisissez l'emporte » ; une valeur du registre que le rôle ne peut pas corriger s'affiche en lecture ; rubriques ajoutées (nom, valeur) ; *Ajouter une rubrique* |
+| Tableaux | ligne du registre : texte, ou zones de saisie avec « registre : … » dessous quand le tableau est ouvert aux corrections ; lignes vierges et lignes ajoutées (liseré) : l'emplacement du type de chaque colonne ; colonnes calculées (∑ dans l'en-tête) : sorties ; pied : pied fixe du formulaire et pied calculé (« Total », ou « Bilan / Summary » quand il mêle moyennes et dernières valeurs) ; *Ajouter des lignes* ; *Corriger des valeurs du registre* / *Fermer les corrections* (ou *Modifier les lignes standard du formulaire*) |
+| Listes de contrôle | points du formulaire ; points ajoutés : libellé français, libellé anglais facultatif, cases, remarque ; *Ajouter des contrôles ou des essais* |
+| Textes | par paragraphe : pastille *rédaction standard*, *votre rédaction*, *retiré du document* ou *paragraphe que vous ajoutez* ; deux zones, *Français* et *English* ; *Rétablir la rédaction standard* ; avertissement quand une seule langue est réécrite ; *Ajouter un paragraphe* |
+| Signatures | le bloc suit la saisie quand le formulaire le prévoit (lettre de protestation) ; « signe sur le papier » pour un signataire sans rôle ; « Votre document diffère du formulaire standard : … » ; *Enregistrer et prévisualiser le document* |
+
+| Action (`do`) | Effet |
+|---|---|
+| `calc` (envoyé par la page à chaque emplacement quitté) | Renvoie les valeurs calculées pour ce qui est sur la page (`<output id="o_…" hx-swap-oob>`) ; ne garde rien, ne refuse rien. |
+| `more:rows:<section>`, `more:pars:…`, `more:items:…`, `more:fields:…` | Garde la saisie puis ajoute à la section 3 lignes, 1 paragraphe, 2 contrôles ou 1 rubrique ; refus si le port ne l'accorde pas au rôle ou si la section est à son maximum. |
+| `amend:<section>` / `amend_off:<section>` | Ouvre le tableau aux corrections des valeurs données, ou le referme (les corrections saisies restent). |
+| `restore:<section>:<n>` | Rétablit la rédaction standard du paragraphe (ou retire un paragraphe ajouté). |
+| `model:use` (`model` = `standard`, `preset:<code>` ou l'identifiant d'un modèle) | Le brouillon repart du modèle ; la saisie de la page est remplacée (confirmation). |
+| `model:keep` (`model_name`, `model_usual`) | Garde la page comme modèle de l'organisation ; refus sans nom, sans organisation, ou si rien n'est à garder. |
+| `model:retire:<id>` | Retire un modèle de l'organisation. |
+| `reg:milestone`, `reg:pumping`, `reg:tank` (champs `reg_…`) | Garde le brouillon, puis enregistre le fait au registre avec ses règles ; revient au bloc *Enregistrer au registre*. |
+| `preview` | Garde le brouillon et ouvre l'aperçu du document (`…/formulaires/<code>/?draft=1`) dans un nouvel onglet. |
+
+États : une valeur illisible (date, nombre, durée, valeur hors liste) est refusée à `save`, `submit` et `model:keep` avec un message nommant l'emplacement ; la page est réaffichée avec la saisie. Escale close ou accès en lecture : ni cadre d'adaptation, ni bloc du registre, ni boutons.
+
+L'onglet **Documents** (§ 8.7) gagne, dans *Signer*, la zone *Signer sous réserve — votre réserve (facultative)* ; la réserve s'affiche sous la signature (pastille *sous réserve*). Le **pro forma des droits de port** (§ 8.11) affiche *Validité de l'annonce (jours)* avec son terme et *Au-delà de la validité (jours)* ; le rapport **Faits de facturation** gagne les colonnes *Validité de l'annonce (jours)*, *Valable jusqu'au*, *Au-delà de la validité (h)*. L'administration gagne *Règles de personnalisation des formulaires* et *Modèles de formulaire*.
+
+*Captures : complément du catalogue des écrans de la version 1.10 (`fluxaa-port-ecrans-complement-1.10.pdf`).*
+
 ### Rapport des faits — `/escales/<id>/rapport-des-faits/`
 
 |  |  |

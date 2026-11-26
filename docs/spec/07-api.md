@@ -24,7 +24,7 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
 | `GET` | `/api/v1/calls/{reference}/documents/` | `v1_calls_documents_retrieve` | Documents visible to you |
 | `POST` | `/api/v1/calls/{reference}/documents/` | `v1_calls_documents_create` | Upload a document (multipart: file, type) |
 | `GET` | `/api/v1/calls/{reference}/documents/{document_id}/download/` | `v1_calls_documents_download_retrieve` | Download a document (access is audited) |
-| `POST` | `/api/v1/calls/{reference}/documents/{document_id}/sign/` | `v1_calls_documents_sign_create` | Sign a document (optional hand-drawn signature PNG) |
+| `POST` | `/api/v1/calls/{reference}/documents/{document_id}/sign/` | `v1_calls_documents_sign_create` | Sign a document (optional hand-drawn signature PNG; optional reservation — signed under reserve) |
 | `GET` | `/api/v1/calls/{reference}/draughts/` | `draughts_list` | Draughts of the call by phase, with the checks |
 | `POST` | `/api/v1/calls/{reference}/draughts/` | `v1_calls_draughts_create` | State a draught: condition ARRIVAL\|OPERATION\|DEPARTURE, fwd_m, aft_m, optional mid_m, displacement_t, water_density, source, note |
 | `GET` | `/api/v1/calls/{reference}/export/` | `v1_calls_export_retrieve` | Export (zip, documented open format) — COM and DIR |
@@ -106,11 +106,11 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   },
   "operating_area": "JETTY",
   "berth": "LFW-APP",
-  "eta": "2026-11-18T17:51:40.459642+00:00",
-  "etb": "2026-11-19T01:51:40.459642+00:00",
-  "etd": "2026-11-20T19:51:40.459642+00:00",
-  "ata": "2026-11-18T18:51:40.459642+00:00",
-  "atb": "2026-11-19T02:01:40.459642+00:00",
+  "eta": "2026-11-25T03:01:32.224230+00:00",
+  "etb": "2026-11-25T11:01:32.224230+00:00",
+  "etd": "2026-11-27T05:01:32.224230+00:00",
+  "ata": "2026-11-25T04:01:32.224230+00:00",
+  "atb": "2026-11-25T11:11:32.224230+00:00",
   "atd": null,
   "templates": [
     "M0",
@@ -120,7 +120,7 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   "sts_role": null,
   "validity": {
     "days": 15,
-    "valid_until": "2026-12-04T13:51:40.470583+00:00",
+    "valid_until": "2026-12-10T23:01:32.231817+00:00",
     "expired_at": null,
     "overrun": false,
     "renewed_from": null
@@ -141,11 +141,11 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   },
   "operating_area": "JETTY",
   "berth": "LFW-APP",
-  "eta": "2026-11-18T17:51:40.459642+00:00",
-  "etb": "2026-11-19T01:51:40.459642+00:00",
-  "etd": "2026-11-20T19:51:40.459642+00:00",
-  "ata": "2026-11-18T18:51:40.459642+00:00",
-  "atb": "2026-11-19T02:01:40.459642+00:00",
+  "eta": "2026-11-25T03:01:32.224230+00:00",
+  "etb": "2026-11-25T11:01:32.224230+00:00",
+  "etd": "2026-11-27T05:01:32.224230+00:00",
+  "ata": "2026-11-25T04:01:32.224230+00:00",
+  "atb": "2026-11-25T11:11:32.224230+00:00",
   "atd": null,
   "templates": [
     "M0",
@@ -155,7 +155,7 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   "sts_role": null,
   "validity": {
     "days": 15,
-    "valid_until": "2026-12-04T13:51:40.470583+00:00",
+    "valid_until": "2026-12-10T23:01:32.231817+00:00",
     "expired_at": null,
     "overrun": false,
     "renewed_from": null
@@ -171,17 +171,17 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
     "AGE"
   ],
   "estimates": {
-    "eta": "2026-11-18T17:51:40.459642+00:00",
-    "etb": "2026-11-19T01:51:40.459642+00:00",
+    "eta": "2026-11-25T03:01:32.224230+00:00",
+    "etb": "2026-11-25T11:01:32.224230+00:00",
     "ets": null,
     "etc": null,
-    "etd": "2026-11-20T19:51:40.459642+00:00"
+    "etd": "2026-11-27T05:01:32.224230+00:00"
   },
   "actuals": {
-    "ata": "2026-11-18T18:51:40.459642+00:00",
-    "nor_at": "2026-11-18T19:11:40.459642+00:00",
-    "atb": "2026-11-19T02:01:40.459642+00:00",
-    "t0": "2026-11-19T04:51:40.459642+00:00",
+    "ata": "2026-11-25T04:01:32.224230+00:00",
+    "nor_at": "2026-11-25T04:21:32.224230+00:00",
+    "atb": "2026-11-25T11:11:32.224230+00:00",
+    "t0": "2026-11-25T14:01:32.224230+00:00",
     "t1": null,
     "atd": null
   },
@@ -306,13 +306,13 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   },
   "billing_basis": {
     "validity_days": 15,
-    "valid_from": "2026-11-19T13:51:40.477003+00:00",
-    "valid_until": "2026-12-04T13:51:40.470583+00:00",
-    "arrived_at": "2026-11-18T18:51:40.459642+00:00",
+    "valid_from": "2026-11-25T23:01:32.235079+00:00",
+    "valid_until": "2026-12-10T23:01:32.231817+00:00",
+    "arrived_at": "2026-11-25T04:01:32.224230+00:00",
     "departed_at": null,
     "closed_at": null,
     "expired_at": null,
-    "hours_in_port": 19.0,
+    "hours_in_port": 19.1,
     "overrun_hours": null
   },
   "linked_call": null,
@@ -335,7 +335,7 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
         "M1"
       ],
       "status": "CURRENT",
-      "atb": "2026-11-19T02:01:40.459642+00:00",
+      "atb": "2026-11-25T11:11:32.224230+00:00",
       "atd": null
     }
   ],
@@ -438,7 +438,7 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   "joint": false,
   "nature": "R",
   "blocking": true,
-  "due_at": "2026-11-19T13:51:40.477003+00:00",
+  "due_at": "2026-11-25T23:01:32.235079+00:00",
   "timing": "à la nomination",
   "status": "DONE",
   "alert_level": "NONE",
@@ -449,7 +449,7 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   "ad_hoc": false,
   "green_light": false,
   "requested_at_creation": false,
-  "completed_at": "2026-11-19T13:51:40.560377+00:00",
+  "completed_at": "2026-11-25T23:01:32.285245+00:00",
   "completed_role": "AGE",
   "na_reason": "",
   "signed_roles": []
@@ -463,8 +463,8 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   "id": 1,
   "type": "GREEN_LIGHT",
   "label": "Feu vert / escale acceptée",
-  "declared_at": "2026-11-19T13:51:40.876154+00:00",
-  "recorded_at": "2026-11-19T13:51:40.898652+00:00",
+  "declared_at": "2026-11-25T23:01:32.547703+00:00",
+  "recorded_at": "2026-11-25T23:01:32.571495+00:00",
   "device_recorded_at": null,
   "deferred": false,
   "source": "SYSTEM",
@@ -495,11 +495,11 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   "confidentiality": "N1",
   "requester_role": "AGE",
   "data": {},
-  "submitted_at": "2026-11-19T13:51:40.679310+00:00",
-  "due_at": "2026-11-20T01:51:40.679310+00:00",
+  "submitted_at": "2026-11-25T23:01:32.369730+00:00",
+  "due_at": "2026-11-26T11:01:32.369730+00:00",
   "decision": "APPROVED",
   "decision_role": "CAP",
-  "decided_at": "2026-11-19T13:51:40.876154+00:00",
+  "decided_at": "2026-11-25T23:01:32.547703+00:00",
   "conditions": "",
   "decision_roles": [
     "CAP"
@@ -508,9 +508,9 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   "provider": null,
   "authorization": {
     "number": "AUT-TGLFW-2026-000002",
-    "valid_from": "2026-11-19T13:51:40.876154+00:00",
-    "valid_until": "2026-11-26T13:51:40.876154+00:00",
-    "verification_code": "ZSW69NC2QS",
+    "valid_from": "2026-11-25T23:01:32.547703+00:00",
+    "valid_until": "2026-12-02T23:01:32.547703+00:00",
+    "verification_code": "MJ2Y2ACCYW",
     "berth": null,
     "cancelled": false
   }
@@ -530,7 +530,7 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
   "confidentiality": "N2",
   "issuer_role": "AGE",
   "issuer": "Agent maritime TGLFW — Agence maritime (démo)",
-  "issued_at": "2026-11-19T13:51:40.573749+00:00",
+  "issued_at": "2026-11-25T23:01:32.296770+00:00",
   "sha256": "1694e51d6b03cfba0e2b736cf7759364a7d7679d11417afc8a5cc713abaef106",
   "size": 975,
   "mime_type": "application/pdf",
@@ -554,19 +554,19 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
     "SHIP": {
       "value": "32000.000",
       "by": "Capt. Demo — Capitaine (MT ATLANTIC DEMO)",
-      "at": "2026-11-19T13:51:42.664697+00:00",
+      "at": "2026-11-25T23:01:34.191799+00:00",
       "deferred": false
     },
     "SHORE": {
       "value": "32000.000",
       "by": "Opérateur terminal TGLFW — Terminal pétrolier (démo)",
-      "at": "2026-11-19T13:51:42.682355+00:00",
+      "at": "2026-11-25T23:01:34.204992+00:00",
       "deferred": false
     },
     "SURVEYOR": {
       "value": "32000.000",
       "by": "Expert surveyor TGLFW — Surveyor et laboratoire (démo)",
-      "at": "2026-11-19T13:51:42.698870+00:00",
+      "at": "2026-11-25T23:01:34.217331+00:00",
       "deferred": false
     }
   },
@@ -608,14 +608,14 @@ Le schéma OpenAPI 3 complet est servi par `/api/schema/` (documentation navigab
 {
   "id": 1,
   "reference": "DSP-TGLFW-2026-00001",
-  "subject": "Interruption — début — 19/11/2026 08:51 UTC",
+  "subject": "Interruption — début — 25/11/2026 18:01 UTC",
   "target": "MILESTONE",
   "target_id": 19,
   "status": "ANSWERED",
   "opened_role": "NAV",
   "opened_by": "Capt. Demo — Capitaine (MT ATLANTIC DEMO)",
   "counterpart_role": "TER",
-  "opened_at": "2026-11-19T13:51:42.629523+00:00",
+  "opened_at": "2026-11-25T23:01:34.162520+00:00",
   "closed_at": null,
   "automatic": false
 }

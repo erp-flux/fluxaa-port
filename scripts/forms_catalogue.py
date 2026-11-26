@@ -36,6 +36,9 @@ for code, label, members in forms.grouped(list(forms.FORMS.values())):
     print(f"| **{code}** | **{label[lang]}** ({len(members)}) | | | | | | |")
     for f in members:
         signers = ", ".join(f"{role} ({lbl[lang]})" for role, lbl in f.signers)
+        if f.signers_from is not None:  # the block follows what is typed (1.10): the issuer, then the party it is addressed to
+            signers = ("l'émetteur (Expéditeur), la partie destinataire choisie (Destinataire — reçu) — 1.10" if lang == 0
+                       else "its issuer (Issuer), the chosen recipient party (Recipient — received) — 1.10")
         answers = ", ".join(f"`{a}`" for a in f.answers) or "—"
         print(f"| `{f.code}` | {f.title[lang]}" + (f" — {f.purpose[lang]}" if f.purpose else "") +
               f" | {f.standard[lang]} | {', '.join(sorted(f.roles))} | {signers} | {answers} | `{f.document_type}` {labels[f.document_type][lang]} | {offered(f)} |")

@@ -333,3 +333,64 @@ def test_the_tariff_is_read_in_words_and_its_figures_as_the_language_writes_them
             assert services.short(value) == english
         with translation.override("fr"):
             assert services.short(value) == french
+
+
+# ------------------------------------------------------------------------------------------------ the validity in the bill
+@pytest.mark.django_db
+def test_the_validity_fixed_at_the_announcement_is_a_basis_of_the_bill(world, client):
+    """The number of days fixed when the call is announced (EXG-R-02) is billed by the tariff lines that ask for it
+    (v1.10): the days reserved are due whether the call closes before their end or not, and the days begun beyond
+    them are charged apart. The pro forma, the billing facts and the API carry them."""
+    tariff(world)
+    for order, (code, label, basis, rate) in enumerate([("AN-01", "Announcement fee", "VAL_DAY", "25"), ("AN-02", "Reservation dues", "GT_VAL", "0.001"),
+                                                        ("AN-03", "Overrun of the validity", "OVR_DAY", "150")], start=90):
+        TariffItem.objects.create(port=world.port, code=code, section="PORT_DUES", label_fr=label, label_en=label, basis=basis, rate=Decimal(rate), order=order)
+    first, _second = past_calls(world)  # departed 40 h after its arrival, weeks before the end of its validity
+    days = first.validity_days
+    assert days == world.port.default_validity_days and first.valid_until is not None
+    data = services.proforma(first)
+    amounts = {row["item"].code: row["amount"] for row in data["lines"]}
+    assert amounts["AN-01"] == Decimal(25 * days) and amounts["AN-02"] == Decimal("29.50") * days
+    # closed within its validity: the days reserved are due all the same; nothing is due beyond them, and nothing is "missing"
+    assert "AN-03" not in amounts and "AN-03" not in {m["item"].code for m in data["missing"]}
+    assert next(r for r in data["lines"] if r["item"].code == "AN-01")["reading"] == f"{days} day(s) of validity"
+    assert data["quantities"]["validity_days"] == days and data["quantities"]["overrun_days"] == 0
+    # the same call 30 h beyond its validity: two days begun are due
+    PortCall.objects.filter(pk=first.pk).update(valid_until=first.atd - timedelta(hours=30))
+    late = PortCall.objects.get(pk=first.pk)
+    assert late.billing_basis()["overrun_hours"] == 30.0
+    overrun = next(r for r in services.proforma(late)["lines"] if r["item"].code == "AN-03")
+    assert overrun["amount"] == Decimal("300.00") and overrun["reading"] == "2 day(s) beyond the validity" and overrun["basis"] == "Per day beyond the validity of the announcement"
+    assert next(r for r in services.proforma(late)["lines"] if r["item"].code == "AN-01")["amount"] == Decimal(25 * days)  # the days reserved, unchanged
+    # the pro forma and the tariff say it in words
+    login(client, world, "AGE")
+    html = client.get(f"/escales/{first.pk}/proforma/").content.decode()
+    assert "Validity of the announcement (days)" in html and "Beyond the validity (days)" in html and "2 day(s) beyond the validity" in html
+    assert "Per day of validity of the announcement" in client.get("/finances/bareme/").content.decode()
+    client.logout()
+
+
+@pytest.mark.django_db
+def test_the_billing_facts_carry_the_validity_and_what_ran_beyond_it(world, client):
+    from rest_framework.authtoken.models import Token
+
+    from apps.registry.services.context import port_actor
+    from apps.reporting import core as reports
+
+    from .test_backlog19 import departed_call
+
+    call = departed_call(world)
+    PortCall.objects.filter(pk=call.pk).update(valid_until=call.atd - timedelta(hours=12))
+    call.refresh_from_db()
+    params = reports.parse_params(world.port, {"from": (timezone.localdate() - timedelta(days=30)).isoformat(), "to": timezone.localdate().isoformat()})
+    report = reports.build("RPT_BILLING", port_actor(world.users["CAP"]), params)
+    table = report["sections"][1]
+    row = dict(zip([str(c["label"]) for c in table["columns"]], table["rows"][0]))
+    assert row["Validity of the announcement (days)"] == call.validity_days and row["Beyond the validity (h)"] == 12.0 and row["Valid until"]
+    figures = {k["label"]: k["value"] for k in report["sections"][0]["kpis"]}
+    assert figures["Days of validity announced, total"] == call.validity_days and figures["Calls beyond their validity"] == 1
+    assert any("The validity is the number of days fixed when the call was announced" in str(n) for n in report["sections"][-1]["paragraphs"])
+    token, _created = Token.objects.get_or_create(user=world.users["DIR"])
+    item = client.get("/api/v1/billing-facts/", HTTP_AUTHORIZATION=f"Bearer {token.key}").json()["calls"][0]
+    assert item["validity_days"] == call.validity_days and item["overrun_hours"] == 12.0 and item["closed_within_validity"] is False
+    assert item["valid_until"].endswith("Z") and item["valid_from"].endswith("Z")

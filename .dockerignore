@@ -30,6 +30,3 @@ staticfiles
 COMPTES-DEMO.txt
 deploy/windows/*.log
 deploy/docker-compose.ports.yml
-
-# Versions alternatives
-v1/

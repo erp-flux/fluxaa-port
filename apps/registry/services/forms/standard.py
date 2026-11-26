@@ -9,7 +9,75 @@ from decimal import Decimal
 from ...labels import stop_side_paper
 from ...models import PortCall
 from ..reports import interruptions, time_sheet
-from .core import F, Form, _m, _mt, _operation, _party, _register, _where, checklist, dt, fields, table, text
+from . import calc
+from .core import (
+    YES_NO,
+    Col,
+    F,
+    Form,
+    _m,
+    _mt,
+    _operation,
+    _party,
+    _register,
+    _where,
+    checklist,
+    dt,
+    fields,
+    table,
+    text,
+)
+
+# ------------------------------------------------------------------------------------------------ lists (v1.10)
+# What the on-line form offers in a list: (code kept, French, English). A closed list is a choice; an open one only
+# suggests — the person writes what the list does not hold.
+SIDES = [("SHIP", "navire", "ship"), ("SHORE", "terre", "shore"), ("THIRD", "tiers", "third party"), ("WEATHER", "météo", "weather")]
+NOR_ANSWERS = [("ACCEPTED", "acceptée", "accepted"), ("RESERVE", "acceptée sous réserve", "accepted under reserve"),
+               ("REJECTED", "refusée", "rejected"), ("RECEIVED", "reçue, sans acceptation", "received, not accepted")]
+GAUGING_KINDS = [("INITIAL", "jaugeage initial", "initial gauging"), ("FINAL", "jaugeage final", "final gauging"),
+                 ("OBQ", "OBQ — quantité à bord avant chargement", "OBQ — on-board quantity before loading"),
+                 ("ROB", "ROB — reste à bord après déchargement", "ROB — remaining on board after discharge")]
+GAUGING_METHODS = [("UTI", "ruban UTI (creux, température, interface)", "UTI tape (ullage, temperature, interface)"),
+                   ("TAPE", "ruban de jauge et pâte à eau", "gauging tape and water-finding paste"),
+                   ("RADAR", "jaugeur radar du navire", "ship's radar gauges"), ("ATG", "téléjaugeage du bac (ATG)", "automatic tank gauging (ATG)"),
+                   ("METER", "compteur", "flow meter")]
+# The tables of the volume correction factor the gauging reports may compute with (ASTM D1250-80 / API MPMS 11.1):
+# nothing is computed until the issuer names the table — a crude oil is not corrected like a gas oil.
+VCF_TABLES = [("54B", "table 54B — produits raffinés (essences, kérosènes, gazoles, fiouls)", "table 54B — refined products (gasolines, kerosenes, gas oils, fuel oils)"),
+              ("54A", "table 54A — pétroles bruts", "table 54A — crude oils")]
+CONNECTION_TYPES = [("HOSE", "flexibles", "hoses"), ("ARM", "bras de chargement", "loading arms"), ("BOTH", "flexibles et bras", "hoses and arms")]
+ACTIVITIES = [(str(code), fr, en) for code, (fr, en) in enumerate([
+    ("Libre pratique accordée", "Free pratique granted"), ("Formalités douane et immigration", "Customs and immigration formalities"),
+    ("Attente de poste", "Waiting for berth"), ("Attente de marée", "Waiting for tide"), ("Attente pilote / remorqueurs", "Waiting for pilot / tugs"),
+    ("Inspection des citernes / cales", "Tank / hold inspection"), ("Jaugeage initial", "Initial gauging"), ("Échantillonnage", "Sampling"),
+    ("Attente des résultats d'analyse", "Awaiting analysis results"), ("Jaugeage final", "Final gauging"),
+    ("Ballastage / déballastage", "Ballasting / deballasting"), ("Assèchement / stripping", "Stripping"), ("Soufflage des lignes", "Line blowing"),
+    ("Changement de poste (shifting)", "Shifting"), ("Soutage", "Bunkering"), ("Avitaillement / relève d'équipage", "Stores / crew change"),
+    ("Mauvais temps", "Bad weather"), ("Calcul et signature des documents", "Documents calculation and signature"),
+])]
+PROTEST_SUBJECTS = [(str(code), fr, en) for code, (fr, en) in enumerate([
+    ("Retard à l'accostage — attente de poste", "Berthing delay — waiting for berth"),
+    ("Arrêt des opérations", "Stoppage of the operations"), ("Débit de pompage insuffisant", "Slow pumping rate"),
+    ("Écart de quantité bord / terre", "Ship / shore quantity difference"), ("Manquant au déchargement", "Short outturn"),
+    ("Qualité hors spécification", "Off-specification quality"), ("Eau libre constatée", "Free water found"),
+    ("Refus de signer ou signature sous réserve", "Refusal to sign or signature under reserve"),
+    ("Documents non remis à bord", "Documents not delivered on board"), ("Pression au collecteur limitée", "Restricted manifold pressure"),
+    ("Avarie ou dommage constaté", "Damage observed"), ("Retard au départ", "Delay on departure"),
+])]
+
+
+def _minutes(delta) -> int:
+    return int(round(delta.total_seconds() / 60))
+
+
+def _hours_of(minutes: int) -> Decimal:
+    return Decimal(minutes) / Decimal(60)
+
+
+def _cause_choices(call: PortCall) -> list:
+    from ...models import InterruptionCause
+
+    return [(c.code, c.label_fr, c.label_en) for c in InterruptionCause.objects.filter(port=call.port, is_active=True).order_by("order", "code")]
 
 
 def build_nor(call: PortCall) -> list[dict]:
@@ -36,7 +104,7 @@ def build_nor(call: PortCall) -> list[dict]:
             F("Remise par", "Tendered by", nor.emitter_label if nor else None, source="jalon NOR_TENDERED.emitter_label"),
             F("Destinataires", "Addressed to", ", ".join(filter(None, [_party(call, "TER"), _party(call, "COM")])) or None, wide=True, source="CallParty TER et COM actives (Organization.name)"),
         ]),
-        text(("Déclaration", "Statement"), [
+        text(("Déclaration", "Statement"), name="statement", paragraphs=[
             ("Je soussigné, capitaine du navire ci-dessus, vous informe que le navire est arrivé au port et se trouve, à tous égards, "
              "prêt à commencer les opérations de " + op_fr + " conformément aux termes de la charte-partie.",
              "I, the undersigned master of the above vessel, hereby give notice that the vessel has arrived at the port and is in "
@@ -45,8 +113,8 @@ def build_nor(call: PortCall) -> list[dict]:
              "Laytime counts in accordance with the charter-party. Time of receipt and the recipient's remarks below."),
         ]),
         fields(("Accusé de réception", "Acknowledgement of receipt"), [
-            F("Reçue le (date, heure)", "Received on (date, time)"),
-            F("Acceptée / acceptée sous réserve", "Accepted / accepted under reserve"),
+            F("Reçue le (date, heure)", "Received on (date, time)", kind="datetime"),
+            F("Acceptée / acceptée sous réserve", "Accepted / accepted under reserve", kind="choice", choices=NOR_ANSWERS),
             F("Observations", "Remarks", wide=True),
         ]),
     ]
@@ -108,7 +176,8 @@ def build_time_sheet(call: PortCall) -> list[dict]:
         F("Négociant (trader)", "Trader", _party_kind(call, "COM", ("TRADER", "CHARTERER", "SHIPPER", "RECEIVER")) or _party(call, "COM"), source="CallParty COM (kind TRADER / CHARTERER / SHIPPER / RECEIVER)"),
         F("Agent", "Agent", str(call.agency), source="PortCall.agency"), F("Inspecteur", "Surveyor", _party(call, "INS"), source="CallParty INS active"),
         F("Subrécargue", "Supercargo", _party_kind(call, "COM", ("SUPERCARGO", "SUPERINTENDENT")), source="CallParty COM (kind SUPERCARGO / SUPERINTENDENT)"),
-        F("Déplacement (t)", "Displacement (t)"), F("Tirant d'eau à l'arrivée (m)", "Draft — arrival (m)"), F("Tirant d'eau au départ (m)", "Draft — departure (m)"),
+        F("Déplacement (t)", "Displacement (t)", kind="number"), F("Tirant d'eau à l'arrivée (m)", "Draft — arrival (m)", kind="number"),
+        F("Tirant d'eau au départ (m)", "Draft — departure (m)", kind="number"),
         F("Produit 1", "Product 1", products[0] or None, source="Measurement.product, sinon PortCall.product"),
         F("Produit 2", "Product 2", products[1] if len(products) > 1 else None, source="Measurement.product"),
         F("Produit 3", "Product 3", products[2] if len(products) > 2 else None, source="Measurement.product"),
@@ -143,29 +212,28 @@ def build_time_sheet(call: PortCall) -> list[dict]:
                      f"{fr} / {en}", " ; ".join(remarks) or None])
     all_fast, last_line = _m(call, "ALL_FAST") or _m(call, "STS_ALONGSIDE"), _m(call, "LAST_LINE") or _m(call, "STS_SEPARATED")
     alongside = (last_line.declared_at - all_fast.declared_at) if all_fast and last_line else None
-    rows.append(["", None, None, _h(alongside), "Temps total à quai / Total time alongside", "ALL_FAST → LAST_LINE"])
     stops = interruptions(call)
     stop_rows = []
-    counted_total = Decimal("0")
-    counted_shore = Decimal("0")
+    # the totals of the registry, counted like the document counts them (v1.10): on the hours and minutes printed
+    # in the rows — the computations of the on-line form then find the same figures, to the minute
+    counted_minutes = shore_minutes = 0
     for n, row in enumerate(stops, start=1):
         duration = (row["end"].declared_at - row["start"].declared_at) if row["end"] else None
         counted = _h(duration) if duration is not None and row["established"] else None
         if duration is not None and row["established"]:
-            counted_total += Decimal(duration.total_seconds()) / Decimal("3600")
+            counted_minutes += _minutes(duration)
             if row["attribution"] == "SHORE":
-                counted_shore += Decimal(duration.total_seconds()) / Decimal("3600")
+                shore_minutes += _minutes(duration)
         description = (f"{row['cause'].label_fr} / {row['cause'].label_en}" if row["cause"] else "—")
         if row["start"].cause_reason:
             description += f" — {row['start'].cause_reason}"
         description += f" ({row['start'].emitter_label}" + ("" if row["established"] else " ; contestée ou tacite / contested or tacit") + ")"
         stop_rows.append([str(n), dt(row["start"].declared_at), dt(row["end"].declared_at) if row["end"] else None, _h(duration),
                           counted, stop_side_paper(row["attribution"]), description])
-    stop_rows.append(["", None, None, None, f"{counted_total:.2f} h", "", "Total des retards comptés / Total delays counted — "
-                      f"dont imputables à terre / of which attributable to shore : {counted_shore:.2f} h"])
+    counted_total, counted_shore = _hours_of(counted_minutes), _hours_of(shore_minutes)
     t0, t1 = call.t0, call.t1
-    gross = (t1 - t0) if t0 and t1 else None
-    net_h = (Decimal(gross.total_seconds()) / Decimal("3600") - counted_total) if gross is not None else None
+    gross = (t1.replace(second=0, microsecond=0) - t0.replace(second=0, microsecond=0)) if t0 and t1 else None
+    net_h = (_hours_of(_minutes(gross)) - counted_total) if gross is not None else None
     from ..measurements import pumping_summary
 
     pumping = pumping_summary(call)
@@ -188,23 +256,39 @@ def build_time_sheet(call: PortCall) -> list[dict]:
     return [
         general,
         table(("B · Activités standard", "B · Standard activities"),
-              [("N°", "No."), ("Du", "From"), ("Au", "To"), ("Durée", "Elapsed"), ("Opération", "Operation"), ("Observations", "Comments / remarks")],
-              rows, source="jalons du registre (declared_at, emitter_label) et contresignatures ; durée = au − du"),
+              [Col("N°", "No.", name="n", kind="number", decimals=0, calc="add(ifblank(prev.n, 0), 1)", always=True),
+               Col("Du", "From", name="start", kind="datetime"), Col("Au", "To", name="end", kind="datetime"),
+               Col("Durée", "Elapsed", name="elapsed", kind="duration", calc="elapsed(start, end)"),
+               Col("Opération", "Operation", kind="choice", open=True, choices=ACTIVITIES), ("Observations", "Comments / remarks")],
+              rows, name="activities", model=False, footer=[["", None, None, _h(alongside), "Temps total à quai / Total time alongside", "ALL_FAST → LAST_LINE"]],
+              source="jalons du registre (declared_at, emitter_label) et contresignatures ; durée = au − du, calculée pour les lignes ajoutées",
+              note=("Les activités standard viennent du registre. Une activité ajoutée par l'émetteur (inspection, échantillonnage, attente…) prend la suite, numérotée et sa durée calculée ; elle est marquée sur le document comme absente du registre.",
+                    "The standard activities come from the registry. An activity added by the issuer (inspection, sampling, waiting…) follows them, numbered and its duration computed; the document marks it as absent from the registry.")),
         table(("C · Activités non standard et arrêts", "C · Non-standard activities and stoppages"),
-              [("N°", "No."), ("Du", "From"), ("Au", "To"), ("Durée", "Elapsed"), ("Retard compté", "Delay counted"), ("Imputable à", "Attributable to"), ("Description", "Description")],
-              stop_rows, blank_rows=2,
-              source="reports.interruptions : jalons INTERRUPTION_START/END, InterruptionCause.attributable_to ; retard compté = durée des interruptions à cause établie contradictoirement",
-              note=("Le retard compté est pré-rempli pour les interruptions dont la cause est établie contradictoirement ; une interruption contestée ou tacite est laissée à l'appréciation des signataires.",
-                    "The delay counted is pre-filled for the stoppages whose cause is established contradictorily; a contested or tacit stoppage is left to the signatories.")),
+              [Col("N°", "No.", name="n", kind="number", decimals=0, calc="add(ifblank(prev.n, 0), 1)", always=True),
+               Col("Du", "From", name="start", kind="datetime"), Col("Au", "To", name="end", kind="datetime"),
+               Col("Durée", "Elapsed", name="elapsed", kind="duration", calc="elapsed(start, end)", total="sum"),
+               Col("Retard compté", "Delay counted", name="counted", kind="duration", total="sum"),
+               Col("Imputable à", "Attributable to", name="side", kind="choice", choices=SIDES),
+               Col("Description", "Description", kind="choice", open=True, choices=_cause_choices(call))],
+              stop_rows, blank_rows=2, name="stops", order_by="start", fed=True, model=False,
+              source="reports.interruptions : jalons INTERRUPTION_START/END, InterruptionCause.attributable_to ; retard compté = durée des interruptions à cause établie contradictoirement ; durée et totaux calculés",
+              note=("Le retard compté est pré-rempli pour les interruptions dont la cause est établie contradictoirement ; une interruption contestée ou tacite est laissée à l'appréciation des signataires. Les lignes suivent l'ordre des heures ; la durée et les totaux sont calculés.",
+                    "The delay counted is pre-filled for the stoppages whose cause is established contradictorily; a contested or tacit stoppage is left to the signatories. The rows follow the order of the times; the duration and the totals are computed.")),
         table(("D · Quantités et performance", "D · Quantities and performance"),
               [("Produit", "Product"), ("Quantité B/L", "B/L quantity"), ("Quantité bord", "Ship quantity"), ("Quantité terre", "Shore quantity"),
                ("Débit moyen", "Average rate"), ("Débit requis", "Required rate"), ("Pression moyenne", "Average pressure")],
               perf_rows, source="Measurement BL / FINAL (valeurs bord et terre), débit moyen = quantité terre ÷ temps net, débit requis = quantité ÷ temps de pompage prévu, pression = journal de pompage"),
         fields(("E · Récapitulatif des temps", "E · Time summary"), [
-            F("Début de l'opération", "Operation started", dt(t0), source="PortCall.t0"), F("Fin de l'opération", "Operation completed", dt(t1), source="PortCall.t1"),
+            F("Début de l'opération", "Operation started", dt(t0), source="PortCall.t0", name="t0", kind="datetime"),
+            F("Fin de l'opération", "Operation completed", dt(t1), source="PortCall.t1", name="t1", kind="datetime"),
             F("Temps total à quai", "Total time alongside", _h(alongside), source="ALL_FAST → LAST_LINE"),
-            F("Total des retards comptés", "Total delays counted", f"{counted_total:.2f} h", source="section C"),
-            F("Temps net d'opération", "Total net operating time", f"{net_h:.2f} h" if net_h is not None else None, source="(T1 − T0) − retards comptés"),
+            F("Total des retards comptés (h)", "Total delays counted (h)", calc.fmt(counted_total, "number", 2), source="section C : somme des retards comptés",
+              name="counted", kind="number", decimals=2, calc="ifblank(hours(sum(stops.counted)), 0)"),
+            F("dont imputables à terre (h)", "of which attributable to shore (h)", calc.fmt(counted_shore, "number", 2), source="section C : retards comptés imputables à terre",
+              kind="number", decimals=2, calc="ifblank(hours(sumif(stops.counted, stops.side, 'SHORE')), 0)"),
+            F("Temps net d'opération (h)", "Total net operating time (h)", calc.fmt(net_h, "number", 2) if net_h is not None else None, source="(fin − début de l'opération) − retards comptés",
+              kind="number", decimals=2, calc="sub(hours(elapsed(t0, t1)), counted)"),
             F("Temps de pompage prévu (h)", "Planned pump time (h)", str(call.planned_pump_hours) if call.planned_pump_hours is not None else None, source="PortCall.planned_pump_hours"),
             F("Attente en rade", "Waiting at anchorage", f"{sheet['waiting_h']:.2f} h" if sheet.get("waiting_h") is not None else None, source="reports.time_sheet : ATB − ATA"),
             F("Validité de l'annonce (facturation)", "Validity of the announcement (billing)",
@@ -220,6 +304,44 @@ def build_time_sheet(call: PortCall) -> list[dict]:
     ]
 
 
+def _sheet_fields(sheet, shore: bool) -> list:
+    """The header of a pumping sheet — the registry's when *sheet* is one, else places to type. The fields of the
+    shore sheet are named: the rows a person adds to the log are computed with its calibration, as the terminal
+    logs do (v1.10) — moved = (dip − dip before) ÷ 1000 × m³ per metre, tonnes = m³ × density × VCF."""
+    def value(attribute):
+        v = getattr(sheet, attribute, None) if sheet is not None else None
+        return str(v) if v is not None else None
+
+    def name(n):
+        return n if shore else ""
+
+    tons_per_metre = sheet.tons_per_metre if sheet is not None else None
+    return [
+        F("Citerne / bac", "Tank", (sheet.tank or None) if sheet is not None else None, source="PumpingLogSheet.tank"),
+        F("Produit", "Product", (sheet.product or None) if sheet is not None else None, source="PumpingLogSheet.product"),
+        F("Niveau de départ (mm)", "Start dip (mm)", value("start_level_mm"), source="PumpingLogSheet.start_level_mm", name=name("start_dip"), kind="number"),
+        F("Niveau d'arrêt prévu (mm)", "Expected stop dip (mm)", value("expected_stop_level_mm"), source="PumpingLogSheet.expected_stop_level_mm", kind="number"),
+        F("Quantité par mètre (m³/m)", "Quantity per metre (m³/m)", value("m3_per_metre"), source="PumpingLogSheet.m3_per_metre", name=name("m3_per_m"), kind="number"),
+        F("Densité (t/m³)", "Density (t/m³)", value("density"), source="PumpingLogSheet.density", name=name("density"), kind="number"),
+        F("VCF", "VCF", value("vcf"), source="PumpingLogSheet.vcf", name=name("vcf"), kind="number"),
+        F("Tonnes par mètre", "Tons per metre", f"{tons_per_metre:.3f}" if tons_per_metre is not None else None, source="m³/m × densité × VCF",
+          kind="number", decimals=3, calc="mul(m3_per_m, density, ifblank(vcf, 1))" if shore else ""),
+        F("Quantité prévue (m³)", "Planned quantity (m³)", value("planned_quantity_m3"), source="PumpingLogSheet.planned_quantity_m3", name=name("planned_m3"), kind="number"),
+        F("Quantité prévue (t)", "Planned quantity (t)", value("planned_quantity_mt"), source="PumpingLogSheet.planned_quantity_mt, sinon m³ × densité × VCF",
+          name=name("planned_t"), kind="number", decimals=3, free=True, calc="mul(planned_m3, density, ifblank(vcf, 1))" if shore else ""),
+        F("Débit / pression attendus", "Expected rate / pressure",
+          (" / ".join(f"{v} {u}" for v, u in ((sheet.expected_rate_m3h, "m³/h"), (sheet.expected_pressure_bar, "bar")) if v is not None) or None) if sheet is not None else None,
+          source="PumpingLogSheet.expected_rate_m3h, expected_pressure_bar"),
+        F("Début / fin estimés", "Estimated start / completion",
+          (" → ".join(dt(v) for v in (sheet.estimated_start, sheet.estimated_completion) if v) or None) if sheet is not None else None,
+          source="PumpingLogSheet.estimated_start, estimated_completion"),
+        F("Niveau d'arrêt réel (mm) / volume final (m³)", "Actual stop dip (mm) / final volume (m³)",
+          (" / ".join(str(v) for v in (sheet.actual_stop_level_mm, sheet.final_volume_m3) if v is not None) or None) if sheet is not None else None,
+          source="PumpingLogSheet.actual_stop_level_mm, final_volume_m3"),
+        F("Ouverte par", "Opened by", sheet.opened_label if sheet is not None else None, source="PumpingLogSheet.opened_label"),
+    ]
+
+
 def build_pumping_log(call: PortCall) -> list[dict]:
     """The pumping log of the call as the terminal logs print it (EXG-Q-01): one header per sheet (ship, shore),
     the hourly readings of both sides beside each other, the deviation in m³ and in %, the completion."""
@@ -228,25 +350,19 @@ def build_pumping_log(call: PortCall) -> list[dict]:
     sections = []
     summary = pumping_summary(call)
     for side, fr, en in (("SHORE", "Terre — bac récepteur / livreur", "Shore — receiving / delivering tank"), ("SHIP", "Bord — citernes", "Ship — cargo tanks")):
-        for sheet in summary[side]["sheets"]:
-            sections.append(fields((f"Feuille {fr}", f"Sheet {en}"), [
-                F("Citerne / bac", "Tank", sheet.tank or None, source="PumpingLogSheet.tank"), F("Produit", "Product", sheet.product or None, source="PumpingLogSheet.product"),
-                F("Niveau de départ (mm)", "Start dip (mm)", str(sheet.start_level_mm) if sheet.start_level_mm is not None else None, source="PumpingLogSheet.start_level_mm"),
-                F("Niveau d'arrêt prévu (mm)", "Expected stop dip (mm)", str(sheet.expected_stop_level_mm) if sheet.expected_stop_level_mm is not None else None, source="PumpingLogSheet.expected_stop_level_mm"),
-                F("Quantité par mètre (m³/m)", "Quantity per metre (m³/m)", str(sheet.m3_per_metre) if sheet.m3_per_metre is not None else None, source="PumpingLogSheet.m3_per_metre"),
-                F("Densité (t/m³) / VCF", "Density (t/m³) / VCF", " / ".join(str(v) for v in (sheet.density, sheet.vcf) if v is not None) or None, source="PumpingLogSheet.density, vcf"),
-                F("Tonnes par mètre", "Tons per metre", f"{sheet.tons_per_metre:.3f}" if sheet.tons_per_metre is not None else None, source="m³/m × densité × VCF"),
-                F("Quantité prévue (m³ / t)", "Planned quantity (m³ / t)", " / ".join(str(v) for v in (sheet.planned_quantity_m3, sheet.planned_quantity_mt) if v is not None) or None, source="PumpingLogSheet.planned_quantity_m3, planned_quantity_mt"),
-                F("Débit / pression attendus", "Expected rate / pressure", " / ".join(f"{v} {u}" for v, u in ((sheet.expected_rate_m3h, "m³/h"), (sheet.expected_pressure_bar, "bar")) if v is not None) or None, source="PumpingLogSheet.expected_rate_m3h, expected_pressure_bar"),
-                F("Début / fin estimés", "Estimated start / completion", " → ".join(dt(v) for v in (sheet.estimated_start, sheet.estimated_completion) if v) or None, source="PumpingLogSheet.estimated_start, estimated_completion"),
-                F("Niveau d'arrêt réel (mm) / volume final (m³)", "Actual stop dip (mm) / final volume (m³)", " / ".join(str(v) for v in (sheet.actual_stop_level_mm, sheet.final_volume_m3) if v is not None) or None, source="PumpingLogSheet.actual_stop_level_mm, final_volume_m3"),
-                F("Ouverte par", "Opened by", sheet.opened_label, source="PumpingLogSheet.opened_label"),
-            ]))
+        sheets = summary[side]["sheets"]
+        for sheet in sheets:
+            sections.append(fields((f"Feuille {fr}", f"Sheet {en}"), _sheet_fields(sheet, side == "SHORE")))
+        if side == "SHORE" and not sheets:
+            # no sheet of the shore in the registry: its header is typed on the document, and computes the rows added
+            sections.append(fields((f"Feuille {fr}", f"Sheet {en}"), _sheet_fields(None, True),
+                                   note=("Aucune feuille terre n'est ouverte au registre : le bac, son niveau de départ, son barème (m³ par mètre), la densité et le VCF se saisissent ici, et les lignes ajoutées au journal sont calculées avec eux.",
+                                         "No shore sheet is open in the registry: the tank, its start dip, its calibration (m³ per metre), the density and the VCF are typed here, and the rows added to the log are computed with them.")))
     rows = []
     for row in compare_sides(call):
         shore, ship = row["shore"], row["ship"]
         rows.append([
-            f"{row['at']:%d/%m %H:%M}",
+            row["at"],  # a moment: printed dd/mm hh:mm as before, read by the computations of the rows added (v1.10)
             str(shore.manifold_pressure_bar) if shore is not None and shore.manifold_pressure_bar is not None else None,
             str(shore.level_mm) if shore is not None and shore.level_mm is not None else None,
             str(shore.hourly_m3) if shore is not None and shore.hourly_m3 is not None else None,
@@ -262,19 +378,74 @@ def build_pumping_log(call: PortCall) -> list[dict]:
         ])
     tolerance = call.port.quantity_tolerance_pct
     sections.append(table(("Relevés horaires — bord et terre", "Hourly readings — ship and shore"), [
-        ("Heure", "Time"), ("Pression terre (bar)", "Shore pressure (bar)"), ("Niveau terre (mm)", "Shore dip (mm)"), ("Reçu / livré terre (m³)", "Shore moved (m³)"),
-        ("Cumul terre (m³)", "Shore cumulated (m³)"), ("Cumul terre (t)", "Shore cumulated (t)"), ("Débit terre (m³/h)", "Shore rate (m³/h)"),
-        ("Livré / reçu bord (m³)", "Ship moved (m³)"), ("Cumul bord (m³)", "Ship cumulated (m³)"), ("Écart (m³)", "Deviation (m³)"),
-        ("Écart horaire (%)", "Hourly deviation (%)"), ("Écart cumulé (%)", "Cumulated deviation (%)"), ("Observations", "Remarks")],
-        rows, blank_rows=2 if not rows else 0, source="PumpingLogEntry des deux côtés appariés par heure (measurements.compare_sides) ; écart = terre − bord",
-        note=(f"Arrêter le transfert pour investigation si l'écart dépasse {tolerance} % (pratique des terminaux, tolérance du port) ; la plateforme signale, ne tranche pas.",
-              f"Stop the transfer for investigation if the deviation exceeds {tolerance}% (terminal practice, the port's tolerance); the platform flags, never decides.")))
+        Col("Heure", "Time", name="at", kind="datetime", short=True),
+        Col("Pression terre (bar)", "Shore pressure (bar)", name="shore_p", kind="number", total="avg", decimals=2),
+        Col("Niveau terre (mm)", "Shore dip (mm)", name="shore_dip", kind="number"),
+        # what the shore moved since its reading before: from the dip and the calibration of the tank when both are
+        # known (the first reading against the start dip of the sheet), else from the cumulated quantities
+        Col("Reçu / livré terre (m³)", "Shore moved (m³)", name="shore_moved", kind="number", decimals=3, free=True,
+            calc="ifblank(mul(div(abs(sub(shore_dip, ifblank(above.shore_dip, start_dip))), 1000), m3_per_m), sub(shore_cum, above.shore_cum))"),
+        Col("Cumul terre (m³)", "Shore cumulated (m³)", name="shore_cum", kind="number", decimals=3, total="last", free=True,
+            calc="add(ifblank(above.shore_cum, 0), shore_moved)"),
+        Col("Cumul terre (t)", "Shore cumulated (t)", name="shore_cum_t", kind="number", decimals=3, total="last", free=True,
+            calc="mul(shore_cum, density, ifblank(vcf, 1))"),
+        Col("Débit terre (m³/h)", "Shore rate (m³/h)", name="shore_rate", kind="number", decimals=2, total="avg", free=True,
+            calc="div(shore_moved, hours(elapsed(above.shore_cum.at, at)))"),
+        Col("Livré / reçu bord (m³)", "Ship moved (m³)", name="ship_moved", kind="number", decimals=3, free=True,
+            calc="sub(ship_cum, above.ship_cum)"),
+        Col("Cumul bord (m³)", "Ship cumulated (m³)", name="ship_cum", kind="number", decimals=3, total="last", free=True,
+            calc="add(ifblank(above.ship_cum, 0), ship_moved)"),
+        Col("Écart (m³)", "Deviation (m³)", name="dev", kind="number", decimals=3,
+            calc="sub(ifsame(above.shore_cum.at, above.ship_cum.at, shore_moved), ship_moved)"),
+        Col("Écart horaire (%)", "Hourly deviation (%)", kind="number", decimals=3, signed=True, suffix=" %", alert=tolerance,
+            calc="pct(ifsame(above.shore_cum.at, above.ship_cum.at, shore_moved), ship_moved)"),
+        Col("Écart cumulé (%)", "Cumulated deviation (%)", kind="number", decimals=3, signed=True, suffix=" %", alert=tolerance,
+            calc="pct(shore_cum, ship_cum)"),
+        ("Observations", "Remarks")],
+        rows, blank_rows=2 if not rows else 0, name="readings", order_by="at", fed=True, model=False,
+        source="PumpingLogEntry des deux côtés appariés par heure (measurements.compare_sides) ; écart = terre − bord ; sur les lignes ajoutées : quantité terre = (niveau − niveau précédent) ÷ 1000 × m³ par mètre de la feuille terre, sinon cumul − cumul du relevé précédent du même bord ; cumul = cumul précédent + quantité ; tonnes = m³ × densité × VCF ; débit = quantité ÷ temps écoulé depuis ce relevé ; écart horaire non calculé quand les deux bords ont pris leur relevé précédent sur des lignes différentes, écart cumulé toujours",
+        note=(f"Arrêter le transfert pour investigation si l'écart dépasse {tolerance} % (pratique des terminaux, tolérance du port) ; la plateforme signale (!), ne tranche pas. Sur une ligne ajoutée, saisir l'heure et le niveau du bac — ou les cumuls : la quantité reçue ou livrée, le cumul en m³ et en tonnes et le débit sont calculés avec le barème, la densité et le VCF de la feuille terre, depuis le relevé précédent du même bord ; une valeur saisie l'emporte. L'écart horaire ne compare pas des quantités de périodes différentes : quand les deux bords n'ont pas pris ensemble leur relevé précédent — après un relevé manqué —, il reste vide, et l'écart cumulé seul est comparé.",
+              f"Stop the transfer for investigation if the deviation exceeds {tolerance}% (terminal practice, the port's tolerance); the platform flags (!), never decides. On an added row, type the time and the dip of the tank — or the cumulated quantities: the quantity received or delivered, the cumulated m³ and tonnes and the rate are computed with the calibration, the density and the VCF of the shore sheet, since the previous reading of the same side; a typed value wins. The hourly deviation does not compare quantities of different periods: when the two sides did not take their previous readings together — after a skipped reading — it stays empty, and the cumulated deviation alone is compared.")))
+
+    def figure(value):
+        return calc.fmt(value, "number", 3) if value is not None else None
+
     sections.append(fields(("Totaux", "Totals"), [
-        F("Cumul terre (m³ / t)", "Shore cumulated (m³ / t)", " / ".join(str(v) for v in (summary["SHORE"]["cumulative_m3"], summary["SHORE"]["cumulative_mt"]) if v is not None) or None, source="dernier relevé terre"),
-        F("Cumul bord (m³ / t)", "Ship cumulated (m³ / t)", " / ".join(str(v) for v in (summary["SHIP"]["cumulative_m3"], summary["SHIP"]["cumulative_mt"]) if v is not None) or None, source="dernier relevé bord"),
-        F("Pression moyenne terre / bord (bar)", "Average pressure shore / ship (bar)", " / ".join(str(v) for v in (summary["SHORE"]["average_pressure_bar"], summary["SHIP"]["average_pressure_bar"]) if v is not None) or None, source="moyenne des relevés"),
-        F("Débit moyen terre / bord (m³/h)", "Average rate shore / ship (m³/h)", " / ".join(str(v) for v in (summary["SHORE"]["average_rate_m3h"], summary["SHIP"]["average_rate_m3h"]) if v is not None) or None, source="moyenne des relevés"),
-    ]))
+        F("Cumul terre (m³)", "Shore cumulated (m³)", figure(summary["SHORE"]["cumulative_m3"]), source="dernier relevé terre (registre et lignes ajoutées)",
+          name="shore_total", kind="number", decimals=3, calc="last(readings.shore_cum)"),
+        F("Cumul terre (t)", "Shore cumulated (t)", figure(summary["SHORE"]["cumulative_mt"]), source="dernier relevé terre",
+          name="shore_total_t", kind="number", decimals=3, calc="last(readings.shore_cum_t)"),
+        F("Cumul bord (m³)", "Ship cumulated (m³)", figure(summary["SHIP"]["cumulative_m3"]), source="dernier relevé bord (registre et lignes ajoutées)",
+          name="ship_total", kind="number", decimals=3, calc="last(readings.ship_cum)"),
+        # the cumulated quantities of the two sides are set against each other at a reading both took: the last one
+        # of the shore alone, an hour after the last of the ship, would show the hour's pumping as a deviation
+        F("Écart cumulé terre − bord (m³)", "Cumulated deviation shore − ship (m³)", source="cumul terre − cumul bord, au dernier relevé pris par les deux bords",
+          kind="number", decimals=3, calc="sub(lastwhere(readings.shore_cum, readings.ship_cum), lastwhere(readings.ship_cum, readings.shore_cum))"),
+        F("Écart cumulé (%)", "Cumulated deviation (%)", source="(cumul terre − cumul bord) ÷ cumul bord, au dernier relevé pris par les deux bords", kind="number", decimals=3,
+          calc="pct(lastwhere(readings.shore_cum, readings.ship_cum), lastwhere(readings.ship_cum, readings.shore_cum))"),
+        F("Écart cumulé relevé à", "Cumulated deviation read at", source="heure du dernier relevé pris par les deux bords", kind="datetime",
+          calc="lastwhere(readings.at, readings.shore_cum, readings.ship_cum)"),
+        F("Reste à transférer (m³)", "Remaining to transfer (m³)", source="quantité prévue de la feuille terre − cumul terre",
+          name="remaining_m3", kind="number", decimals=3, calc="sub(planned_m3, shore_total)"),
+        F("Reste à transférer (t)", "Remaining to transfer (t)", source="quantité prévue (t) − cumul terre (t)",
+          kind="number", decimals=3, calc="sub(planned_t, shore_total_t)"),
+        F("Durée du pompage relevé", "Duration of the pumping logged", source="dernier relevé − premier relevé", kind="duration",
+          calc="elapsed(first(readings.at), last(readings.at))"),
+        # the averages of the shore are those of the rows of the document — the registry's and the rows added —, as the
+        # foot of their columns: one figure for one quantity on the document
+        F("Débit moyen terre (m³/h)", "Average shore rate (m³/h)", source="moyenne des débits terre des relevés (registre et lignes ajoutées)",
+          name="shore_rate_avg", kind="number", decimals=2, calc="avg(readings.shore_rate)"),
+        F("Fin estimée au débit moyen", "Estimated completion at the average rate", source="dernier relevé terre + reste à transférer ÷ débit moyen terre",
+          kind="datetime", calc="after(lastwhere(readings.at, readings.shore_cum), div(remaining_m3, shore_rate_avg))"),
+        F("Pression moyenne terre (bar)", "Average shore pressure (bar)", source="moyenne des pressions terre des relevés (registre et lignes ajoutées)",
+          kind="number", decimals=2, calc="avg(readings.shore_p)"),
+        # the ship's pressure and rate have no column in this log: the averages of its readings in the registry
+        F("Pression moyenne bord (bar)", "Average ship pressure (bar)", str(summary["SHIP"]["average_pressure_bar"]) if summary["SHIP"]["average_pressure_bar"] is not None else None,
+          source="moyenne des relevés bord du registre"),
+        F("Débit moyen bord (m³/h)", "Average ship rate (m³/h)", str(summary["SHIP"]["average_rate_m3h"]) if summary["SHIP"]["average_rate_m3h"] is not None else None,
+          source="moyenne des relevés bord du registre"),
+    ], note=("L'écart cumulé compare les cumuls du dernier relevé que les deux bords ont pris à la même heure — pas le dernier de chacun : un relevé de la terre seule, une heure après celui du bord, ferait passer l'heure pompée pour un écart. Les moyennes de la terre sont celles des lignes du document, relevés du registre et lignes ajoutées ; celles du bord, qui n'a pas de colonne de pression ni de débit ici, viennent du registre. Le reste à transférer et la fin estimée supposent la quantité prévue de la feuille terre ; la fin estimée prolonge le débit moyen des relevés — une estimation, jamais un engagement.",
+             "The cumulated deviation compares the cumulated quantities of the last reading both sides took at the same hour — not the last of each: a reading of the shore alone, an hour after the ship's, would show the hour pumped as a deviation. The averages of the shore are those of the rows of the document, readings of the registry and rows added; those of the ship, which has no column for pressure or rate here, come from the registry. The remaining quantity and the estimated completion need the planned quantity of the shore sheet; the estimated completion extends the average rate of the readings — an estimate, never a commitment.")))
     return sections
 
 
@@ -383,35 +554,95 @@ def build_pre_transfer(call: PortCall) -> list[dict]:
     ]
 
 
+TANK_COLUMNS = [("Citerne", "Tank"), ("Creux / innage (m)", "Ullage / innage (m)"), ("Température (°C)", "Temperature (°C)"),
+                ("Eau libre (m)", "Free water (m)"), ("Eau libre (m³)", "Free water (m³)"), ("Densité @15 °C / API", "Density @15 °C / API"),
+                ("TOV (m³)", "TOV (m³)"), ("GOV (m³)", "GOV (m³)"), ("VCF", "VCF"), ("GSV (m³)", "GSV (m³)"), ("Masse (t)", "Mass (t)")]
+
+
+def _tank_columns() -> list:
+    """The columns of a table of tanks (v1.10), computed as the gauging reports of the surveyors compute them (API
+    MPMS ch. 12) when they are not typed: GOV = TOV − free water, VCF from the table the issuer named (54A, 54B) with
+    the temperature and the density at 15 °C of the tank, GSV = GOV × VCF, mass = GSV × density; the totals at the
+    foot."""
+    kinds = {
+        1: {"kind": "number"}, 2: {"kind": "number", "name": "temp"}, 3: {"kind": "number"},
+        4: {"kind": "number", "name": "water", "decimals": 3, "total": "sum"},
+        5: {"kind": "number", "name": "density"},
+        6: {"kind": "number", "name": "tov", "decimals": 3, "total": "sum"},
+        7: {"kind": "number", "name": "gov", "decimals": 3, "total": "sum", "free": True, "calc": "sub(tov, ifblank(water, 0))"},
+        8: {"kind": "number", "name": "vcf", "decimals": 4, "free": True, "calc": "vcf(vcf_table, density, temp)"},
+        9: {"kind": "number", "name": "gsv", "decimals": 3, "total": "sum", "free": True, "calc": "mul(gov, vcf)"},
+        10: {"kind": "number", "name": "weight", "decimals": 3, "total": "sum", "free": True, "calc": "mul(gsv, tm3(density))"},
+    }
+    return [Col(fr, en, **kinds.get(i, {})) for i, (fr, en) in enumerate(TANK_COLUMNS)]
+
+
+def _metres(mm):
+    return calc.fmt(mm / Decimal(1000), "number", 3) if mm is not None else None
+
+
 def build_ullage(call: PortCall) -> list[dict]:
+    from ...models import TankReadingReview
+    from ..measurements import current_readings
+
     measures = []
+    registry_tables = []
     for m in call.measurements.all().order_by("created_at"):
         values = m.current_values()
         measures.append([m.get_kind_display(), m.product or call.product or "—", m.unit,
                          *[f"{values[p].value}" + (f" @ {values[p].temperature_c} °C" if values[p].temperature_c is not None else "")
                            + (f", d {values[p].density}" if values[p].density is not None else "") if p in values else None
                            for p in ("SHIP", "SHORE", "SURVEYOR")]])
+        # the tanks read in the registry and validated by the surveyor (v1.10): one table per gauging and per side
+        for side, fr, en in (("SHIP", "bord", "ship"), ("SHORE", "terre", "shore")):
+            validated = [r for r in current_readings(m, side) if r.state == TankReadingReview.State.VALIDATED]
+            if not validated:
+                continue
+            rows = [[r.tank, _metres(r.level_mm), str(r.temperature_c) if r.temperature_c is not None else None, _metres(r.free_water_mm),
+                     str(r.tov_m3 - r.gov_m3) if r.tov_m3 is not None and r.gov_m3 is not None and r.tov_m3 >= r.gov_m3 else None,
+                     str(r.density) if r.density is not None else None, str(r.tov_m3) if r.tov_m3 is not None else None,
+                     str(r.gov_m3) if r.gov_m3 is not None else None, str(r.vcf) if r.vcf is not None else None,
+                     str(r.gsv_m3) if r.gsv_m3 is not None else None, str(r.weight_mt) if r.weight_mt is not None else None] for r in validated]
+            product = f" — {m.product}" if m.product else ""
+            registry_tables.append(table(
+                (f"Citernes {fr} relevées au registre — {m.get_kind_display()}{product}", f"{en.capitalize()} tanks read in the registry — {m.get_kind_display()}{product}"),
+                _tank_columns(), rows, addable=False, source="TankReading validées par l'inspecteur (measurements.current_readings) ; eau libre (m³) = TOV − GOV du registre ; totaux calculés",
+                note=("Relevés saisis au registre par le bord ou le terminal et validés par l'inspecteur ; une citerne s'ajoute au registre, pas ici.",
+                      "Readings entered in the registry by the ship or the terminal and validated by the surveyor; a tank is added in the registry, not here.")))
     return [
         fields(("Jaugeage", "Gauging"), [
             F("Navire", "Vessel", f"{call.vessel.name} — IMO {call.vessel.imo}", source="Vessel.name, Vessel.imo"), F("Poste", "Berth", _where(call), source="PortCall.berth ou CallStage.berth_kind de l'étape en cours"),
-            F("Produit", "Product", call.product or None, source="PortCall.product"), F("Nature", "Kind", "initial / initial ☐   final / final ☐   OBQ ☐   ROB ☐"),
-            F("Date et heure du jaugeage", "Date and time of gauging"), F("Méthode (ruban UTI, radar, ATG…)", "Method (UTI tape, radar, ATG…)"),
+            F("Produit", "Product", call.product or None, source="PortCall.product"), F("Nature", "Kind", kind="choice", choices=GAUGING_KINDS),
+            F("Date et heure du jaugeage", "Date and time of gauging", kind="datetime"),
+            F("Méthode (ruban UTI, radar, ATG…)", "Method (UTI tape, radar, ATG…)", kind="choice", open=True, choices=GAUGING_METHODS),
+            F("Table de correction du volume (VCF)", "Volume correction table (VCF)", kind="choice", choices=VCF_TABLES, name="vcf_table"),
             F("Tirant d'eau AV / AR (m)", "Draft fwd / aft (m)"), F("Gîte / assiette", "List / trim"),
-            F("Inspecteur", "Surveyor", _party(call, "INS"), source="CallParty INS active (Organization.name)"), F("Facteur d'expérience navire (VEF)", "Vessel experience factor (VEF)"),
+            F("Inspecteur", "Surveyor", _party(call, "INS"), source="CallParty INS active (Organization.name)"), F("Facteur d'expérience navire (VEF)", "Vessel experience factor (VEF)", kind="number"),
         ]),
-        table(("Citernes", "Tanks"), [("Citerne", "Tank"), ("Creux / innage (m)", "Ullage / innage (m)"), ("Température (°C)", "Temperature (°C)"),
-                                       ("Eau libre (m)", "Free water (m)"), ("Densité @15 °C / API", "Density @15 °C / API"),
-                                       ("TOV (m³)", "TOV (m³)"), ("GOV (m³)", "GOV (m³)"), ("VCF", "VCF"), ("GSV (m³)", "GSV (m³)"),
-                                       ("Masse (t)", "Weight (t)")], [], blank_rows=14,
-              note=("Calculs selon API MPMS ch. 11 et 12 (tables ASTM D1250) ; totaux reportés dans la section des quantités.",
-                    "Calculations under API MPMS ch. 11 and 12 (ASTM D1250 tables); totals carried to the quantities section.")),
+        table(("Citernes", "Tanks"), _tank_columns(), [], blank_rows=14, name="tanks", fed=False,
+              source="saisie de l'émetteur ; GOV = TOV − eau libre, VCF de la table choisie (54A ou 54B, ASTM D1250-80) avec la température et la densité à 15 °C, GSV = GOV × VCF et masse = GSV × densité, calculés quand ils ne sont pas saisis ; totaux calculés",
+              note=("Calculs selon API MPMS ch. 11 et 12 : quand ils ne sont pas saisis, le GOV est le TOV moins l'eau libre, le VCF est celui de la table choisie plus haut (54B produits raffinés, 54A pétroles bruts — ASTM D1250-80, densité prise à 0,5 kg/m³ près, température à 0,05 °C près, quatre décimales), le GSV est le GOV × VCF et la masse le GSV × densité (t/m³, dans le vide). Une valeur saisie l'emporte toujours ; sans table choisie, aucun VCF n'est supposé. Les totaux et leurs conversions sont reportés ci-dessous.",
+                    "Calculations under API MPMS ch. 11 and 12: when they are not typed, the GOV is the TOV less the free water, the VCF is that of the table chosen above (54B refined products, 54A crude oils — ASTM D1250-80, density taken to 0.5 kg/m³, temperature to 0.05 °C, four decimals), the GSV is GOV × VCF and the mass GSV × density (t/m³, in vacuum). A typed value always wins; with no table chosen, no VCF is supposed. The totals and their conversions are carried below.")),
+        *registry_tables,
         table(("Quantités enregistrées au registre", "Quantities recorded in the registry"),
               [("Mesure", "Measurement"), ("Produit", "Product"), ("Unité", "Unit"), ("Bord", "Ship"), ("Terre", "Shore"), ("Inspecteur", "Surveyor")],
               measures, blank_rows=1, source="Measurement (kind, product, unit) et MeasurementValue courante par partie (value, temperature_c, density)"),
         fields(("Totaux", "Totals"), [
-            F("TOV total (m³)", "Total TOV (m³)"), F("Eau libre totale (m³)", "Total free water (m³)"), F("GSV total (m³ @15 °C)", "Total GSV (m³ @15 °C)"),
-            F("Masse totale (t air)", "Total weight (t in air)"), F("Écart bord/terre (%)", "Ship/shore difference (%)"), F("Observations", "Remarks", wide=True),
-        ]),
+            F("TOV total (m³)", "Total TOV (m³)", kind="number", decimals=3, calc="sum(tanks.tov)", free=True, source="somme des citernes saisies"),
+            F("Eau libre totale (m³)", "Total free water (m³)", kind="number", decimals=3, calc="sum(tanks.water)", free=True, source="somme des citernes saisies"),
+            F("GOV total (m³)", "Total GOV (m³)", kind="number", decimals=3, calc="sum(tanks.gov)", free=True, source="somme des citernes saisies"),
+            F("GSV total (m³ @15 °C)", "Total GSV (m³ @15 °C)", name="gsv_total", kind="number", decimals=3, calc="sum(tanks.gsv)", free=True, source="somme des citernes saisies"),
+            F("Masse totale (t, dans le vide)", "Total mass (t, in vacuum)", name="mass", kind="number", decimals=3, calc="sum(tanks.weight)", free=True,
+              source="somme des masses des citernes : GSV × densité à 15 °C"),
+            F("Poids total (t, dans l'air)", "Total weight (t, in air)", name="air", kind="number", decimals=3, calc="sub(mass, mul(0.0011, gsv_total))", free=True,
+              source="table 56, méthode courte : GSV × (densité − 0,0011), soit masse − 0,0011 × GSV total"),
+            F("Tonnes longues", "Long tons", kind="number", decimals=3, calc="mul(air, 0.984206)", free=True, source="poids dans l'air × 0,984206"),
+            F("Facteur m³ @15 °C → barils US @60 °F (table 52)", "Factor m³ @15 °C → US barrels @60 °F (table 52)", name="t52", kind="number", decimals=3, calc="6.293", free=True,
+              source="6,293 par défaut ; une autre valeur se saisit"),
+            F("Barils US @60 °F", "US barrels @60 °F", kind="number", decimals=0, calc="mul(gsv_total, t52)", free=True, source="GSV total × facteur de la table 52"),
+            F("Écart bord/terre (%)", "Ship/shore difference (%)", kind="number"), F("Observations", "Remarks", wide=True),
+        ], note=("La masse est dans le vide (GSV × densité à 15 °C) ; le poids dans l'air en est déduit par la méthode courte de la table 56 (densité − 0,0011). Le facteur de la table 52 dépend du produit : 6,293 est proposé, la valeur du certificat se saisit.",
+                 "The mass is in vacuum (GSV × density at 15 °C); the weight in air is derived from it by the short method of table 56 (density − 0.0011). The factor of table 52 depends on the product: 6.293 is offered, the figure of the certificate is typed.")),
     ]
 
 
@@ -423,11 +654,12 @@ def build_hose_record(call: PortCall) -> list[dict]:
         fields(("Raccordement", "Connection"), [
             F("Navire", "Vessel", f"{call.vessel.name} — IMO {call.vessel.imo}", source="Vessel.name, Vessel.imo"), F("Poste", "Berth", _where(call), source="PortCall.berth ou CallStage.berth_kind de l'étape en cours"),
             F("Produit", "Product", call.product or None, source="PortCall.product"), F("Terminal", "Terminal", _party(call, "TER"), source="CallParty TER active (Organization.name)"),
-            F("Type : flexibles ☐ bras de chargement ☐", "Type: hoses ☐ loading arms ☐"), F("Réduction au collecteur", "Manifold reducer"),
+            F("Type de raccordement", "Type of connection", kind="choice", choices=CONNECTION_TYPES), F("Réduction au collecteur", "Manifold reducer"),
         ]),
-        table(("Lignes", "Lines"), [("N°", "No."), ("Identifiant flexible / bras", "Hose / arm id"), ("Diamètre (po)", "Size (in)"),
-                                     ("Dernier essai de pression (date, bar)", "Last pressure test (date, bar)"), ("Connecté le", "Connected at"),
-                                     ("Déconnecté le", "Disconnected at"), ("Vidangé / purgé", "Drained / purged")], rows, blank_rows=5,
+        table(("Lignes", "Lines"), [("N°", "No."), ("Identifiant flexible / bras", "Hose / arm id"), Col("Diamètre (po)", "Size (in)", kind="number"),
+                                     ("Dernier essai de pression (date, bar)", "Last pressure test (date, bar)"),
+                                     Col("Connecté le", "Connected at", name="on", kind="datetime"), Col("Déconnecté le", "Disconnected at", name="off", kind="datetime"),
+                                     Col("Vidangé / purgé", "Drained / purged", kind="choice", choices=YES_NO)], rows, blank_rows=5,
               source="jalons HOSES_CONNECTED et HOSES_DISCONNECTED (declared_at) pour la ligne 1"),
         fields(("Contrôles", "Checks"), [
             F("Joints et boulonnage vérifiés", "Gaskets and bolting checked"), F("Mise à la masse / joint isolant", "Bonding / insulating flange"),
@@ -437,25 +669,156 @@ def build_hose_record(call: PortCall) -> list[dict]:
     ]
 
 
+def _role_pair(role: str) -> tuple[str, str]:
+    from django.utils import translation
+
+    from apps.core.roles import role_label
+
+    with translation.override("fr"):
+        fr = str(role_label(role))
+    with translation.override("en"):
+        en = str(role_label(role))
+    return fr, en
+
+
+def _party_choices(call: PortCall) -> list:
+    """The parties of the call a letter may be addressed to — they are asked to acknowledge it on line — and the
+    master, who answers through the access the agency gives him: (ROLE:organisation, French, English)."""
+    out, roles = [], set()
+    for party in call.parties.filter(revoked_at__isnull=True).select_related("organization").order_by("role", "organization__name"):
+        fr, en = _role_pair(party.role)
+        out.append((f"{party.role}:{party.organization_id}", f"{party.organization.name} — {fr}", f"{party.organization.name} — {en}"))
+        roles.add(party.role)
+    if "NAV" not in roles:
+        out.append(("NAV:0", f"Capitaine du {call.vessel.name}", f"Master of {call.vessel.name}"))
+    return out
+
+
 def build_protest(call: PortCall) -> list[dict]:
+    """The letter of protest (v1.10): the recipient is chosen among the parties of the call — it acknowledges on
+    line, under reserve if it wishes —, the subject is picked or written, the facts are listed with their times and
+    their reference in the registry, and the statement and the reservations are the issuer's to rewrite or complete."""
     return [
         fields(("Expéditeur et destinataire", "From and to"), [
-            F("De (organisation, rôle, nom)", "From (organisation, role, name)", wide=True), F("À (organisation, rôle)", "To (organisation, role)", wide=True),
+            F("De (organisation, rôle, nom)", "From (organisation, role, name)", wide=True),
+            F("Destinataire — partie de l'escale", "Recipient — party of the call", kind="choice", choices=_party_choices(call), name="recipient",
+              source="CallParty actives de l'escale ; le destinataire choisi est appelé à accuser réception en ligne"),
+            F("Autre destinataire ou copie à (organisation, rôle)", "Other recipient or copy to (organisation, role)"),
             F("Navire", "Vessel", f"{call.vessel.name} — IMO {call.vessel.imo}", source="Vessel.name, Vessel.imo"), F("Escale", "Call", call.reference, source="PortCall.reference"),
-            F("Poste", "Berth", _where(call), source="PortCall.berth ou CallStage.berth_kind de l'étape en cours"), F("Date", "Date"),
+            F("Poste", "Berth", _where(call), source="PortCall.berth ou CallStage.berth_kind de l'étape en cours"), F("Date", "Date", kind="date"),
+            F("Objet", "Subject", wide=True, kind="choice", open=True, choices=PROTEST_SUBJECTS, name="subject"),
         ]),
-        text(("Objet et faits", "Subject and facts"), [
-            ("Objet : ______________________________________________", "Subject: ______________________________________________"),
-            ("Je soussigné proteste par la présente contre les faits suivants, constatés lors de l'escale référencée, et me réserve, au nom de mes mandants, tous droits de recours pour les pertes, retards et dommages qui en résulteraient :",
-             "I, the undersigned, hereby protest against the following facts, observed during the referenced call, and reserve, on behalf of my principals, all rights of recourse for any loss, delay or damage arising therefrom:"),
-            ("Faits (dates, heures, références des jalons du registre) : ________________________________________________________________",
-             "Facts (dates, times, references of the registry milestones): ________________________________________________________________"),
+        text(("Protestation", "Protest"), name="protest", paragraphs=[
+            ("Je soussigné proteste par la présente contre les faits suivants, constatés lors de l'escale référencée, et me réserve, au nom de mes mandants, tous droits de recours pour les pertes, retards et dommages qui en résulteraient.",
+             "I, the undersigned, hereby protest against the following facts, observed during the referenced call, and reserve, on behalf of my principals, all rights of recourse for any loss, delay or damage arising therefrom."),
+        ]),
+        table(("Faits constatés", "Facts observed"),
+              [Col("Date et heure", "Date and time", name="at", kind="datetime"), Col("Fait constaté", "Fact observed", name="fact"),
+               Col("Référence au registre (jalon, mesure, document)", "Registry reference (milestone, measurement, document)", name="ref")],
+              [], blank_rows=3, name="facts", order_by="at", model=False,
+              note=("Un fait par ligne, dans l'ordre des heures. Les versions prêtes du formulaire reprennent les faits du registre : attente, arrêts, écarts de quantité, débit.",
+                    "One fact per row, in the order of the times. The ready-made versions of the form take the facts from the registry: waiting, stoppages, quantity differences, rate.")),
+        text(("Réserves", "Reservations"), name="reservations", paragraphs=[
             ("La présente lettre ne constitue ni une reconnaissance de responsabilité ni une renonciation à un droit.",
              "This letter is neither an admission of liability nor a waiver of any right."),
         ]),
-        fields(("Réception", "Receipt"), [F("Reçue le (date, heure)", "Received on (date, time)"), F("Par (nom, fonction)", "By (name, capacity)"),
-                                           F("Observations du destinataire (« reçu sous réserve »…)", "Recipient's remarks (“received under protest”…)", wide=True)]),
+        fields(("Réception", "Receipt"), [F("Reçue le (date, heure)", "Received on (date, time)", kind="datetime"), F("Par (nom, fonction)", "By (name, capacity)"),
+                                           F("Observations du destinataire (« reçu sous réserve »…)", "Recipient's remarks (“received under protest”…)", wide=True)],
+               note=("Le destinataire choisi parmi les parties de l'escale signe en ligne : sa signature vaut accusé de réception, et il peut l'assortir d'une réserve.",
+                     "The recipient chosen among the parties of the call signs on line: its signature is the acknowledgement of receipt, and it may add a reservation to it.")),
     ]
+
+
+def _protest_signers(call: PortCall, values: dict, issuer_role: str) -> list:
+    """Who signs a letter of protest: its issuer, and the party it is addressed to (v1.10; until then the agency and
+    the terminal, whoever wrote to whom). A recipient outside the call, or of the issuer's own role, signs on paper."""
+    from . import fill
+
+    chosen = fill.named_value(call, "PROTEST", values, "recipient")
+    role = (chosen or "").split(":")[0]
+    block = [(issuer_role or "AGE", ("Expéditeur", "Issuer"))]
+    block.append((role if role and role != block[0][0] else "", ("Destinataire — reçu", "Recipient — received")))
+    return block
+
+
+def _subject(index: int) -> str:
+    _code, fr, en = PROTEST_SUBJECTS[index]
+    return f"{fr} / {en}"
+
+
+def _preset_delay(call: PortCall) -> dict:
+    """Waiting for the berth: the arrival, the notice of readiness and the berthing of the registry, and the time lost."""
+    arrival, nor, fast = _m(call, "ARRIVAL"), _m(call, "NOR_TENDERED"), _m(call, "ALL_FAST")
+    facts = [{"at": m.declared_at, "fact": f"{fr} / {en}", "ref": f"jalon / milestone {m.type.code}"}
+             for m, fr, en in ((arrival, "Arrivée à la limite du port", "Arrival at the port limit"), (nor, "Notice de disponibilité remise", "Notice of readiness tendered"),
+                               (fast, "Navire amarré", "Vessel all fast")) if m is not None]
+    added = []
+    if nor is not None and fast is not None and fast.declared_at >= nor.declared_at:
+        waited = calc.hm(fast.declared_at - nor.declared_at)
+        added.append((f"Le navire a remis sa notice de disponibilité le {dt(nor.declared_at)} et n'a été amarré que le {dt(fast.declared_at)}, soit une attente de {waited} (h:mm) qui ne lui est pas imputable.",
+                      f"The vessel tendered her notice of readiness on {dt(nor.declared_at)} and was only all fast on {dt(fast.declared_at)}, a wait of {waited} (h:mm) not attributable to her."))
+    return {"subject": _subject(0), "facts": facts, "protest[+]": added}
+
+
+def _preset_stoppages(call: PortCall) -> dict:
+    """The stoppages of the registry, one fact per stoppage, with its cause and its duration."""
+    facts, total = [], 0
+    for row in interruptions(call):
+        cause = f"{row['cause'].label_fr} / {row['cause'].label_en}" if row["cause"] else "cause non précisée / cause not stated"
+        elapsed = (row["end"].declared_at - row["start"].declared_at) if row["end"] else None
+        total += _minutes(elapsed) if elapsed is not None else 0
+        facts.append({"at": row["start"].declared_at,
+                      "fact": f"Arrêt des opérations / Stoppage: {cause}" + (f" — durée / elapsed {_h(elapsed)}" if elapsed is not None else " — en cours / ongoing"),
+                      "ref": "jalon / milestone INTERRUPTION_START" + ("" if row["established"] else " (contesté ou tacite / contested or tacit)")})
+    added = []
+    if facts:
+        hours = f"{total // 60}:{total % 60:02d}"
+        added.append((f"Les opérations ont été interrompues {len(facts)} fois, pour une durée totale de {hours} (h:mm), selon les jalons du registre de l'escale.",
+                      f"The operations were stopped {len(facts)} time(s), for a total of {hours} (h:mm), as recorded in the milestones of the call's registry."))
+    return {"subject": _subject(1), "facts": facts, "protest[+]": added}
+
+
+def _preset_quantity(call: PortCall) -> dict:
+    """The ship / shore differences of the registry, one fact per measurement that shows one."""
+    facts = []
+    for m in call.measurements.all().order_by("created_at"):
+        values = m.current_values()
+        if "SHIP" not in values or "SHORE" not in values:
+            continue
+        ship, shore = values["SHIP"].value, values["SHORE"].value
+        difference = shore - ship
+        pct = f" ({(difference / ship * 100):+.3f} %)" if ship else ""
+        facts.append({"at": m.created_at,
+                      "fact": f"{m.get_kind_display()} — {m.product or call.product or '—'} : bord / ship {ship} {m.unit}, terre / shore {shore} {m.unit} ; écart terre − bord / shore − ship difference {difference:+} {m.unit}{pct}",
+                      "ref": f"mesure / measurement {m.kind}"})
+    return {"subject": _subject(3), "facts": facts}
+
+
+def _preset_rate(call: PortCall) -> dict:
+    """The pumping rate of the log against the rate expected on the sheet."""
+    from ..measurements import pumping_summary
+
+    summary = pumping_summary(call)
+    facts = []
+    for side, fr, en in (("SHORE", "terre", "shore"), ("SHIP", "bord", "ship")):
+        average = summary[side]["average_rate_m3h"]
+        if average is None:
+            continue
+        expected = next((sh.expected_rate_m3h for sh in summary[side]["sheets"] if sh.expected_rate_m3h is not None), None)
+        fact = f"Débit moyen relevé côté {fr} / average rate logged, {en} side: {average} m³/h"
+        if expected is not None:
+            fact += f" — débit attendu / expected rate {expected} m³/h"
+        last = summary[side].get("last")
+        facts.append({"at": last.declared_at if last is not None else None, "fact": fact, "ref": "journal de pompage / pumping log"})
+    return {"subject": _subject(2), "facts": facts}
+
+
+PROTEST_PRESETS = (
+    ("DELAY", ("Attente de poste et retard", "Waiting for berth and delay"), _preset_delay),
+    ("STOPPAGES", ("Arrêts des opérations (faits du registre)", "Stoppages of the operations (facts of the registry)"), _preset_stoppages),
+    ("QUANTITY", ("Écart de quantité bord / terre (mesures du registre)", "Ship / shore quantity difference (measurements of the registry)"), _preset_quantity),
+    ("RATE", ("Débit de pompage insuffisant (journal de pompage)", "Slow pumping rate (pumping log)"), _preset_rate),
+)
 
 
 def build_fal(call: PortCall) -> list[dict]:
@@ -571,7 +934,7 @@ def build_waste(call: PortCall) -> list[dict]:
             F("Heure d'arrivée prévue", "Estimated time of arrival", dt(call.eta), source="PortCall.eta"), F("Heure de départ prévue", "Estimated time of departure", dt(call.etd), source="PortCall.etd"),
             F("Dernier port d'escale / prochain port", "Last port of call / next port", " / ".join(filter(None, [call.last_port, call.next_port])) or None, source="PortCall.last_port, PortCall.next_port"),
             F("Dernier port et date de dépôt des déchets", "Last port and date of waste delivery"), F("Agent", "Agent", str(call.agency), source="PortCall.agency (Organization.name)"),
-            F("Dépôt : tout ☐ une partie ☐ aucun ☐", "Delivering: all ☐ some ☐ none ☐"),
+            F("Dépôt", "Delivering", kind="choice", choices=[("ALL", "tout", "all"), ("SOME", "une partie", "some"), ("NONE", "aucun", "none")]),
         ]),
         table(("Type et quantité de déchets", "Type and amount of waste"),
               [("Type", "Type"), ("À déposer (m³)", "To be delivered (m³)"), ("Capacité de stockage max. (m³)", "Max. storage capacity (m³)"),
@@ -680,12 +1043,12 @@ _register(Form("NOR", "NOR", ("Notice de disponibilité", "Notice of readiness")
 _register(Form("TIME_SHEET", "TIME_SHEET", ("Time sheet", "Time sheet"),
                ("Structure des time sheets des terminaux (analyse des surestaries) — BIMCO Laytime Definitions for Charter Parties 2013", "Structure of the terminal vessel time sheets (demurrage analysis) — BIMCO Laytime Definitions for Charter Parties 2013"),
                frozenset({"AGE", "TER", "NAV"}), [("NAV", ("Pour le navire", "For ship")), ("INS", ("Pour l'inspecteur", "For surveyor")), ("AGE", ("Pour l'agent", "For agent")), ("TER", ("Pour le terminal", "For shore"))],
-               build_time_sheet, landscape=True,
+               build_time_sheet, landscape=True, registry_entry=("milestone",),
                family="AGE", answers=("M0:37",), purpose=("Le time sheet de l'escale lu par toutes les parties : activités standard, arrêts et retards comptés, quantités et performance, récapitulatif des temps.", "The call's time sheet read by every party: standard activities, stoppages and delays counted, quantities and performance, time summary.")))
 _register(Form("PUMPING_LOG", "PUMPING_LOG", ("Journal de pompage", "Pumping log"),
                ("Structure des journaux de pompage des terminaux ; ISGOTT, 6e édition (surveillance du transfert)", "Structure of the terminal pumping logs; ISGOTT, 6th edition (monitoring of the transfer)"),
                frozenset({"TER", "NAV"}), [("TER", ("Pour le terminal", "For shore")), ("NAV", ("Pour le navire", "For ship")), ("INS", ("Pour l'inspecteur", "For surveyor"))],
-               build_pumping_log, landscape=True,
+               build_pumping_log, landscape=True, registry_entry=("pumping",),
                family="TER", cargo_kinds=frozenset({"LIQUID"}), answers=("M1:1.11", "M2:2.11"), purpose=("Le journal de pompage tenu par le navire et par le terminal, relevé par relevé, avec l'écart terre − bord et le seuil d'arrêt pour investigation.", "The pumping log kept by the ship and by the terminal, reading by reading, with the shore − ship deviation and the stop-for-investigation threshold.")))
 _register(Form("SSSCL", "SSSCL", ("Liste de contrôle navire / terre", "Ship/shore safety checklist"),
                ("Structure de l'ISGOTT, 6e édition (OCIMF / ICS / IAPH), chapitre 25", "Structure of ISGOTT, 6th edition (OCIMF / ICS / IAPH), chapter 25"),
@@ -708,7 +1071,7 @@ _register(Form("PRE_TRANSFER", "PRE_TRANSFER_MINUTES", ("Accord de transfert —
                family="TER", cargo_kinds=frozenset({"LIQUID"}), answers=("M0:27",), purpose=("Le compte rendu de la réunion pré-transfert : paramètres, communication, urgence, accord écrit.", "The minutes of the pre-transfer meeting: parameters, communication, emergency, written agreement.")))
 _register(Form("ULLAGE", "ULLAGE_REPORT", ("Rapport de jaugeage", "Ullage / sounding report"),
                ("API MPMS chapitre 17.1 et 17.2 (inspection des cargaisons maritimes) ; EI HM 28 ; tables ASTM D1250", "API MPMS chapters 17.1 and 17.2 (marine cargo inspection); EI HM 28; ASTM D1250 tables"),
-               frozenset({"INS", "NAV", "TER"}), [("INS", ("Inspecteur", "Surveyor")), ("NAV", ("Officier de quart / chef de cargaison", "Chief officer")), ("TER", ("Terminal", "Terminal"))], build_ullage, landscape=True,
+               frozenset({"INS", "NAV", "TER"}), [("INS", ("Inspecteur", "Surveyor")), ("NAV", ("Officier de quart / chef de cargaison", "Chief officer")), ("TER", ("Terminal", "Terminal"))], build_ullage, landscape=True, registry_entry=("tank",),
                family="INS", cargo_kinds=frozenset({"LIQUID"}), answers=("M1:1.05", "M1:1.15", "M2:2.05", "M2:2.14", "M3:3.14"), purpose=("Le relevé de jaugeage des citernes, avec les quantités bord, terre et inspecteur du registre.", "The tank gauging report, with the ship, shore and surveyor quantities of the registry.")))
 _register(Form("HOSES", "HOSE_RECORD", ("Relevé de connexion et de déconnexion", "Hose / arm connection and disconnection record"),
                ("ISGOTT, 6e édition (flexibles et bras de chargement) ; OCIMF Guide to Manufacturing and Purchasing Hoses for Offshore Moorings", "ISGOTT, 6th edition (hoses and loading arms); OCIMF hose guidelines"),
@@ -716,7 +1079,8 @@ _register(Form("HOSES", "HOSE_RECORD", ("Relevé de connexion et de déconnexion
                family="TER", cargo_kinds=frozenset({"LIQUID"}), answers=("M1:1.09", "M1:1.13", "MA2:A2.04"), purpose=("Le relevé des connexions et déconnexions des flexibles ou bras, avec les essais.", "The record of hose or arm connections and disconnections, with the tests.")))
 _register(Form("PROTEST", "PROTEST", ("Lettre de protestation", "Letter of protest"),
                ("Usage maritime — réserve de droits, sans reconnaissance de responsabilité", "Maritime practice — reservation of rights without admission of liability"),
-               frozenset({"AGE", "NAV", "TER", "INS", "PRE"}), [("AGE", ("Expéditeur", "Issuer")), ("TER", ("Destinataire — reçu", "Recipient — received"))], build_protest,
+               frozenset({"AGE", "NAV", "TER", "INS", "PRE"}), [("AGE", ("Expéditeur", "Issuer")), ("", ("Destinataire — reçu", "Recipient — received"))], build_protest,
+               presets=PROTEST_PRESETS, signers_from=_protest_signers,
                family="AGE", answers=("M1:1.19", "M4:4.09", "MB1:B1.17", "MB2:B2.19", "MG1:G1.14", "MR1:R1.12"), purpose=("La lettre de protestation d'une partie, avec réserve de droits et accusé de réception.", "A party's letter of protest, with reservation of rights and acknowledgement.")))
 _register(Form("FAL", "FAL_FORMS", ("Formulaires FAL — déclaration générale et liste d'équipage", "FAL forms — general declaration and crew list"),
                ("Convention FAL de l'OMI, formulaires 1 et 5 (modèles 2024)", "IMO FAL Convention, forms 1 and 5 (2024 models)"),

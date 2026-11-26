@@ -125,7 +125,7 @@ def call_payload(call: PortCall, actor) -> tuple[dict, list]:
             "confidentiality": doc.confidentiality, "issuer_role": doc.issuer_role, "issuer": doc.issuer_label,
             "issued_at": _dt(doc.issued_at), "sha256": doc.sha256, "file": arcname,
             "signatures": [{"role": s.role, "signer": s.signer_label, "at": _dt(s.signed_at), "seal": s.seal,
-                            "document_sha256": s.document_sha256} for s in doc.signatures.all()],
+                            "document_sha256": s.document_sha256, "reservation": s.reservation} for s in doc.signatures.all()],
         })
         files.append((arcname, doc))
     if measurements_visible(actor):

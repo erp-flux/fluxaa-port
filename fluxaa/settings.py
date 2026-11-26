@@ -199,6 +199,10 @@ MEDIA_URL = "/media/"  # never served directly: documents are streamed through a
 MEDIA_ROOT = Path(env("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 30 * 1024 * 1024
+# A standard form completed on line posts one field per place; since 1.10 its issuer adds rows, paragraphs, checks
+# and headings (up to 80 rows per table): the largest form grown to the most posts about 3,900 fields
+# (tests/test_form_fill.py checks it stays below this limit). Django's default of 1,000 is for ordinary pages.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 6000
 FLUXAA_MAX_UPLOAD_MB = int(env("FLUXAA_MAX_UPLOAD_MB", "25"))
 
 # --------------------------------------------------------------------------------------

@@ -37,30 +37,99 @@ from ..errors import PermissionRefused, RuleViolation, ensure_open
 Pair = tuple[str, str]  # (French, English)
 
 
-def F(fr: str, en: str, value=None, *, wide: bool = False, source: str = "") -> dict:
+# What a place of a form holds (v1.10): the kind decides the input offered on the screen, how the value is read,
+# kept and printed, and what a computation may do with it. "text" is the kind of every place written before 1.10.
+KINDS = ("text", "datetime", "date", "time", "number", "duration", "choice")
+Choice = tuple[str, str, str]  # (code kept in the entry, French label, English label)
+
+
+# Lists shared by the forms (v1.10): (code kept, French, English).
+YES_NO = [("YES", "oui", "yes"), ("NO", "non", "no"), ("NA", "sans objet", "not applicable")]
+
+
+def suggestions(*pairs) -> list:
+    """The suggestions of an open list — the person picks one or writes its own words: (fr, en), …"""
+    return [(str(n), fr, en) for n, (fr, en) in enumerate(pairs)]
+
+
+class Col(tuple):
+    """A column of a table: its two labels and, since 1.10, what the column holds — a kind of value (date and time,
+    number, duration, a choice from a list), a computation (``calc``), a total at the foot of the table, and the
+    name the computations call it by. A ``Col`` is the pair ``(fr, en)`` the columns always were: every reader of
+    ``column[0]`` and ``column[1]`` reads it unchanged."""
+
+    def __new__(cls, fr: str, en: str, *, name: str = "", kind: str = "text", choices: list | None = None, open: bool = False,
+                calc: str = "", decimals: int | None = None, total: str = "", free: bool = False, always: bool = False,
+                short: bool = False, signed: bool = False, suffix: str = "", alert=None, model: bool = True):
+        self = super().__new__(cls, (fr, en))
+        if kind not in KINDS:
+            raise ValueError(f"unknown kind of column: {kind}")
+        self.name, self.kind, self.choices, self.open = name, kind, list(choices or []), open
+        self.calc, self.decimals, self.total = calc, decimals, total
+        # free: the computed place may also be typed, and what is typed wins (a GSV read from the ship's tables);
+        # always: computed on the rows of the registry too (the rank of a row, which follows the order printed);
+        # short: a moment written dd/mm hh:mm, as the logs do
+        self.free, self.always, self.short = free, always, short
+        # how a computed number is written, like the values of the registry in the same column: with its sign
+        # (a deviation), a suffix (" %"), and a mark beyond a threshold (the port's tolerance)
+        self.signed, self.suffix, self.alert = signed, suffix, alert
+        self.model = model  # False: what is typed in this column belongs to one call (a result) — never kept in a model
+        return self
+
+
+def as_col(column) -> Col:
+    return column if isinstance(column, Col) else Col(column[0], column[1])
+
+
+def F(fr: str, en: str, value=None, *, wide: bool = False, source: str = "", name: str = "", kind: str = "text",
+      choices: list | None = None, open: bool = False, calc: str = "", decimals: int | None = None, free: bool = False) -> dict:
     """A labelled field: pre-filled when *value* is known, a blank line otherwise. *source* names, for the
     specification, where the value comes from (model field, milestone code, computation); empty = completed
-    by hand on the printed form."""
-    return {"fr": fr, "en": en, "value": value, "wide": wide, "source": source}
+    by hand on the printed form. Since 1.10 a field has a *kind* (the input offered on line), may offer *choices*
+    (a closed list, or suggestions when *open*) and may be computed (*calc*) from other places of the form, which
+    call it by its *name*; a computed field declared *free* may also be typed, and what is typed wins."""
+    if kind not in KINDS:
+        raise ValueError(f"unknown kind of field: {kind}")
+    return {"fr": fr, "en": en, "value": value, "wide": wide, "source": source, "name": name, "kind": kind,
+            "choices": list(choices or []), "open": open, "calc": calc, "decimals": decimals, "free": free}
 
 
-def fields(title: Pair, items: list[dict], *, note: Pair | None = None) -> dict:
-    return {"kind": "fields", "title": title, "items": items, "note": note}
+def fields(title: Pair, items: list[dict], *, note: Pair | None = None, addable: bool = True) -> dict:
+    """*addable*: the issuer may add headings of its own under this section (v1.10)."""
+    return {"kind": "fields", "title": title, "items": items, "note": note, "addable": addable}
 
 
-def table(title: Pair, columns: list[Pair], rows: list[list], *, blank_rows: int = 0, note: Pair | None = None,
-          source: str = "") -> dict:
-    return {"kind": "table", "title": title, "columns": columns, "rows": rows, "blank": range(blank_rows), "note": note,
-            "source": source}
+def table(title: Pair, columns: list, rows: list[list], *, blank_rows: int = 0, note: Pair | None = None,
+          source: str = "", name: str = "", footer: list[list] | None = None, addable: bool = True, order_by: str = "",
+          fed: bool | None = None, model: bool = True) -> dict:
+    """*rows* come from the registry; *blank_rows* are left for the people who complete the form. Since 1.10 the issuer
+    adds as many rows as it needs (*addable*), a column may be typed, chosen from a list, computed or totalled (see
+    ``Col``), *footer* rows are written under the rows whatever is added (a total the registry gives), *order_by*
+    names the date-and-time column the printed rows follow, and *name* is how the computations of the form call the
+    table (``sum(stops.counted)``). *fed* says the rows of the table are those of the registry — the stoppages, the
+    readings of the pumping log — even when the registry holds none yet: a row typed there is marked on the document
+    as absent from the registry, and a value corrected there is printed with what the registry said. By default a
+    table is fed by the registry when it names its *source*; the rows another table is given are the standard content
+    of the form (the tests of a certificate, the categories of a receipt): rows added to them are not marked, and a
+    standard value changed is printed with the standard one. *model* = False: what is typed in this table belongs to
+    one call (the facts of a letter, the events of a time sheet) and is never kept in a model of the form."""
+    return {"kind": "table", "title": title, "columns": [as_col(c) for c in columns], "rows": rows, "blank": range(blank_rows),
+            "note": note, "source": source, "name": name, "footer": [list(r) for r in (footer or [])], "addable": addable,
+            "order_by": order_by, "fed": fed, "model": model}
 
 
-def checklist(title: Pair, items: list[Pair], *, columns: list[Pair] | None = None, note: Pair | None = None) -> dict:
+def checklist(title: Pair, items: list[Pair], *, columns: list[Pair] | None = None, note: Pair | None = None,
+              addable: bool = True) -> dict:
+    """*addable*: the issuer may add checks or tests of its own under this list (v1.10)."""
     return {"kind": "checklist", "title": title, "items": items,
-            "columns": columns or [("Navire", "Ship"), ("Terre", "Shore")], "note": note}
+            "columns": columns or [("Navire", "Ship"), ("Terre", "Shore")], "note": note, "addable": addable}
 
 
-def text(title: Pair, paragraphs: list[Pair], *, note: Pair | None = None) -> dict:
-    return {"kind": "text", "title": title, "paragraphs": paragraphs, "note": note}
+def text(title: Pair, paragraphs: list[Pair], *, note: Pair | None = None, editable: bool = True, name: str = "") -> dict:
+    """The standard wording of a section — a statement, a mandate, a reservation. Since 1.10 the issuer rewrites,
+    removes or adds paragraphs (*editable*): the filed document says which ones are its own. *name* is how the
+    ready-made versions of the form call the section."""
+    return {"kind": "text", "title": title, "paragraphs": paragraphs, "note": note, "editable": editable, "name": name}
 
 
 def qr(title: Pair, url: str, caption: Pair, *, note: Pair | None = None) -> dict:
@@ -213,6 +282,12 @@ class Form:
     purpose: Pair | None = None  # one line: what the form is for (catalogue, specification)
     cargo_kinds: frozenset = frozenset()  # offered only for these kinds of cargo (empty = every kind) — v1.5
     on_request: str = ""  # offered only once the call holds a request of this type (the act of an occasional request) — v1.9
+    # v1.10 — ready-made versions of the form the issuer starts from: (code, (French name, English name), {place
+    # name: value}); the registry facts a person records without leaving the form ("milestone", "pumping", "tank");
+    # and the signature block when it depends on what was typed (the recipient of a letter of protest).
+    presets: tuple = ()
+    registry_entry: tuple = ()
+    signers_from: Callable | None = None
 
     @property
     def family_label(self) -> Pair:
@@ -264,11 +339,15 @@ def grouped(forms: list[Form]) -> list[tuple[str, Pair, list[Form]]]:
     return groups
 
 
-def context(call: PortCall, code: str, actor=None, *, about=None, values: dict | None = None) -> dict:
+def context(call: PortCall, code: str, actor=None, *, about=None, values: dict | None = None, policy=None,
+            issuer_role: str = "") -> dict:
     """The rendering context of a form. *about* is the object the form is issued for when the registry holds
     several of its kind on the call (the request just decided, the milestone just recorded): a builder that
-    accepts it draws on that one instead of the latest."""
+    accepts it draws on that one instead of the latest. *values*: what the issuer typed on line; *policy*: what the
+    port lets it add or change (v1.10) — the places it may not use are not read from the values."""
     from apps.core import mfa  # QR drawing (SVG) shared with the second factor and the access links
+
+    from . import fill
 
     form = FORMS.get(code)
     if form is None:
@@ -277,10 +356,10 @@ def context(call: PortCall, code: str, actor=None, *, about=None, values: dict |
     number = call.documents.filter(type__code=form.document_type, title__startswith=form.title[0]).count() + 1
     stage = _stage(call)
     sections = _build(form, call, about)
-    if values:
-        from . import fill
-
-        fill.apply_values(sections, values)  # what was typed on line, over what the registry knows
+    # what was typed on line over what the registry knows, and the computations — on every rendering since 1.10: a
+    # form filed as the registry gives it is laid out, ordered and totalled like one completed on line
+    fill.apply_values(sections, values or {}, policy or fill.FULL, fill.port_tz(call))
+    block = fill.signature_block(call, form, values, issuer_role)
     for s in sections:
         if s["kind"] == "qr":
             s["image"] = mfa.svg_data_uri(mfa.qr_svg(s["url"]))
@@ -290,7 +369,8 @@ def context(call: PortCall, code: str, actor=None, *, about=None, values: dict |
         "sections": sections, "generated_at": timezone.now(),
         "registry_seq": last.seq if last else 0, "registry_hash": last.hash if last else "",
         "number": f"{form.code}-{call.reference}-{number:02d}",
-        "signers": [(role, role_label(role), fr, en) for role, (fr, en) in form.signers],
+        "signers": [(role, role_label(role) if role else "", fr, en) for role, (fr, en) in block],
+        "customised": fill.said(sections), "model": (values or {}).get("#model", ""),
         "generated_by": actor.label if actor is not None else "",
         "signature_count": MilestoneSignature.objects.filter(milestone__call=call).count(),
     }
@@ -304,18 +384,21 @@ def _build(form: Form, call: PortCall, about) -> list[dict]:
     return form.build(call)
 
 
-def keyed_sections(call: PortCall, code: str, about=None) -> list[dict]:
-    """The sections of a form with the keys of their fillable places (the on-line completion, v1.8)."""
+def keyed_sections(call: PortCall, code: str, about=None, *, values: dict | None = None, policy=None) -> list[dict]:
+    """The sections of a form with the keys of their fillable places (the on-line completion, v1.8). *values* says
+    how many rows, paragraphs, checks and headings the person added; *policy* what it may add at all (v1.10)."""
     from . import fill
 
     form = FORMS.get(code)
     if form is None:
         raise RuleViolation(_("Unknown form."))
-    return fill.keyed(_build(form, call, about))
+    return fill.keyed(_build(form, call, about), values, policy or fill.FULL)
 
 
-def render(call: PortCall, code: str, actor=None, *, about=None, values: dict | None = None) -> str:
-    return render_to_string("registry/reports/form.html", context(call, code, actor, about=about, values=values))
+def render(call: PortCall, code: str, actor=None, *, about=None, values: dict | None = None, policy=None,
+           issuer_role: str = "") -> str:
+    return render_to_string("registry/reports/form.html",
+                            context(call, code, actor, about=about, values=values, policy=policy, issuer_role=issuer_role))
 
 
 def issue(call: PortCall, actor, code: str, **kwargs):
@@ -346,11 +429,14 @@ def _file(call: PortCall, actor, code: str, *, as_role: str | None = None, confi
         raise PermissionRefused(_("This form is not generated by your role."))
     if not offered(call, form):
         raise RuleViolation(_("This form does not apply to the operations of this call."))
-    html = render(call, code, actor, about=about, values=values)
+    from . import fill
+
+    role = as_role if as_role in roles else sorted(roles)[0]
+    # the rule of the port as the screen applied it: what any of the issuing roles of the person allows
+    html = render(call, code, actor, about=about, values=values, policy=fill.policy_for(call.port, code, sorted(roles)), issuer_role=role)
     content = ContentFile(html.encode("utf-8"), name=f"{call.reference}_{form.code.lower()}.html")
     content.content_type = "text/html"
     title = f"{form.title[0]} / {form.title[1]} — {call.reference}"
-    role = as_role if as_role in roles else sorted(roles)[0]
     previous = next((d for d in call.documents.filter(type__code=form.document_type, title=title, generated=True,
                                                       status__in=["ISSUED", "SIGNED"]).order_by("-created_at")
                      if d.issuer_role == role and is_document_issuer(actor, d)), None)

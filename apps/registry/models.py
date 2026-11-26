@@ -1636,6 +1636,9 @@ class DocumentSignature(AppendOnlyModel):
     signed_at = models.DateTimeField(default=timezone.now)
     document_sha256 = models.CharField(max_length=64)
     signature_image = models.TextField(blank=True, help_text="Hand-drawn signature (PNG data URL), optional")
+    # v1.10 — "signed under reserve": what the signer writes beside its signature (a recipient acknowledging a letter
+    # of protest, a master signing a time sheet he disputes). Part of the seal of the signature.
+    reservation = models.CharField(max_length=500, blank=True)
     seal = models.CharField(max_length=64)
 
     class Meta:
@@ -2305,3 +2308,64 @@ class FormEntry(models.Model):
 
     def __str__(self) -> str:
         return f"{self.code} — {self.call_id} — {self.status}"
+
+
+class FormPolicy(models.Model):
+    """What the issuer of a standard form may do to its content in this port, beyond typing in the places left blank
+    (v1.10): rewrite, remove or add the paragraphs of a statement or a mandate, add rows to the tables (events,
+    readings, tanks), add checks or tests, add headings, correct a value given by the registry, keep and use models.
+    One rule per form and per role: an empty form code is the rule of every form, an empty role the rule of every
+    issuing role; the most specific rule applies. A port that writes no rule allows everything."""
+
+    port = models.ForeignKey(Port, on_delete=models.PROTECT, related_name="form_policies")
+    form_code = models.CharField(_("form"), max_length=40, blank=True, help_text=_("Empty: every form."))
+    role = models.CharField(_("issuing role"), max_length=3, blank=True, help_text=_("Empty: every role that issues the form."))
+    allow_texts = models.BooleanField(_("rewrite, remove or add paragraphs"), default=True)
+    allow_rows = models.BooleanField(_("add rows to the tables"), default=True)
+    allow_items = models.BooleanField(_("add checks or tests to the lists"), default=True)
+    allow_fields = models.BooleanField(_("add headings"), default=True)
+    allow_amend = models.BooleanField(_("correct the values given by the registry"), default=True,
+                                      help_text=_("The filed document always shows the corrected value with what the registry said."))
+    allow_templates = models.BooleanField(_("keep and use models"), default=True)
+    note = models.CharField(_("note"), max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["port", "form_code", "role"]
+        constraints = [models.UniqueConstraint(fields=["port", "form_code", "role"], name="uniq_form_policy")]
+        verbose_name = _("form customisation rule")
+        verbose_name_plural = _("form customisation rules")
+
+    def __str__(self) -> str:
+        return f"{self.form_code or '*'} — {self.role or '*'}"
+
+
+class FormTemplate(models.Model):
+    """A model of a standard form (v1.10): the wording, the rows, the checks and the headings an issuer keeps to
+    start its next forms from — its usual letter of protest, its own mandate, the tests of its laboratory. Kept by an
+    organisation for itself; a model without organisation is published by the port for every issuer of the form.
+    Never what belongs to one call: the values of the registry and the corrections stay with the call."""
+
+    port = models.ForeignKey(Port, on_delete=models.PROTECT, related_name="form_templates")
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, null=True, blank=True, related_name="form_templates",
+                                     help_text=_("Empty: published by the port for every issuer of the form."))
+    code = models.CharField(_("form"), max_length=40)
+    name = models.CharField(_("name"), max_length=80)
+    values = models.JSONField(default=dict, blank=True)
+    is_default = models.BooleanField(_("usual model"), default=False,
+                                     help_text=_("The organisation's new forms of this kind start from it."))
+    is_active = models.BooleanField(default=True)
+    author_label = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["port", "code", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["port", "organization", "code", "name"], name="uniq_form_template"),
+            models.UniqueConstraint(fields=["port", "code", "name"], condition=models.Q(organization__isnull=True), name="uniq_port_form_template"),
+        ]
+        verbose_name = _("form model")
+        verbose_name_plural = _("form models")
+
+    def __str__(self) -> str:
+        return f"{self.code} — {self.name}"
