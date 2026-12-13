@@ -1,0 +1,42 @@
+Photographies des pages d'entrée de FLUXAA Port
+===============================================
+
+Les six photographies viennent d'Unsplash et sont publiées sous la licence Unsplash : usage gratuit, y compris
+commercial, modification permise, sans autorisation à demander ; la mention de l'auteur n'est pas obligatoire, elle est
+appréciée. https://unsplash.com/license  (il n'est pas permis de compiler ces images pour reproduire un service
+similaire ou concurrent d'Unsplash).
+
+Chacune a été recadrée, passée en noir et blanc et couverte de deux voiles aux couleurs de la marque (rouge #8D0104,
+or sable #EDD1A3). Les sites, les navires et les véhicules montrés sont réels et ne sont pas ceux d'un client de FLUXAA.
+Chaque sujet tient entier dans le cadre : le panneau est carré (2400 x 2400) et le bandeau au rapport 3,3 (1980 x 600),
+de sorte que le recadrage « cover » du navigateur ne retire que de la marge, jamais le sujet. Vérifié aux formes que prend
+la colonne d'illustration sur les écrans courants : 0,72 (5:4), 0,77 (4:3), 0,87 (3:2), 0,93 (16:10), 1,03 (16:9),
+1,39 (21:9).
+
+vraquier      Connexion — un vraquier en route au petit jour
+              Chris Pagan (@chris_pagan), lac Huron, Michigan, États-Unis, 13 septembre 2019
+              Le nom du navire sur la poupe, la marque de cheminée et le cercle peint sur un panneau de cale ont été
+              remplacés par un morceau de la même surface : ce n'est le navire d'aucun client.
+              https://unsplash.com/photos/red-and-white-cargo-ship-at-middle-of-ocean-sfjS-FglvU4
+
+conteneurs    Second facteur — un terminal à conteneurs vu du ciel, rangées et ombres portées
+              Venti Views (@ventiviews) — image : https://images.unsplash.com/photo-1613690413712-dbe316605644
+              (la page de la photo n'a pas pu être retrouvée ; l'auteur et l'adresse de l'image font foi)
+
+parc-de-bacs  Activation du second facteur — bacs de stockage et wagons-citernes
+              Rapha Wilde (@veloradio), lieu non indiqué, 6 juin 2026
+              https://unsplash.com/photos/overhead-view-of-industrial-silos-and-a-train-on-tracks-gLmvs9Hp6cw
+
+remorques     Accès par code — des semi-remorques à leurs quais, chacune entière dans le cadre
+              Marcin Jozwiak (@marcinjozwiak), Jankowice, Pologne, 14 août 2019
+              https://unsplash.com/photos/parked-trucks-kGoPcmpPT7c
+
+depot         Votre nom — un dépôt pétrolier vu du ciel, bacs et cuvettes de rétention
+              Jimmy Desplanques (@jayjay76300), Haute-Normandie, France, 27 décembre 2021
+              https://unsplash.com/photos/an-aerial-view-of-a-large-industrial-area-bR5PJ2S8D7s
+
+station       Vérification d'une autorisation — une station-service la nuit
+              Hans Eiskonen (@eiskonen), lieu non indiqué, 24 septembre 2023
+              Les écussons et les étiquettes des distributeurs ont été remplacés de la même façon :
+              ce n'est la station d'aucun réseau nommé.
+              https://unsplash.com/photos/a-gas-station-at-night-with-no-people-around-OnmOFmwTlP0

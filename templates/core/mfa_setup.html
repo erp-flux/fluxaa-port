@@ -1,5 +1,6 @@
 {% extends "core/auth_base.html" %}{% load i18n %}
 {% block title %}{% trans "Two-factor authentication" %}{% endblock %}
+{% block scene %}parc-de-bacs{% endblock %}
 {% block content %}
   {% if replacing %}
   <h1>{% trans "Replace your authenticator application" %}</h1>

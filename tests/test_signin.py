@@ -209,7 +209,8 @@ def test_the_entry_pages_are_served_in_both_languages(world, client):
     page = client.get("/compte/connexion/")
     html = page.content.decode()
     assert page.status_code == 200 and "Enter with an access code" in html and "Verify an authorization" in html
-    assert 'class="chart"' in html  # the roadstead chart, decoration hidden from assistive technology
+    # 1.12: the decoration is a photograph carried by the stylesheet, one per door; nothing of it is read out loud.
+    assert 'class="entry-chart"' in html and 'data-scene="vraquier"' in html
     assert 'aria-hidden="true"' in html
     client.post("/compte/langue/", {"language": "fr", "next": "/compte/connexion/"})
     html = client.get("/compte/connexion/").content.decode()

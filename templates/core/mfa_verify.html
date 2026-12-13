@@ -1,5 +1,6 @@
 {% extends "core/auth_base.html" %}{% load i18n %}
 {% block title %}{% trans "Verify your identity" %}{% endblock %}
+{% block scene %}conteneurs{% endblock %}
 {% block content %}
 <h1>{% trans "Verify your identity" %}</h1>
 {% if method == "email" %}

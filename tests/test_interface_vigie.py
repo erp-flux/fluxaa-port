@@ -65,7 +65,8 @@ def test_the_shell_offers_theme_and_language_and_names_the_reader(client, world)
     assert bar.count('<span class="role"') == 1 and ">CAP<" in bar
     client.logout()
     public = client.get("/verifier/").content.decode()
-    assert '<body class="plain"' in public and 'class="toolbar"' not in public  # a visitor has no bar of his own
+    # 1.12: the public page of verification is a door like the others — the entry layout, no bar of its own.
+    assert '<body class="entry"' in public and 'class="toolbar"' not in public and 'data-scene="station"' in public
 
 
 # ---------------------------------------------------------------------------------------------------- the plan

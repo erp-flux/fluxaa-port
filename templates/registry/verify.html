@@ -1,8 +1,8 @@
-{% extends "base.html" %}{% load i18n tz %}
+{% extends "core/auth_base.html" %}{% load i18n tz %}
 {% block title %}{% trans "Verify an authorization" %}{% endblock %}
+{% block scene %}station{% endblock %}{% block panel_class %} wide{% endblock %}
 {% block content %}
-<div class="loginbox" style="max-width:560px">
-  <h1>{% trans "Verify an authorization" %}</h1>
+<h1>{% trans "Verify an authorization" %}</h1>
   <p class="muted">{% trans "Check that an authorization issued by the port exists and is in force, without access to the call file." %}</p>
   <form method="get" action="{% url 'registry:verify' %}" class="actions"><label class="sr-only" for="vcode">{% trans "Code" %}</label>
     <input id="vcode" name="code" value="{{ code }}" placeholder="{% trans 'Verification code' %}" style="font-family:var(--mono);max-width:240px" required><button class="btn cta">{% trans "Verify" %}</button></form>
@@ -21,5 +21,4 @@
     </div>
     {% else %}<div class="flash error" style="margin-top:16px">{% trans "No authorization matches this code." %}</div>{% endif %}
   {% endif %}
-</div>
 {% endblock %}

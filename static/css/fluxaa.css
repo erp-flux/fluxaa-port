@@ -660,29 +660,22 @@ table.grid time { white-space: nowrap; }
 }
 
 /* ------------------------------------------------------------------ entry pages (v1.9): sign-in, second factor
-   The roadstead drawn as a chart fills the left of the page; the form sits on a sheet at the right. 1.11: the chart is
-   dark in both themes and carries the mark and the baseline of the brand; it is decoration — nothing to read to sign
-   in — and shrinks to a strip on a narrow screen, where the sheet takes the page. */
+   A photograph of the trade fills the left of the page; the form sits on a sheet at the right. 1.12: the photograph
+   takes the place of the chart that was drawn here — printed in black and white under the two colours of the brand,
+   dark in both themes, one photograph per door, and it carries the mark and the baseline. It is decoration — nothing
+   to read to sign in — and shrinks to a strip on a narrow screen, where the sheet takes the page.
+   1.13: the panel is a square photograph and the strip a long one, each framed so that the subject stays whole at
+   every shape this column takes (0.93 on a 16:10 screen, 1.03 on a 16:9, 1.35 on an ultrawide); `cover` only ever
+   trims the margin around it. Two sizes: 1500 px by default, 2400 px on a large or dense screen. */
 body.entry { min-height: 100vh; margin: 0; display: grid; grid-template-columns: minmax(0, 58fr) minmax(380px, 42fr); background: var(--surface); }
-.entry-chart { position: relative; min-height: 100vh; overflow: hidden; background: #1A1A1A; color: #F6F1E8; }
-.entry-chart .chart { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; display: block; }
-.entry-chart::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(26,26,26,.55) 0, rgba(26,26,26,0) 26%, rgba(26,26,26,0) 48%, rgba(26,26,26,.94) 100%); }
-.chart .c-sea { fill: #1A1A1A; } .chart .c-shoal { fill: #212121; }
-.chart .c-contour path { fill: none; stroke: #EDD1A3; stroke-opacity: .2; stroke-width: 1.2; }
-.chart .c-grid path { fill: none; stroke: #EDD1A3; stroke-opacity: .13; stroke-width: .7; stroke-dasharray: 2 7; }
-.chart .c-tick text, .chart .c-sounding text, .chart .c-scale text { font-family: var(--mono); font-size: 12px; fill: #EDD1A3; fill-opacity: .42; }
-.chart .c-sounding text { font-size: 13px; }
-.chart .c-land { fill: #2C2A27; stroke: #EDD1A3; stroke-opacity: .55; stroke-width: 1.4; }
-.chart .c-works { fill: none; stroke: #EDD1A3; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
-.chart .c-berth circle { fill: #1A1A1A; stroke: #EDD1A3; stroke-width: 2; }
-.chart .c-label text { font-family: var(--sans); font-weight: 600; font-size: 15px; fill: #EDD1A3; fill-opacity: .75; }
-.chart .c-fairway { fill: none; stroke: #EDD1A3; stroke-opacity: .5; stroke-width: 1.6; stroke-dasharray: 10 8; }
-.chart .c-pilot path { fill: #1A1A1A; stroke: #EDD1A3; stroke-width: 1.6; } .chart .c-pilot circle { fill: #EDD1A3; }
-.chart .c-anchorage circle { fill: rgba(237,209,163,.045); stroke: #EDD1A3; stroke-opacity: .45; stroke-width: 1.3; stroke-dasharray: 3 7; }
-.chart .c-swing circle { fill: none; stroke: #EDD1A3; stroke-opacity: .28; stroke-width: 1; }
-.chart .c-ship { fill: #F6F1E8; } .chart .c-ship.c-alongside { fill: #2FA36F; stroke: #9BE2C2; stroke-width: 1.5; }
-.chart .c-vector { stroke: #F6F1E8; stroke-width: 1.4; stroke-dasharray: 4 4; }
-.chart .c-rose, .chart .c-scale { display: none; }  /* the mark of the brand and its baseline take their places */
+.entry-chart { position: relative; min-height: 100vh; overflow: hidden; background: #1A1A1A center / cover no-repeat; color: #F6F1E8; }
+.entry-chart::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(26,26,26,.52) 0, rgba(26,26,26,0) 24%, rgba(26,26,26,0) 54%, rgba(26,26,26,.60) 100%); }
+body.entry .entry-chart { background-image: url("../img/entry/vraquier-panneau.jpg"); background-image: image-set(url("../img/entry/vraquier-panneau.webp") type("image/webp"), url("../img/entry/vraquier-panneau.jpg") type("image/jpeg")); }
+body.entry[data-scene="conteneurs"] .entry-chart { background-image: url("../img/entry/conteneurs-panneau.jpg"); background-image: image-set(url("../img/entry/conteneurs-panneau.webp") type("image/webp"), url("../img/entry/conteneurs-panneau.jpg") type("image/jpeg")); }
+body.entry[data-scene="parc-de-bacs"] .entry-chart { background-image: url("../img/entry/parc-de-bacs-panneau.jpg"); background-image: image-set(url("../img/entry/parc-de-bacs-panneau.webp") type("image/webp"), url("../img/entry/parc-de-bacs-panneau.jpg") type("image/jpeg")); }
+body.entry[data-scene="remorques"] .entry-chart { background-image: url("../img/entry/remorques-panneau.jpg"); background-image: image-set(url("../img/entry/remorques-panneau.webp") type("image/webp"), url("../img/entry/remorques-panneau.jpg") type("image/jpeg")); }
+body.entry[data-scene="depot"] .entry-chart { background-image: url("../img/entry/depot-panneau.jpg"); background-image: image-set(url("../img/entry/depot-panneau.webp") type("image/webp"), url("../img/entry/depot-panneau.jpg") type("image/jpeg")); }
+body.entry[data-scene="station"] .entry-chart { background-image: url("../img/entry/station-panneau.jpg"); background-image: image-set(url("../img/entry/station-panneau.webp") type("image/webp"), url("../img/entry/station-panneau.jpg") type("image/jpeg")); }
 .entry-mark { position: absolute; z-index: 1; top: 40px; left: 48px; font-size: 19px; color: #F6F1E8; }
 .entry-mark small { color: #EDD1A3; }
 .entry-say { position: absolute; z-index: 1; left: 48px; right: 48px; bottom: 52px; margin: 0; max-width: none; }
@@ -692,6 +685,7 @@ body.entry { min-height: 100vh; margin: 0; display: grid; grid-template-columns:
 .entry-head { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .entry-head .brand { display: none; margin-right: auto; font-size: 19px; }
 .entry-body { width: 100%; max-width: 420px; margin: auto; padding: 36px 0 28px; }
+.entry-panel.wide .entry-body, .entry-panel.wide .entry-foot { max-width: 560px; }
 .entry-body h1 { font-size: 34px; line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.025em; }
 .entry-body .form { max-width: none; margin-top: 22px; }
 .entry-body .form input { min-height: 50px; border-radius: 12px; font-size: 15px; }
@@ -714,12 +708,37 @@ input.entry-code { font-family: var(--mono); font-size: 26px; letter-spacing: .3
 .entry-foot { width: 100%; max-width: 420px; margin: 0 auto; padding-top: 12px; }
 @media (max-width: 860px) {
   body.entry { grid-template-columns: 1fr; }
-  .entry-chart { min-height: 0; height: 132px; }
-  .entry-chart .chart { height: 132px; }
+  .entry-chart { min-height: 0; height: clamp(132px, 34vw, 230px); }
+  body.entry .entry-chart { background-image: url("../img/entry/vraquier-bandeau.jpg"); background-image: image-set(url("../img/entry/vraquier-bandeau.webp") type("image/webp"), url("../img/entry/vraquier-bandeau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="conteneurs"] .entry-chart { background-image: url("../img/entry/conteneurs-bandeau.jpg"); background-image: image-set(url("../img/entry/conteneurs-bandeau.webp") type("image/webp"), url("../img/entry/conteneurs-bandeau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="parc-de-bacs"] .entry-chart { background-image: url("../img/entry/parc-de-bacs-bandeau.jpg"); background-image: image-set(url("../img/entry/parc-de-bacs-bandeau.webp") type("image/webp"), url("../img/entry/parc-de-bacs-bandeau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="remorques"] .entry-chart { background-image: url("../img/entry/remorques-bandeau.jpg"); background-image: image-set(url("../img/entry/remorques-bandeau.webp") type("image/webp"), url("../img/entry/remorques-bandeau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="depot"] .entry-chart { background-image: url("../img/entry/depot-bandeau.jpg"); background-image: image-set(url("../img/entry/depot-bandeau.webp") type("image/webp"), url("../img/entry/depot-bandeau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="station"] .entry-chart { background-image: url("../img/entry/station-bandeau.jpg"); background-image: image-set(url("../img/entry/station-bandeau.webp") type("image/webp"), url("../img/entry/station-bandeau.jpg") type("image/jpeg")); }
   .entry-chart::after, .entry-mark, .entry-say { display: none; }
   .entry-head .brand { display: flex; }
-  .entry-panel { min-height: calc(100vh - 132px); padding-top: 22px; }
+  .entry-panel { min-height: calc(100vh - clamp(132px, 34vw, 230px)); padding-top: 22px; }
   .entry-body { margin: 0 auto; padding-top: 24px; }
+}
+
+/* 1.13 — la même photographie en 2400 px pour les très grands écrans et les écrans denses ; ailleurs la tuile de 1500 px
+   suffit et la page reste légère. Deux requêtes simples plutôt qu'une imbriquée, pour les navigateurs plus anciens. */
+@media (min-width: 2600px) {
+  body.entry .entry-chart { background-image: image-set(url("../img/entry/vraquier-panneau-2x.webp") type("image/webp"), url("../img/entry/vraquier-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="conteneurs"] .entry-chart { background-image: image-set(url("../img/entry/conteneurs-panneau-2x.webp") type("image/webp"), url("../img/entry/conteneurs-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="parc-de-bacs"] .entry-chart { background-image: image-set(url("../img/entry/parc-de-bacs-panneau-2x.webp") type("image/webp"), url("../img/entry/parc-de-bacs-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="remorques"] .entry-chart { background-image: image-set(url("../img/entry/remorques-panneau-2x.webp") type("image/webp"), url("../img/entry/remorques-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="depot"] .entry-chart { background-image: image-set(url("../img/entry/depot-panneau-2x.webp") type("image/webp"), url("../img/entry/depot-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="station"] .entry-chart { background-image: image-set(url("../img/entry/station-panneau-2x.webp") type("image/webp"), url("../img/entry/station-panneau.jpg") type("image/jpeg")); }
+}
+
+@media (min-width: 861px) and (min-resolution: 1.5dppx) {
+  body.entry .entry-chart { background-image: image-set(url("../img/entry/vraquier-panneau-2x.webp") type("image/webp"), url("../img/entry/vraquier-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="conteneurs"] .entry-chart { background-image: image-set(url("../img/entry/conteneurs-panneau-2x.webp") type("image/webp"), url("../img/entry/conteneurs-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="parc-de-bacs"] .entry-chart { background-image: image-set(url("../img/entry/parc-de-bacs-panneau-2x.webp") type("image/webp"), url("../img/entry/parc-de-bacs-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="remorques"] .entry-chart { background-image: image-set(url("../img/entry/remorques-panneau-2x.webp") type("image/webp"), url("../img/entry/remorques-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="depot"] .entry-chart { background-image: image-set(url("../img/entry/depot-panneau-2x.webp") type("image/webp"), url("../img/entry/depot-panneau.jpg") type("image/jpeg")); }
+  body.entry[data-scene="station"] .entry-chart { background-image: image-set(url("../img/entry/station-panneau-2x.webp") type("image/webp"), url("../img/entry/station-panneau.jpg") type("image/jpeg")); }
 }
 
 @media (max-width: 600px) {

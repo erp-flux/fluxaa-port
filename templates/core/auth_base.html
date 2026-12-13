@@ -10,13 +10,16 @@
 <meta name="theme-color" content="#1A1A1A">
 <script src="{% static 'js/app.js' %}" defer></script>
 </head>
-<body class="entry"{% if request.GET.sortie %} data-purge-field{% endif %}>
-{# 1.11 — the chart of the roadstead is dark in both themes and carries the mark and the baseline of the brand; the sheet beside it follows the theme. #}
-<div class="entry-chart">{% include "core/_chart.html" %}
+<body class="entry" data-scene="{% block scene %}vraquier{% endblock %}"{% if request.GET.sortie %} data-purge-field{% endif %}>
+{% comment %} 1.12 — a photograph of the trade, printed in black and white under the two colours of the brand: dark in
+   both themes, one photograph per door (the stylesheet reads data-scene), and it carries the mark and the baseline of
+   the brand. It is decoration: nothing has to be read here to sign in. The sheet beside it follows the theme.
+{% endcomment %}
+<div class="entry-chart">
   <a class="brand entry-mark" href="/"><span class="brand-mark" aria-hidden="true"></span>FLUXAA <small>Port</small></a>
   <p class="entry-say"><strong lang="en">Keeping Africa Moving</strong><span>{% trans "Operational registry of ship calls — for the parties to each call." %}</span></p>
 </div>
-<main id="main" class="entry-panel">
+<main id="main" class="entry-panel{% block panel_class %}{% endblock %}">
   <header class="entry-head">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>FLUXAA <small>Port</small></a>
     <form method="post" action="{% url 'core:language' %}" class="langswitch" aria-label="{% trans 'Language' %}">{% csrf_token %}
