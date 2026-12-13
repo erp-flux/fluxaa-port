@@ -8,8 +8,10 @@ le capitaine par code, une partie par lien, la sûreté N4, l'export, l'API — 
 verts de chaque partie et leur retrait, la validité de l'annonce et sa reprise sur une escale obsolète, l'accès
 partiel d'une agence associée fixé par l'agent principal, le transbordement navire-navire, l'exécution des tâches en
 ligne, l'annonce d'une escale de vrac sec avec ses documents attendus, la conférence de placement et le plan
-d'occupation — puis ouvre chaque écran avec chaque rôle. Chaque vérification est consignée (attendu / observé /
-résultat) dans <sortie>/results.json, avec ses captures.
+d'occupation — puis, depuis la version 1.11, l'interface elle-même : les deux thèmes gardés sur l'appareil, le menu en
+colonne, en rail ou replié selon la largeur, le plan des postes sans barres qui se recouvrent, les contrastes mesurés
+dans le navigateur, l'impression en clair — puis ouvre chaque écran avec chaque rôle. Chaque vérification est consignée
+(attendu / observé / résultat) dans <sortie>/results.json, avec ses captures.
 
 Préalables : une installation neuve (bases vides, `load_demo` des deux ports avec le même mot de passe), le serveur
 joignable, `pip install playwright pyotp` et `playwright install chromium`. Les clés TOTP des décideurs sont lues
@@ -40,6 +42,7 @@ ARGS.add_argument("--mail-log", default="", help="journal où le backend de cour
 ARGS.add_argument("--out", default="test-interface")
 ARGS.add_argument("--only-19", action="store_true", help="seulement la section de la version 1.9 (mise au point), sur une installation déjà parcourue")
 ARGS.add_argument("--only-110", action="store_true", help="seulement la section de la version 1.10 (mise au point), sur une installation déjà parcourue")
+ARGS.add_argument("--only-111", action="store_true", help="seulement la section de la version 1.11 (mise au point), sur une installation déjà parcourue")
 OPTS = ARGS.parse_args()
 BASE = OPTS.base.rstrip("/")
 PW = OPTS.password
@@ -2824,28 +2827,266 @@ def version_110(browser, sessions):
            f"du {first:%Y-%m-%d} au {after_next:%Y-%m-%d}", start == f"{first:%Y-%m-%d}" and end == f"{after_next:%Y-%m-%d}", f"du {start} au {end}", c, "110-plan-occupation")
 
 
+# ----------------------------------------------------------------------------------------------- version 1.11
+CONTRAST = """() => {
+  // Every text of the page against what is drawn behind it (its own ground and its ancestors', composited): WCAG 2
+  // ratio, 4.5 for text, 3 for large text. Grounds that are drawings (hatches, gradients) are left to the hand.
+  const parse = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const p = m[1].split(',').map(parseFloat); return {r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1}; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const over = (top, under) => ({r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1});
+  const ground = el => { const layers = []; let drawn = false;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) { const s = getComputedStyle(node);
+      if (s.backgroundImage !== 'none') drawn = true; const c = parse(s.backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a === 1) break; } }
+    let base = {r: 255, g: 255, b: 255, a: 1}; for (let i = layers.length - 1; i >= 0; i--) base = over(layers[i], base); return [base, drawn]; };
+  const low = []; let read = 0; const seen = new Set(); const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) { const node = walker.currentNode; if (!node.nodeValue.trim()) continue; const el = node.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
+    const s = getComputedStyle(el), box = el.getBoundingClientRect(), size = parseFloat(s.fontSize);
+    if (box.width < 2 || box.height < 2 || s.visibility === 'hidden' || size === 0) continue;
+    if (el.closest('.sr-only, .skip, [hidden], svg, select, :disabled, script, style, noscript')) continue;
+    let alpha = 1; for (let a = el; a && a.nodeType === 1; a = a.parentElement) alpha *= parseFloat(getComputedStyle(a).opacity);
+    if (alpha === 0) continue; const [bg, drawn] = ground(el); if (drawn) continue;
+    const ink = parse(s.color); if (!ink) continue; const fg = over({r: ink.r, g: ink.g, b: ink.b, a: ink.a * alpha}, bg);
+    const a = lum(fg), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const large = size >= 24 || (size >= 18.66 && parseInt(s.fontWeight) >= 700); read++;
+    if (ratio < (large ? 3 : 4.5) - 0.005) low.push(ratio.toFixed(2) + ' ' + el.tagName.toLowerCase() + '.' + (typeof el.className === 'string' ? el.className.trim().replace(/\\s+/g, '.') : '') + ' « ' + node.nodeValue.trim().slice(0, 24) + ' »'); }
+  return [read, low.length, low.slice(0, 8)]; }"""
+
+BARS = """() => {
+  // The bars of the 72-hour plan, lane by lane: two bars of a lane that cover each other, and a name written beside a
+  // bar that runs over another bar.
+  const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  let bars = 0, lanes = 0, clash = 0, notes = 0, rows = 0;
+  for (const lane of document.querySelectorAll('.plan .plan-lane')) { rows++;
+    const here = [...lane.querySelectorAll('.plan-bar')].map(e => e.getBoundingClientRect()); bars += here.length;
+    lanes += new Set(here.map(r => Math.round(r.top))).size;
+    for (let i = 0; i < here.length; i++) for (let j = i + 1; j < here.length; j++) if (hit(here[i], here[j])) clash++;
+    for (const note of lane.querySelectorAll('.plan-note')) { const r = note.getBoundingClientRect(); if (r.width) notes++; if (here.some(b => hit(r, b))) clash++; } }
+  const live = document.querySelector('.plan .plan-bar.op .plan-fill'), now = document.querySelector('.plan .plan-now');
+  const gap = live && now ? Math.round(Math.abs(live.getBoundingClientRect().right - now.getBoundingClientRect().left)) : null;
+  return {rows, bars, lanes, clash, notes, gap}; }"""
+
+
+def version_111(browser, sessions):
+    """What the version 1.11 changes, through the screens: the two themes kept on the device, the menu as a column, a
+    rail or a folded bar according to the width, the situation of the port and the head of a call on a dark panel, the
+    hold points as one line, the colours measured against their grounds in both themes, and paper printed light."""
+    def session(key, email):
+        if key not in sessions:
+            sessions[key] = login(browser, email)
+        return sessions[key]
+
+    def theme(page):
+        return page.locator("html").get_attribute("data-theme")
+
+    def colour(page, selector, prop="backgroundColor"):
+        return page.locator(selector).first.evaluate(f"e => getComputedStyle(e).{prop}")
+
+    who = "cap.tglfw@demo.fluxaa.test"
+
+    # ---------------------------------------------------------------- the two themes
+    H = "1.11 — Thèmes clair et sombre"
+    public = Session(browser, "public111", 1440)
+    p = public.page
+    public.goto("/compte/connexion/")
+    before, light_panel, cta = theme(p), colour(p, ".entry-panel"), colour(p, "button.btn.cta")
+    p.locator("form.themeswitch button[value='dark']").click()
+    p.wait_for_load_state("load")
+    dark_panel, chart = colour(p, ".entry-panel"), colour(p, ".entry-chart")
+    cookie = next((c for c in public.ctx.cookies() if c["name"] == "fluxaa_theme"), {})
+    record(H, "Page de connexion : le thème se choisit sans compte, la page revient dans le thème choisi ; la carte de la rade porte la marque et sa devise", "public",
+           "clair par défaut ; « Sombre » → page sombre, même adresse ; cookie fluxaa_theme HttpOnly ; bouton principal rouge ; « Keeping Africa Moving »",
+           before == "light" and theme(p) == "dark" and p.url.endswith("/compte/connexion/") and light_panel == "rgb(255, 255, 255)" and dark_panel == "rgb(32, 32, 32)"
+           and cta == "rgb(141, 1, 4)" and cookie.get("value") == "dark" and cookie.get("httpOnly") is True and "Keeping Africa Moving" in p.locator(".entry-chart").inner_text(),
+           f"{before} → {theme(p)} ; panneau {light_panel} → {dark_panel} ; carte {chart} ; bouton {cta} ; cookie {cookie.get('value')} httpOnly={cookie.get('httpOnly')} sameSite={cookie.get('sameSite')}", p, "111-connexion-sombre")
+    public.close()
+
+    dark = login(browser, who, 1680)  # a second device of the same person: it chooses dark, the first one stays light
+    d = dark.page
+    dark.goto("/escales/")
+    d.locator("header.topbar form.themeswitch button[value='dark']").click()
+    d.wait_for_load_state("load")
+    cap = session("cap", who)
+    cap.goto("/escales/?scope=all&q=DEMO")
+    record(H, "Le thème est celui de l'appareil, pas du compte : le même compte est sombre sur un appareil et clair sur l'autre ; le choix ramène à la page d'où il est fait", "CAP",
+           "appareil 2 : sombre, resté sur /escales/ ; appareil 1 : clair", theme(d) == "dark" and d.url.endswith("/escales/") and theme(cap.page) == "light",
+           f"appareil 2 : {theme(d)} sur {d.url.replace(BASE, '')} — appareil 1 : {theme(cap.page)}", d, "111-theme-appareil")
+
+    audits = []
+    for name, sess, paths in (("clair", cap, ["/", "/escales/1/", "/escales/1/?tab=taches", "/escales/", "/port/planification/", "/rapports/", "/securite/", "/notifications/"]),
+                              ("sombre", dark, ["/", "/escales/1/", "/escales/1/?tab=taches", "/escales/", "/port/planification/", "/rapports/", "/securite/", "/notifications/"])):
+        read, low, worst = 0, 0, []
+        for path in paths:
+            sess.goto(path)
+            n, bad, sample = sess.page.evaluate(CONTRAST)
+            read, low = read + n, low + bad
+            worst += [f"{path} {s}" for s in sample[:3]]
+        audits.append((name, read, low, worst))
+    dark.goto("/")
+    record(H, "Contrastes mesurés dans le navigateur, thème clair puis sombre : chaque texte de huit écrans contre le fond réellement dessiné derrière lui", "CAP",
+           "aucun texte sous 4,5:1 (3:1 pour un grand texte) dans les deux thèmes",
+           all(low == 0 and read > 800 for _n, read, low, _w in audits),
+           " ; ".join(f"{name} : {read} textes lus, {low} sous le seuil{(' — ' + ' | '.join(worst[:4])) if low else ''}" for name, read, low, worst in audits), d, "111-contrastes-sombre")
+
+    d.emulate_media(media="print")
+    dark.goto("/escales/1/")
+    printed = d.evaluate("""() => { const c = s => { const e = document.querySelector(s); return e ? getComputedStyle(e) : null; };
+        return [c('body').backgroundColor, c('.vessel').color, c('header.topbar').display, c('.callhead').backgroundColor, c('.ref').color,
+                [...document.querySelectorAll('.plan-strip')].map(e => getComputedStyle(e).borderTopWidth).join(' ')]; }""")
+    record(H, "Un dossier d'escale imprimé depuis le thème sombre sort en clair : papier blanc, texte sombre, ni menu ni panneau sombre", "CAP",
+           "fond blanc, nom du navire et référence sombres, menu masqué ; pas de cadre autour d'un encadré dont les boutons ne s'impriment pas",
+           printed[0] == "rgb(255, 255, 255)" and printed[1] == "rgb(29, 29, 29)" and printed[2] == "none" and printed[3] == "rgb(255, 255, 255)" and printed[4] == "rgb(29, 29, 29)"
+           and bool(printed[5]) and set(printed[5].split()) == {"0px"},
+           f"page {printed[0]} ; navire {printed[1]} ; menu {printed[2]} ; tête {printed[3]} ; référence {printed[4]} ; cadres des encadrés de planification : {printed[5] or '—'}", d, "111-impression")  # the capture is the printed page
+    d.emulate_media(media="screen")
+
+    # ---------------------------------------------------------------- column, rail, folded bar
+    H = "1.11 — Menu : colonne, rail d'icônes, barre repliée"
+    dark.goto("/port/planification/")
+    box = d.locator("header.topbar").bounding_box()
+    labels = d.locator("nav.mainnav > a").first.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")
+    opened = d.locator("details.navgroup.current[open] .navmenu a[aria-current='page']").inner_text() if d.locator("details.navgroup.current[open] .navmenu a[aria-current='page']").count() else ""
+    chip = d.locator(".toolbar .userchip").inner_text().replace("\n", " ") if d.locator(".toolbar .userchip").count() else ""
+    record(H, "Écran large (1 680 px) : le menu est une colonne — marque, port, entrées, groupe de la page ouvert, langue, thème, déconnexion ; la page porte la cloche et la personne", "CAP",
+           "colonne de 264 px ; libellés lisibles ; groupe « Port » ouvert sur « Plan des postes » ; nom, organisation et rôle dans la barre de page",
+           box is not None and round(box["width"]) == 264 and labels >= 13 and "Plan des postes" in opened and "Officier de port" in chip and "CAP" in chip
+           and d.locator(".toolbar .toolbell").is_visible() and d.locator("header.topbar .portcard").is_visible(),
+           f"colonne {box['width'] if box else '—'} px ; libellés {labels} px ; ouvert : {opened} ; barre de page : {chip[:60]}", d, "111-colonne")
+    dark.close()
+
+    c = cap.page  # 1 366 px: the rail
+    cap.goto("/escales/1/?tab=jalons")
+    first = c.locator("nav.mainnav > a").first
+
+    def column():  # the width of the column and the size of its first label, as drawn now
+        return round(c.locator("header.topbar").bounding_box()["width"]), first.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")
+
+    rail, hidden = column()
+    named = first.inner_text().strip() or first.text_content().strip()
+    fits = c.evaluate("() => [...document.querySelectorAll('main .tablewrap')].map(w => w.scrollWidth - w.clientWidth)")
+    # The column waits an eighth of a second before it opens and before it closes. Slowed ten times, that wait is long
+    # enough to be measured: nothing may change while the opening waits, and the labels must stay while the closing waits.
+    slow = c.context.new_cdp_session(c)
+    slow.send("Animation.enable")
+    slow.send("Animation.setPlaybackRate", {"playbackRate": 0.1})
+    c.locator("header.topbar nav.mainnav").hover()
+    c.wait_for_timeout(400)
+    waiting = column()
+    slow.send("Animation.setPlaybackRate", {"playbackRate": 1})
+    c.wait_for_timeout(700)
+    opened = column()
+    signout = c.locator("header.topbar .right .linkbtn").inner_text().strip()
+    slow.send("Animation.setPlaybackRate", {"playbackRate": 0.1})
+    c.mouse.move(900, 500)
+    c.wait_for_timeout(400)
+    leaving = column()
+    slow.send("Animation.setPlaybackRate", {"playbackRate": 1})
+    c.wait_for_timeout(700)
+    closed = column()
+    slow.detach()
+    c.keyboard.press("Tab")
+    c.keyboard.press("Tab")
+    c.wait_for_timeout(600)
+    by_keyboard = column()
+    record(H, "Écran d'ordinateur portable (1 366 px) : la colonne se replie en rail d'icônes, s'ouvre sous le pointeur et au clavier ; ses libellés suivent sa largeur ; les tableaux de l'escale ne défilent pas de côté", "CAP",
+           "rail de 76 px, libellés gardés pour les lecteurs d'écran ; rien ne change pendant l'attente de l'ouverture ; 264 px et libellés lisibles au survol et au clavier ; libellés gardés pendant l'attente de la fermeture ; aucun tableau plus large que son cadre",
+           rail == 76 and hidden == 0 and bool(named) and waiting == (76, 0) and opened[0] == 264 and opened[1] >= 13 and "connecter" in signout
+           and leaving[0] == 264 and leaving[1] >= 13 and closed == (76, 0) and by_keyboard[0] == 264 and by_keyboard[1] >= 13 and all(over <= 2 for over in fits),
+           f"rail {rail} px, libellé « {named} » à {hidden:g} px ; attente de l'ouverture : {waiting[0]} px, {waiting[1]:g} px ; survol : {opened[0]} px, {opened[1]:g} px (« {signout} ») ; "
+           f"attente de la fermeture : {leaving[0]} px, {leaving[1]:g} px ; refermé : {closed[0]} px, {closed[1]:g} px ; clavier : {by_keyboard[0]} px, {by_keyboard[1]:g} px ; tableaux hors cadre : {fits}",
+           c, "111-rail")  # the capture is the rail opened by the keyboard
+    c.mouse.click(900, 500)
+
+    phone = login(browser, who, width=390)
+    pp = phone.page
+    phone.goto("/")
+    pp.locator(".menu-btn").click()
+    switch = pp.locator("header.topbar form.themeswitch").is_visible() and pp.locator("header.topbar .portcard").is_visible()
+    wide = pp.evaluate("document.documentElement.scrollWidth")
+    phone.goto("/escales/1/terrain/")
+    pp.wait_for_timeout(2500)  # the first synchronisation of the field app: the capture shows it loaded
+    field = pp.evaluate("() => [getComputedStyle(document.querySelector('.fieldhead')).backgroundColor, document.documentElement.scrollWidth]")
+    record(H, "Téléphone (390 px) : la barre repliée garde le port, la langue et le thème ; le tableau de bord et l'appli terrain tiennent dans l'écran, tête sombre comprise", "CAP (390 px)",
+           "menu ouvert : thème et port visibles ; aucune page plus large que l'écran ; tête de l'appli terrain sombre",
+           switch and wide <= 392 and field[1] <= 392 and field[0] == "rgb(28, 28, 28)", f"thème et port visibles : {switch} ; tableau de bord {wide} px ; appli terrain {field[1]} px, tête {field[0]}", pp, "111-telephone")
+    phone.close()
+
+    # ---------------------------------------------------------------- dashboard
+    H = "1.11 — Tableau de bord"
+    cap.goto("/")
+    hero = colour(c, "section.hero")
+    counters = [int(x) for x in c.locator(".statrow .stat b").all_inner_texts()]
+    listed = {key: c.locator(f"section[aria-labelledby='g-{key}'] .tally").inner_text().strip() if c.locator(f"section[aria-labelledby='g-{key}']").count() else None
+              for key in ("expected", "roads", "alongside", "departed")}
+    agree = all(listed[key] is None and counters[i] == 0 or listed[key] == str(counters[i]) for i, key in enumerate(("expected", "roads", "alongside", "departed")) if not (key == "alongside" and listed[key] is None))
+    clock = c.locator(".nowbox time").inner_text().strip()
+    record(H, "La situation du port sur un panneau sombre, dans le thème clair : heure du port, quatre compteurs qui disent les mêmes nombres que les listes", "CAP",
+           "panneau sombre ; quatre compteurs ; chaque liste affichée porte le nombre de son compteur ; un groupe vide n'est pas listé",
+           hero == "rgb(28, 28, 28)" and len(counters) == 4 and agree and re.match(r"^\d\d:\d\d$", clock) is not None and c.locator(".statrow .stat span").count() == 4,
+           f"panneau {hero} ; heure {clock} ; compteurs {counters} ; listes {listed}", c, "111-tableau-de-bord")
+    plan = c.evaluate(BARS)
+    record(H, "Plan des postes sur 72 heures : aucune barre n'en recouvre une autre — deux escales au même poste sont sur deux lignes — et un nom écrit à côté d'une barre ne passe sur aucune", "CAP",
+           "aucun recouvrement ; un transfert en cours est plein jusqu'au trait « maintenant »",
+           plan["bars"] > 0 and plan["clash"] == 0 and (plan["gap"] is None or plan["gap"] <= 3),
+           f"{plan['rows']} postes, {plan['bars']} barres sur {plan['lanes']} lignes, {plan['notes']} nom(s) à côté, recouvrements : {plan['clash']} ; écart entre le plein et « maintenant » : {plan['gap'] if plan['gap'] is not None else 'pas de transfert en cours'} px", c, "111-plan-lignes")
+    rows = c.locator("ul.rows.tasks > li")
+    late_rows, late_marks = c.locator("ul.rows.tasks .when span.overdue").count(), c.locator("ul.rows.tasks .urg.overdue").count()
+    late_chip = c.locator("#mytasks .chip.late").inner_text().strip() if c.locator("#mytasks .chip.late").count() else "0"
+    c.evaluate("() => htmx.ajax('GET', '/', {target: '#board', swap: 'innerHTML'})")
+    c.wait_for_timeout(1500)
+    record(H, "Vos prochaines tâches : douze au plus, le retard dit en clair et compté ; le rafraîchissement de la minute garde le panneau", "CAP",
+           "au plus 12 lignes ; autant de triangles que de retards ; le nombre annoncé est celui des lignes en retard ; panneau présent après rafraîchissement",
+           0 < rows.count() <= 12 and late_rows == late_marks and (late_chip.split(" ")[0] == str(late_rows) or late_rows == 0 and late_chip == "0") and c.locator("#board section.hero .plan").count() == 1,
+           f"{rows.count()} tâches ; {late_rows} en retard, {late_marks} triangle(s), pastille « {late_chip} » ; panneau après rafraîchissement : {c.locator('#board section.hero .plan').count()}", c, "111-taches")
+
+    # ---------------------------------------------------------------- the call
+    H = "1.11 — Dossier d'escale"
+    cap.goto("/escales/1/")
+    head = c.locator(".callhead")
+    facts = [x.strip() for x in head.locator("dl.callfacts dt").all_inner_texts()]
+    hours = [x.strip() for x in head.locator("dl.anchors dt").all_inner_texts()]
+    record(H, "La tête de l'escale est un panneau sombre qui porte l'essentiel ; les onglets et les alertes de la planification et de la conformité la suivent", "CAP",
+           "panneau sombre ; référence, navire, statut ; poste, cargaison, validité ; six heures ; onglets hors de la tête",
+           colour(c, ".callhead") == "rgb(28, 28, 28)" and head.locator(".ref").count() == 1 and head.locator("h1.vessel").count() == 1 and head.locator(".chip.status").count() == 1
+           and "Poste" in facts and "Cargaison" in facts and len(hours) == 6 and head.locator("nav.tabs").count() == 0 and c.locator("nav.tabs a").count() >= 9,
+           f"tête {colour(c, '.callhead')} ; faits {facts} ; heures {hours} ; onglets {c.locator('nav.tabs a').count()}", c, "111-tete-escale")
+    gates = c.locator("ol.gates li")
+    held = [x.strip() for x in c.locator("ol.gates li.hold b").all_inner_texts()]
+    explained = [x.strip() for x in c.locator("ul.blocked h3").all_inner_texts()]
+    given, lights = c.locator(".lights .light-given").count(), c.locator(".lights .light").count()
+    count = c.locator("#green-title .chip").inner_text().strip() if c.locator("#green-title .chip").count() else ""
+    record(H, "Aperçu : les points d'arrêt sur une ligne, dans l'ordre de l'escale ; ce qui bloque chacun est écrit dessous ; les feux verts sont comptés", "CAP",
+           "huit portes ; une explication par porte bloquée, dans le même ordre ; « n sur m donnés » égal aux voyants verts",
+           gates.count() == 8 and held == explained and (lights == 0 or count.startswith(f"{given} sur {lights}")),
+           f"{gates.count()} portes dont {len(held)} bloquée(s) : {held} ; expliquées : {explained} ; feux verts « {count} » ({given}/{lights})", c, "111-points-d-arret")
+
+
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--no-proxy-server"])
         sessions = {}
-        if not (OPTS.only_19 or OPTS.only_110):
+        if not (OPTS.only_19 or OPTS.only_110 or OPTS.only_111):
             try:
                 call_id, sessions = scenario(browser)
             except Exception:  # noqa: BLE001
                 record("Escale de bout en bout", "Interruption du scénario", "—", "scénario complet", False, traceback.format_exc()[-600:], None)
                 sessions = {}
         try:
-            if (sessions or OPTS.only_19) and not OPTS.only_110:
+            if (sessions or OPTS.only_19) and not (OPTS.only_110 or OPTS.only_111):
                 version_19(browser, sessions)
         except Exception:  # noqa: BLE001
             record("Version 1.9", "Interruption de la section 1.9", "—", "section complète", False, traceback.format_exc()[-900:], None)
         try:
-            if sessions or OPTS.only_110:
+            if (sessions or OPTS.only_110) and not OPTS.only_111:
                 version_110(browser, sessions)
         except Exception:  # noqa: BLE001
             record("Version 1.10", "Interruption de la section 1.10", "—", "section complète", False, traceback.format_exc()[-900:], None)
         try:
-            if sessions and not (OPTS.only_19 or OPTS.only_110):
+            if (sessions or OPTS.only_111) and not (OPTS.only_19 or OPTS.only_110):
+                version_111(browser, sessions)
+        except Exception:  # noqa: BLE001
+            record("Version 1.11", "Interruption de la section 1.11", "—", "section complète", False, traceback.format_exc()[-900:], None)
+        try:
+            if sessions and not (OPTS.only_19 or OPTS.only_110 or OPTS.only_111):
                 crawl(browser, sessions)
         except Exception:  # noqa: BLE001
             record("Parcours des écrans", "Interruption du parcours", "—", "parcours complet", False, traceback.format_exc()[-600:], None)

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead">
   <div><h1>{% trans "Calls" %}</h1><p>{% trans "Calls on which your organisation holds a role." %}</p></div>
-  <div class="actions">{% if can_create %}<a class="btn" href="{% url 'registry:call_create' %}">{% trans "Announce a call" %}</a>{% endif %}</div>
+  <div class="actions">{% if can_create %}<a class="btn cta" href="{% url 'registry:call_create' %}">{% trans "Announce a call" %}</a>{% endif %}</div>
 </div>
 <form method="get" class="listfilter" role="search" aria-label="{% trans 'Search among the calls' %}">
   <div class="grow"><label for="q">{% trans "Search" %}</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="{% trans 'Vessel, IMO, reference, voyage, product' %}"></div>

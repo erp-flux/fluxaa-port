@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FLUXAA Port\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-26 05:04+0000\n"
+"POT-Creation-Date: 2026-12-10 09:24+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FLUXAA\n"
 "Language-Team: FLUXAA\n"
@@ -5681,6 +5681,29 @@ msgstr "annulée"
 msgid "not yet in force"
 msgstr "pas encore en vigueur"
 
+msgid "now"
+msgstr "maintenant"
+
+#, python-format
+msgid "%(n)d min"
+msgstr "%(n)d min"
+
+#, python-format
+msgid "%(n)d h"
+msgstr "%(n)d h"
+
+#, python-format
+msgid "%(n)d d"
+msgstr "%(n)d j"
+
+#, python-format
+msgid "%(span)s late"
+msgstr "retard de %(span)s"
+
+#, python-format
+msgid "in %(span)s"
+msgstr "dans %(span)s"
+
 msgid "Overview"
 msgstr "Aperçu"
 
@@ -8048,6 +8071,9 @@ msgstr "Afficher le menu"
 msgid "Menu"
 msgstr "Menu"
 
+msgid "Times shown in the port time zone"
+msgstr "Heures affichées dans le fuseau horaire du port"
+
 msgid "Main menu"
 msgstr "Menu principal"
 
@@ -8102,14 +8128,20 @@ msgstr "Finances"
 msgid "Settings"
 msgstr "Paramétrage"
 
-msgid "Times shown in the port time zone"
-msgstr "Heures affichées dans le fuseau horaire du port"
-
 msgid "Your roles"
 msgstr "Vos rôles"
 
 msgid "Language"
 msgstr "Langue"
+
+msgid "Theme"
+msgstr "Thème"
+
+msgid "Light"
+msgstr "Clair"
+
+msgid "Dark"
+msgstr "Sombre"
 
 msgid "Sign out"
 msgstr "Se déconnecter"
@@ -9673,14 +9705,18 @@ msgstr ""
 "Les caractéristiques du navire ou les limites du poste ne sont pas "
 "renseignées : la grille de vetting le dira."
 
+msgid "Situation of the port"
+msgstr "Situation du port"
+
+#, python-format
+msgid "%(day)s, port time (%(port)s)"
+msgstr "%(day)s, heure du port (%(port)s)"
+
 msgid "Berth plan — 72 hours"
 msgstr "Plan des postes — 72 heures"
 
-msgid "Solid: actual. Outlined: estimated. Filled green: transfer under way."
-msgstr "Plein : réel. Contour : estimé. Vert plein : transfert en cours."
-
-msgid "Refreshed every minute."
-msgstr "Actualisé chaque minute."
+msgid "Transfer under way"
+msgstr "Transfert en cours"
 
 msgid "Berth / area"
 msgstr "Poste / zone"
@@ -9691,31 +9727,41 @@ msgstr "Pas encore attribué"
 msgid "waiting in the roads"
 msgstr "en attente sur rade"
 
+msgid "estimated departure"
+msgstr "départ estimé"
+
 msgid "Free"
 msgstr "Libre"
 
-msgid "Indicators"
-msgstr "Indicateurs"
+msgid "Estimated departure"
+msgstr "Départ estimé"
 
-#, python-format
-msgid "Indicators — last %(d)s days"
-msgstr "Indicateurs — %(d)s derniers jours"
+msgid "Passage so far"
+msgstr "Passage jusqu'ici"
 
-msgid ""
-"Each figure is recomputed from the registry; security records are never "
-"counted."
-msgstr ""
-"Chaque chiffre est recalculé à partir du registre ; les dossiers de sûreté "
-"ne sont jamais comptés."
+msgid "waiting"
+msgstr "attente"
 
-msgid "Source calls:"
-msgstr "Escales sources :"
+msgid "alongside"
+msgstr "à quai"
 
-msgid "None."
-msgstr "Aucune."
+msgid "transfer"
+msgstr "transfert"
+
+msgid "interruption"
+msgstr "interruption"
+
+msgid "Open the file"
+msgstr "Ouvrir le dossier"
 
 msgid "Your next tasks"
 msgstr "Vos prochaines tâches"
+
+#, python-format
+msgid "%(n)s overdue"
+msgid_plural "%(n)s overdue"
+msgstr[0] "%(n)s en retard"
+msgstr[1] "%(n)s en retard"
 
 #, python-format
 msgid "%(n)s draft call not yet declared"
@@ -9725,6 +9771,26 @@ msgstr[1] "%(n)s escales en brouillon pas encore déclarées"
 
 msgid "Nothing is waiting for your roles."
 msgstr "Rien n'attend vos rôles."
+
+msgid "Indicators"
+msgstr "Indicateurs"
+
+#, python-format
+msgid "last %(d)s days"
+msgstr "%(d)s derniers jours"
+
+msgid ""
+"Each figure is recomputed from the registry; security records are never "
+"counted."
+msgstr ""
+"Chaque chiffre est recalculé à partir du registre ; les dossiers de sûreté "
+"ne sont jamais comptés."
+
+msgid "None."
+msgstr "Aucune."
+
+msgid "Source calls:"
+msgstr "Escales sources :"
 
 msgid "Draughts"
 msgstr "Tirants d'eau"
@@ -10394,18 +10460,6 @@ msgstr "Créer l'escale en brouillon"
 msgid "Cancel"
 msgstr "Annuler"
 
-msgid "obsolete"
-msgstr "obsolète"
-
-msgid "overrun"
-msgstr "dépassée"
-
-msgid "Partial access"
-msgstr "Accès partiel"
-
-msgid "given by the principal agent"
-msgstr "donné par l'agent principal"
-
 msgid "Call template"
 msgstr "Gabarit d'escale"
 
@@ -10420,6 +10474,12 @@ msgstr "Reçoit %(name)s à couple (accostage à couple)"
 #, python-format
 msgid "Partner: %(name)s"
 msgstr "Partenaire : %(name)s"
+
+msgid "Partial access"
+msgstr "Accès partiel"
+
+msgid "given by the principal agent"
+msgstr "donné par l'agent principal"
 
 msgid "Field app"
 msgstr "Appli terrain"
@@ -10436,23 +10496,14 @@ msgstr "Exporter"
 msgid "Parcels"
 msgstr "Parcelles"
 
+msgid "obsolete"
+msgstr "obsolète"
+
+msgid "overrun"
+msgstr "dépassée"
+
 msgid "Passage strip of the call"
 msgstr "Bande de passage de l'escale"
-
-msgid "now"
-msgstr "maintenant"
-
-msgid "waiting"
-msgstr "attente"
-
-msgid "alongside"
-msgstr "à quai"
-
-msgid "transfer"
-msgstr "transfert"
-
-msgid "interruption"
-msgstr "interruption"
 
 msgid "to come"
 msgstr "à venir"
@@ -11487,8 +11538,18 @@ msgid_plural ""
 "tell a correction of yours from what the registry said that day. %(n)s "
 "places the registry fills are shown as the registry gives them today: "
 "correct them again if you had corrected them."
-msgstr[0] "Ce formulaire a été gardé avec une version antérieure de la plateforme, qui ne distinguait pas une correction de votre main de ce que le registre disait ce jour-là. %(n)s rubrique que le registre renseigne est affichée telle que le registre la donne aujourd'hui : corrigez-la de nouveau si vous l'aviez corrigée."
-msgstr[1] "Ce formulaire a été gardé avec une version antérieure de la plateforme, qui ne distinguait pas une correction de votre main de ce que le registre disait ce jour-là. %(n)s rubriques que le registre renseigne sont affichées telles que le registre les donne aujourd'hui : corrigez-les de nouveau si vous les aviez corrigées."
+msgstr[0] ""
+"Ce formulaire a été gardé avec une version antérieure de la plateforme, qui "
+"ne distinguait pas une correction de votre main de ce que le registre disait "
+"ce jour-là. %(n)s rubrique que le registre renseigne est affichée telle que "
+"le registre la donne aujourd'hui : corrigez-la de nouveau si vous l'aviez "
+"corrigée."
+msgstr[1] ""
+"Ce formulaire a été gardé avec une version antérieure de la plateforme, qui "
+"ne distinguait pas une correction de votre main de ce que le registre disait "
+"ce jour-là. %(n)s rubriques que le registre renseigne sont affichées telles "
+"que le registre les donne aujourd'hui : corrigez-les de nouveau si vous les "
+"aviez corrigées."
 
 #, python-format
 msgid "Version %(v)s filed by %(who)s awaits your signature."
@@ -12394,6 +12455,10 @@ msgstr "Bloqué"
 
 msgid "Green lights"
 msgstr "Feux verts"
+
+#, python-format
+msgid "%(n)s of %(total)s given"
+msgstr "%(n)s sur %(total)s donnés"
 
 msgid ""
 "Each party's go-ahead, in its own name: the harbour master's (decision on "

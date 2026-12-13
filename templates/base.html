@@ -1,5 +1,5 @@
-{% load i18n static %}<!doctype html>
-<html lang="{{ LANGUAGE_CODE|default:'fr' }}">
+{% load i18n static fluxaa %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE|default:'fr' }}" data-theme="{{ THEME|default:'light' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,12 +7,12 @@
 <link rel="stylesheet" href="{% static 'css/fluxaa.css' %}">
 <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#2A2A2A">
+<meta name="theme-color" content="{% if THEME == 'dark' %}#151515{% else %}#F4F1EA{% endif %}">
 <script src="{% static 'vendor/htmx-2.0.11.min.js' %}" defer></script>
 <script src="{% static 'js/app.js' %}" defer></script>
 {% block head %}{% endblock %}
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% if request.GET.sortie %} data-purge-field{% endif %}>
+<body class="{% if user.is_authenticated %}app{% else %}plain{% endif %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% if request.GET.sortie %} data-purge-field{% endif %}>
 <a class="skip" href="#main">{% trans "Skip to content" %}</a>
 <header class="topbar">
   <div class="wrap">
@@ -24,14 +24,15 @@
     <a class="bell bell-mini" href="{% url 'registry:notifications' %}" aria-label="{% trans 'Notifications' %}{% if UNREAD_NOTIFICATIONS %} ({{ UNREAD_NOTIFICATIONS }}){% endif %}"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 1.5a4 4 0 0 0-4 4v2.6L2.6 11v1h10.8v-1L12 8.1V5.5a4 4 0 0 0-4-4Zm-1.6 11.4a1.6 1.6 0 0 0 3.2 0Z"/></svg>{% if UNREAD_NOTIFICATIONS %}<b>{{ UNREAD_NOTIFICATIONS }}</b>{% endif %}</a>
     <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="{% trans 'Show the menu' %}">
     <label for="menu-toggle" class="menu-btn" aria-hidden="true">{% trans "Menu" %}</label>
+    {% if PORT %}<div class="portcard" title="{% trans 'Times shown in the port time zone' %}"><span class="porttile" aria-hidden="true">{{ PORT.code|slice:":2" }}</span><span class="portname"><b>{{ PORT.name }}</b><span class="num">{{ PORT.code }} — {{ PORT.timezone }}</span></span></div>{% endif %}
     <nav class="mainnav" aria-label="{% trans 'Main menu' %}">
       {% with section=request.resolver_match.url_name space=request.resolver_match.namespace %}
       {% if "NAV" not in USER_ROLES or USER_ROLES|length > 1 %}
-      <a href="{% url 'registry:dashboard' %}" {% if section == 'dashboard' %}aria-current="page"{% endif %}>{% trans "Dashboard" %}</a>
-      <a href="{% url 'registry:call_list' %}" {% if section == 'call_list' or section == 'call_detail' or section == 'call_create' %}aria-current="page"{% endif %}>{% trans "Calls" %}</a>
-      <a href="{% url 'registry:vessel_list' %}" {% if section == 'vessel_list' or section == 'vessel_detail' %}aria-current="page"{% endif %}>{% trans "Vessels" %}</a>
-      <details class="navgroup{% if section == 'board' or section == 'board_occupation' or space == 'ais' or space == 'planning' or section == 'tariff' or section == 'checks' %} current{% endif %}">
-        <summary>{% trans "Port" %}</summary>
+      <a href="{% url 'registry:dashboard' %}" {% if section == 'dashboard' %}aria-current="page"{% endif %}>{% icon "grid" %}{% trans "Dashboard" %}</a>
+      <a href="{% url 'registry:call_list' %}" {% if section == 'call_list' or section == 'call_detail' or section == 'call_create' %}aria-current="page"{% endif %}>{% icon "anchor" %}{% trans "Calls" %}</a>
+      <a href="{% url 'registry:vessel_list' %}" {% if section == 'vessel_list' or section == 'vessel_detail' %}aria-current="page"{% endif %}>{% icon "ship" %}{% trans "Vessels" %}</a>
+      <details class="navgroup{% if section == 'board' or section == 'board_occupation' or space == 'ais' or space == 'planning' or section == 'tariff' or section == 'checks' %} current" open{% else %}"{% endif %}>
+        <summary>{% icon "port" %}{% trans "Port" %}</summary>
         <div class="navmenu">
           <a href="{% url 'registry:board' %}" {% if section == 'board' and space == 'registry' %}aria-current="page"{% endif %}>{% trans "Placement conference" %}</a>
           <a href="{% url 'ais:board' %}" {% if space == 'ais' %}aria-current="page"{% endif %}>{% trans "AIS board" %}</a>
@@ -44,8 +45,8 @@
           {% block nav_port %}{% endblock %}
         </div>
       </details>
-      <details class="navgroup{% if space == 'reporting' or section == 'statistics' or section == 'calibration' %} current{% endif %}">
-        <summary>{% trans "Reports" %}</summary>
+      <details class="navgroup{% if space == 'reporting' or section == 'statistics' or section == 'calibration' %} current" open{% else %}"{% endif %}>
+        <summary>{% icon "report" %}{% trans "Reports" %}</summary>
         <div class="navmenu">
           <a href="{% url 'reporting:centre' %}" {% if space == 'reporting' and section != 'runs' and section != 'run' %}aria-current="page"{% endif %}>{% trans "Report centre" %}</a>
           <a href="{% url 'reporting:runs' %}" {% if section == 'runs' or section == 'run' %}aria-current="page"{% endif %}>{% trans "Kept reports" %}</a>
@@ -53,35 +54,40 @@
           {% if user.is_port_admin or "DIR" in USER_ROLES %}<a href="{% url 'registry:calibration' %}" {% if section == 'calibration' %}aria-current="page"{% endif %}>{% trans "Calibration" %}</a>{% endif %}
         </div>
       </details>
-      <details class="navgroup{% if space == 'safety' or space == 'secure' or space == 'compliance' %} current{% endif %}">
-        <summary>{% trans "Safety" %}</summary>
+      <details class="navgroup{% if space == 'safety' or space == 'secure' or space == 'compliance' %} current" open{% else %}"{% endif %}>
+        <summary>{% icon "shield" %}{% trans "Safety" %}</summary>
         <div class="navmenu">
           <a href="{% url 'safety:hub' %}" {% if space == 'safety' %}aria-current="page"{% endif %}>{% trans "Port safety" %}</a>
           {% if IS_COMPLIANCE %}<a href="{% url 'compliance:hub' %}" {% if space == 'compliance' %}aria-current="page"{% endif %}>{% trans "Vessel compliance" %}</a>{% endif %}
           {% if IS_SECURITY %}<a href="{% url 'secure:index' %}" {% if space == 'secure' %}aria-current="page"{% endif %}>{% trans "Security space" %}</a>{% endif %}
         </div>
       </details>
-      {% if IS_FINANCE %}<a href="{% url 'finance:hub' %}" {% if space == 'finance' and section != 'tariff' %}aria-current="page"{% endif %}>{% trans "Finances" %}</a>{% endif %}
-      {% if IS_ASSISTANT %}<a href="{% url 'ai:port' %}" {% if space == 'ai' %}aria-current="page"{% endif %}>{% trans "Assistant" %}</a>{% endif %}
+      {% if IS_FINANCE %}<a href="{% url 'finance:hub' %}" {% if space == 'finance' and section != 'tariff' %}aria-current="page"{% endif %}>{% icon "coins" %}{% trans "Finances" %}</a>{% endif %}
+      {% if IS_ASSISTANT %}<a href="{% url 'ai:port' %}" {% if space == 'ai' %}aria-current="page"{% endif %}>{% icon "spark" %}{% trans "Assistant" %}</a>{% endif %}
       {% else %}
-      <a href="{% url 'registry:call_list' %}" {% if section == 'call_list' or section == 'call_detail' %}aria-current="page"{% endif %}>{% trans "Calls" %}</a>
+      <a href="{% url 'registry:call_list' %}" {% if section == 'call_list' or section == 'call_detail' %}aria-current="page"{% endif %}>{% icon "anchor" %}{% trans "Calls" %}</a>
       {% endif %}
-      {% if user.is_port_admin or user.is_superuser %}<a href="/admin/">{% trans "Settings" %}</a>{% endif %}
+      {% if user.is_port_admin or user.is_superuser %}<a href="/admin/">{% icon "cog" %}{% trans "Settings" %}</a>{% endif %}
       {% endwith %}
     </nav>
     {% endif %}
     <div class="right">
-      {% if PORT %}<span class="portbadge" title="{% trans 'Times shown in the port time zone' %}">{{ PORT.name }} <span class="num">{{ PORT.timezone }}</span></span>{% endif %}
+      {% if PORT and not user.is_authenticated %}<span class="portbadge" title="{% trans 'Times shown in the port time zone' %}">{{ PORT.name }} <span class="num">{{ PORT.timezone }}</span></span>{% endif %}
       {% if USER_ROLES %}<span class="roles" aria-label="{% trans 'Your roles' %}">{% for r in USER_ROLES %}<span class="role" title="{{ r }}">{{ r }}</span>{% endfor %}</span>{% endif %}
       <form method="post" action="{% url 'core:language' %}" class="langswitch" aria-label="{% trans 'Language' %}">{% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
         <button name="language" value="fr" aria-pressed="{% if LANGUAGE_CODE == 'fr' %}true{% else %}false{% endif %}" lang="fr">FR</button>
         <button name="language" value="en" aria-pressed="{% if LANGUAGE_CODE == 'en' %}true{% else %}false{% endif %}" lang="en">EN</button>
       </form>
+      <form method="post" action="{% url 'core:theme' %}" class="langswitch themeswitch" aria-label="{% trans 'Theme' %}">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button name="theme" value="light" aria-pressed="{% if THEME == 'dark' %}false{% else %}true{% endif %}">{% icon "sun" %}{% trans "Light" %}</button>
+        <button name="theme" value="dark" aria-pressed="{% if THEME == 'dark' %}true{% else %}false{% endif %}">{% icon "moon" %}{% trans "Dark" %}</button>
+      </form>
       {% if user.is_authenticated %}
         <a class="bell" href="{% url 'registry:notifications' %}">{% trans "Notifications" %}{% if UNREAD_NOTIFICATIONS %}<b>{{ UNREAD_NOTIFICATIONS }}</b>{% endif %}</a>
         <a class="bell who" href="{% url 'core:profile' %}" title="{{ user.full_name }} — {{ user.email }}">{{ user.full_name|default:user.email }}</a>
-        <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button class="linkbtn">{% trans "Sign out" %}</button></form>
+        <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button class="linkbtn">{% icon "logout" %}{% trans "Sign out" %}</button></form>
       {% elif request.session.fluxaa_master_link_id %}
         {% if LINK %}<span class="bell who" title="{% trans 'Access by link, limited to one call' %}">{{ LINK.master_name|default:"—" }}{% if LINK.organization %} — {{ LINK.organization.name }}{% endif %} <span class="role">{{ LINK.role }}</span></span>{% endif %}
         <form method="post" action="{% url 'registry:master_logout' %}">{% csrf_token %}<button class="linkbtn">{% trans "Leave" %}</button></form>
@@ -89,6 +95,13 @@
     </div>
   </div>
 </header>
+<div class="page">
+{% if user.is_authenticated %}
+<div class="toolbar">
+  <a class="toolbell" href="{% url 'registry:notifications' %}" aria-label="{% trans 'Notifications' %}{% if UNREAD_NOTIFICATIONS %} ({{ UNREAD_NOTIFICATIONS }}){% endif %}">{% icon "bell" %}{% if UNREAD_NOTIFICATIONS %}<b>{{ UNREAD_NOTIFICATIONS }}</b>{% endif %}</a>
+  <a class="userchip" href="{% url 'core:profile' %}" title="{{ user.full_name }} — {{ user.email }}"><span class="avatar" aria-hidden="true">{{ user.full_name|default:user.email|initials }}</span><span class="userchip-text"><b>{{ user.full_name|default:user.email }}</b>{% if user.organization_id %}<small>{{ user.organization.name }}</small>{% endif %}</span>{% for r in USER_ROLES %}<span class="role" title="{{ r|role_name }}">{{ r }}</span>{% endfor %}</a>
+</div>
+{% endif %}
 <main id="main">
   <div class="wrap">
     {% for message in messages %}<div class="flash {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">{{ message }}</div>{% endfor %}
@@ -96,10 +109,11 @@
     {% block content %}{% endblock %}
   </div>
 </main>
-<footer class="wrap small muted" style="padding-bottom:24px">
+<footer class="wrap small muted pagefoot">
   {% trans "FLUXAA Port — operational registry of ship calls." %}
   {% if PORT %}{% blocktrans with tz=PORT.timezone %}Times are shown in the port time zone ({{ tz }}) and stored in UTC.{% endblocktrans %}{% endif %}
 </footer>
+</div>
 {% block scripts %}{% endblock %}
 </body>
 </html>

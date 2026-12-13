@@ -22,6 +22,18 @@ Et sept règles valables pour toutes les parties de l'escale :
 
 ---
 
+## Ce qui change avec la version 1.11 — la même plateforme, redessinée
+
+Rien de ce que vous faites ne change — mêmes adresses, mêmes droits, mêmes règles : ce sont les écrans qui changent.
+
+* **Clair ou sombre.** Au pied du menu (et sur la page de connexion), *Clair* ou *Sombre*. Le thème clair est celui par défaut : il se lit en plein jour sur un quai. Le choix est retenu un an **sur l'appareil** où vous l'avez fait — pas dans votre compte : votre téléphone peut rester clair et l'écran du bureau sombre. Les papiers s'impriment toujours en clair.
+* **Le menu est une colonne à gauche.** La marque, le port et son fuseau, les entrées du menu ; *Port*, *Rapports* et *Sécurité* s'ouvrent sur place. En bas : la langue, le thème, *Se déconnecter*. En haut à droite de chaque page : la cloche des notifications et votre nom, qui mène à *Mon compte*. Sur un écran d'ordinateur portable la colonne se replie en une **rangée d'icônes** : passez le pointeur dessus (ou la touche Tab) et elle s'ouvre ; sur un téléphone, le bouton *Menu* est resté.
+* **Tableau de bord.** En haut, sur le panneau sombre : l'heure du port, le nombre d'escales attendues, en rade, à quai et parties depuis 24 heures, puis le **plan des postes sur 72 heures** — barre pleine couleur sable : réel ; contour pointillé : estimé ; barre verte : transfert en cours, pleine jusqu'à *maintenant*, hachurée ensuite, avec le départ estimé. Deux navires au même poste sont sur deux lignes. Une barre mène à l'escale. Dessous : la fiche de chaque navire à quai, les attendus (« dans 5 h », « retard de 2 h »), vos prochaines tâches — celles en retard sont marquées d'un triangle et disent leur retard — et les indicateurs.
+* **Dossier d'escale.** La tête sombre porte l'essentiel : navire, statut, poste, cargaison, quantité, validité de l'annonce, bande de passage et les six heures de l'escale. Dans l'onglet *Aperçu*, la ligne des **points d'arrêt** se lit de gauche à droite, dans l'ordre de l'escale : coche verte, la plateforme laissera passer ; cadenas, elle refusera — et l'encadré dessous dit pourquoi et à qui il revient d'agir.
+* **Le rouge** est celui de la marque : il montre la page où vous êtes, les liens qui agissent et le bouton principal d'une page. Il ne signale jamais un retard ni un refus — un statut se lit toujours à son mot et à son signe.
+
+---
+
 ## Ce qui change avec la version 1.10 — vos documents sont les vôtres
 
 Sur la page **Remplir et soumettre** d'un formulaire, un premier cadre — *Ce formulaire est le vôtre : adaptez-le* — dit ce que votre rôle peut faire sur ce formulaire dans votre port. Par défaut, tout :

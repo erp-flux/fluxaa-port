@@ -8,7 +8,7 @@
  * Bump CACHE to publish a new shell; activate deletes the caches of previous versions. */
 "use strict";
 
-var CACHE = "fluxaa-field-v1";
+var CACHE = "fluxaa-field-v2";  // v2 with the 1.11 interface: the shell of 1.10 and its stylesheet are dropped at activation
 var CACHE_PREFIX = "fluxaa-field-";
 var SHELL = [
   "/static/css/fluxaa.css",

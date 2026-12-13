@@ -10,17 +10,20 @@
     if (message && !window.confirm(message)) { event.preventDefault(); }
   }, true);
 
-  // Groups of the main menu: one open at a time, closed by a click elsewhere or by Escape.
+  // Groups of the main menu (a column since 1.11): opening one closes the others, except the group of the page one is on;
+  // Escape closes them and gives the focus back to the group that was open.
   function closeMenus(except) {
-    document.querySelectorAll("details.navgroup[open]").forEach(function (group) { if (group !== except) group.removeAttribute("open"); });
+    document.querySelectorAll("details.navgroup[open]").forEach(function (group) {
+      if (group !== except && !group.classList.contains("current")) group.removeAttribute("open");
+    });
   }
-  document.addEventListener("click", function (event) {
-    var group = event.target.closest ? event.target.closest("details.navgroup") : null;
-    closeMenus(group);
-  });
+  document.addEventListener("toggle", function (event) {
+    var group = event.target;
+    if (group && group.matches && group.matches("details.navgroup") && group.open) closeMenus(group);
+  }, true);
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape") {
-      var open = document.querySelector("details.navgroup[open]");
+      var open = document.querySelector("details.navgroup[open]:not(.current)");
       if (open) { closeMenus(null); var s = open.querySelector("summary"); if (s) s.focus(); }
     }
   });

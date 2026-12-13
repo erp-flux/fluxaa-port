@@ -9,7 +9,8 @@
 {% block title %}{% trans "Field app" %} — {{ call.vessel.name }} ({{ call.reference }}){% endblock %}
 {% block content %}
 <div class="field" id="field-app">
-  <header class="fieldhead">
+  <header class="fieldhead on-dark">
+    {% include "registry/_chartbg.html" %}
     <div>
       <p class="fref"><span class="ref">{{ call.reference }}</span> <span id="f-callstatus"></span></p>
       <h1 class="vessel">{{ call.vessel.name }}</h1>

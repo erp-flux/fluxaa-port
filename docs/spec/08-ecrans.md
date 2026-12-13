@@ -14,7 +14,9 @@ Toutes les pages suivent le même gabarit (`templates/base.html`) et la même fe
 | Gabarit de page | Barre supérieure (marque, menu principal, badge du port avec son fuseau, chips des rôles de la personne, commutateur FR / EN, cloche des notifications avec compteur, nom de la personne → *Mon compte*, déconnexion), zone `main` à largeur maximale 1 320 px, pied de page (fuseau du port, heures stockées en UTC). Lien d'évitement vers le contenu. |
 | Menu principal | *Tableau de bord* (tous sauf un compte NAV seul), *Escales*, *Tableau du port* (1.4 ; tous sauf un compte NAV seul, selon l'accès `CALL_BOARD`), *Tableau AIS*, *Statistiques* (DIR, APO, CAP), *Assistant* (si l'assistance est activée pour le port et le rôle), *Espace sûreté* (SUR, CAP), *Pilotage* (DIR, administrateur), *Paramétrage* (administrateur du port, superutilisateur) → administration Django. L'entrée courante porte `aria-current="page"`. |
 | Menu principal (1.9) | Les entrées sont regroupées : *Tableau de bord*, *Escales*, *Navires*, **Port** ▾ (*Tableau du port*, *Tableau AIS*, *Plan des postes*, *Mouvements du jour*, *Main courante* — capitainerie —, *Météo aux postes*), **Rapports** ▾ (*Centre de rapports*, *Rapports conservés*, *Statistiques*), **Sécurité** ▾ (*Sécurité du port*, *Conformité des navires*, *Espace sûreté*), *Finances*, *Assistant*, *Paramétrage*. Un groupe est un `<details class="navgroup">` : il s'ouvre au clic ou au clavier, sans script. |
-| Barre repliée (1.9) | Sous 860 px le menu et la ligne du compte se replient derrière un bouton *Menu* (une case à cocher `#menu-toggle` et son `label.menu-btn`, CSS seul) ; la barre garde une ligne : marque, cloche avec compteur (`a.bell-mini`), bouton. Ouvert, le menu est une colonne, les groupes s'ouvrent sur place, la ligne du compte suit. L'ordre des éléments dans `.wrap` (case, bouton, `nav.mainnav`, `.right`) porte la règle. |
+| Gabarit de page (1.11) | La barre supérieure devient une **colonne à gauche** (`header.topbar`, mêmes éléments dans le même ordre : marque, carte du port `.portcard`, `nav.mainnav` avec une icône par entrée, `.right` = langue, **thème**, déconnexion) et la page (`div.page`) porte sa propre barre `.toolbar` : cloche avec compteur, personne connectée (initiales, organisation, rôles) → *Mon compte*. Colonne pleine à partir de 1 600 px ; **rail d'icônes** de 961 à 1 599 px, ouvert au survol ou au clavier (`:hover`, `:focus-within`, CSS seul ; ses libellés suivent la largeur de la colonne par une requête de conteneur, rien ne change pendant l'attente de l'ouverture) ; barre repliée derrière *Menu* jusqu'à 960 px. Largeur maximale du contenu : 1 296 px. Détail au § 8.12. |
+| Thèmes (1.11) | `html[data-theme="light"|"dark"]`, lu dans le cookie `fluxaa_theme` de l'appareil ; clair par défaut ; les panneaux sombres du thème clair portent `.on-dark`. Détail au § 8.12. |
+| Barre repliée (1.9) | Sous 860 px (960 px depuis la 1.11) le menu et la ligne du compte se replient derrière un bouton *Menu* (une case à cocher `#menu-toggle` et son `label.menu-btn`, CSS seul) ; la barre garde une ligne : marque, cloche avec compteur (`a.bell-mini`), bouton. Ouvert, le menu est une colonne, les groupes s'ouvrent sur place, la ligne du compte suit. L'ordre des éléments dans `.wrap` (case, bouton, `nav.mainnav`, `.right`) porte la règle. |
 | Barre de filtres (1.9) | Toute liste qui se cherche porte une barre `.listfilter` : un champ de recherche (`.grow`), des listes de choix, des cases (`.tick`), *Filtrer* et *Effacer* (`.go`). Deux formes : **côté serveur** (formulaire `GET`, paramètres combinables, valeur inconnue ou date impossible ignorée) pour les listes paginées ou longues ; **dans la page** (`.listfilter.inpage[data-filter="#liste"]`, lignes `data-row` avec `data-role`, `data-status`, `data-late`…) pour les listes d'une escale et les registres — les mots tapés se combinent (ET), un compteur dit « n / total », la sélection est gardée dans la session du navigateur (`sessionStorage`), une ligne atteinte par son ancre efface la sélection, la barre n'apparaît qu'à partir de deux lignes et disparaît à l'impression. |
 | Vues d'une liste (1.9) | *Ouvertes / Faites / Annulées*, *À venir / Tenues et passées / Toutes* : des onglets `nav.viewtabs` dont le courant porte `aria-current="true"`, avec leur nombre quand il se calcule ; leurs liens gardent les filtres de la barre. |
 | Titulaire d'un lien | Pas de menu ; la barre montre le nom du titulaire, son organisation, son rôle et *Quitter* ; seules les pages de son escale sont accessibles. |
@@ -56,7 +58,7 @@ Toutes les pages suivent le même gabarit (`templates/base.html`) et la même fe
 | Statistiques, assistant du port, pilotage | `/statistiques/`, `/assistant/`, `/pilotage/` | DIR, APO, CAP ; administrateur | 8.9 |
 | Administration et paramétrage | `/admin/…` | administrateur du port | 8.10 |
 | Export d'escale (archive zip), téléchargement d'un document | `/escales/<id>/export/`, `/escales/<id>/documents/<id>/` | COM, DIR ; lecteurs | fichiers, pas d'écran |
-| Routes utilitaires (sans écran propre) | `/compte/deconnexion/` (déconnexion), `/compte/langue/` (changement de langue, `POST lang`), `/bord/<token>/` (entrée par le lien d'accès, puis `/bord/nom/`), `/bord/sortie/` (fin de session du lien), `/admin/login/` (renvoi vers la connexion de la plateforme), `/surete/piece/<id>/` (pièce chiffrée de l'espace sûreté, SUR et CAP), `/escales/<id>/assistant/verification/<id>/` (vérification des valeurs lues par l'assistant, onglet Documents), `/healthz` (état de l'instance pour la supervision, sans authentification) | selon la route | 8.2, 8.5, 8.8 |
+| Routes utilitaires (sans écran propre) | `/compte/deconnexion/` (déconnexion), `/compte/langue/` (changement de langue, `POST lang`), `/compte/theme/` (thème clair ou sombre de l'appareil, `POST theme`, 1.11 — § 8.12), `/bord/<token>/` (entrée par le lien d'accès, puis `/bord/nom/`), `/bord/sortie/` (fin de session du lien), `/admin/login/` (renvoi vers la connexion de la plateforme), `/surete/piece/<id>/` (pièce chiffrée de l'espace sûreté, SUR et CAP), `/escales/<id>/assistant/verification/<id>/` (vérification des valeurs lues par l'assistant, onglet Documents), `/healthz` (état de l'instance pour la supervision, sans authentification) | selon la route | 8.2, 8.5, 8.8 |
 
 ## 8.2 Accès : connexion, second facteur, mon compte, accès sans compte
 
@@ -850,3 +852,65 @@ Appliqués dans la page (barre `.listfilter.inpage`, sans rechargement, mention 
 ### Escale clôturée
 
 Une escale close, archivée, rejetée, annulée ou expirée ne reçoit plus rien à la main : l'onglet Documents remplace *Fournir un document* par la mention que l'escale est clôturée, la page d'un formulaire se lit et s'imprime sans bouton de dépôt, les staries ne proposent plus de décompte, les parcelles et les inspections ne se saisissent plus. L'acte écrit de la décision qui a clos ou rejeté l'escale y est déposé : c'est le dernier document qu'elle reçoit.
+
+## 8.12 Interface « Vigie » (version 1.11)
+
+La version 1.11 redessine les écrans sans en changer l'adresse, les rôles, les données ni les actions : tout ce qui précède reste exact, sauf la mise en forme décrite ici. Les captures de la 1.11 sont livrées à part, dans les deux thèmes.
+
+### Thème clair, thème sombre — `POST /compte/theme/`
+
+|  |  |
+| --- | --- |
+| Accès | public (comme `/compte/langue/`) : la page de connexion offre le choix |
+| Commande | formulaire `.langswitch.themeswitch` : deux boutons `name="theme"` `value="light"` / `value="dark"` (*Clair*, *Sombre*), `aria-pressed` sur le thème en cours ; champ caché `next` |
+| Effet | cookie `fluxaa_theme` (un an, `HttpOnly`, `SameSite=Lax`, `Secure` avec le cookie de session) puis renvoi vers `next` s'il est sur le site, sinon `/` ; une valeur inconnue vaut `light` ; `GET` répond 405 |
+| Lecture | `core.context_processors.theme_of` → variable `THEME` → `<html data-theme="…">` et `<meta name="theme-color">` ; une valeur de cookie inconnue n'est jamais écrite dans la page |
+| Règles | le choix est celui de l'**appareil**, pas du compte ; rien n'est écrit en base ni au journal ; l'impression rétablit les couleurs claires |
+
+### Gabarit — `templates/base.html`
+
+| Zone | Contenu |
+| --- | --- |
+| Colonne (`header.topbar`) | marque → tableau de bord ; carte du port (deux lettres du code, nom, `code — fuseau`) ; menu : *Tableau de bord*, *Escales*, *Navires*, groupes **Port**, **Rapports**, **Sécurité** (`details.navgroup`, ouvert quand il contient la page courante), *Finances*, *Assistant*, *Paramétrage* selon les droits ; l'entrée courante porte `aria-current="page"`, un fond et un trait rouge ; pied : langue, thème, *Se déconnecter* |
+| Rail (961 – 1 599 px) | la colonne fait 76 px : marque, tuile du port, icônes, déconnexion ; elle s'ouvre par-dessus la page sous le pointeur ou quand un de ses éléments a le focus ; les libellés restent dans la page pour les lecteurs d'écran |
+| Barre de page (`.toolbar`) | cloche (`a.toolbell`, compteur des notifications non lues), personne (`a.userchip` : initiales, nom, organisation, rôles) ; masquée sous 961 px, où la barre repliée de la 1.9 les porte |
+| Visiteur sans compte | `body.plain` : pas de colonne ni de barre de page ; la barre du haut porte la marque, le port, la langue, le thème et, pour le titulaire d'un lien, son nom et *Quitter* |
+| Icônes | dessinées par la balise `{% icon "nom" %}` (`apps/registry/templatetags/fluxaa.py`, vingt-cinq tracés), toujours à côté d'un mot, masquées aux lecteurs d'écran ; aucune bibliothèque ni police d'icônes |
+
+### Tableau de bord — `/`
+
+| Zone | Contenu |
+| --- | --- |
+| Situation du port (`section.hero.on-dark`) | heure du port et date ; quatre compteurs dans l'ordre du passage — *Attendus*, *En rade / en approche / en déhalage*, *À quai / en opération*, *Partis (24 h)* — ; **Plan des postes — 72 heures** avec sa légende (*Réel*, *Estimé*, *Transfert en cours*, *Actualisé chaque minute*) |
+| Plan | mêmes données qu'avant (`build_plan`) ; nouveautés : les barres d'une ligne qui se chevauchent prennent des **lignes séparées** (`plan_lanes` : `bar.lane`, `bar.top`, hauteur de la ligne du poste) ; un transfert en cours porte sa **part écoulée** (`bar.elapsed`, pleine) et son départ estimé ; une barre de moins de 14 % de la largeur a le **nom du navire à côté d'elle** (avant elle dans la seconde moitié du plan, après elle dans la première ; la place du nom compte dans le calcul des lignes) ; étiquette *maintenant* ; passé assombri ; sous 720 px : deux repères d'échelle, pas de nom à côté des barres |
+| À quai / en opération | une fiche par navire : nom → escale, référence, statut ; type et pavillon, cargaison et quantité, poste, agence, arrivée (ATA), amarrage (ATB), début du transfert (T0), fin (T1) ou départ estimé (ETD) avec sa distance ; *Passage jusqu'ici* (les segments de la bande de passage) ; *Ouvrir le dossier* |
+| Attendus | une ligne par escale : jour (tuile), navire, référence, zone ou poste, statut, heure et distance (« dans 5 h », « retard de 2 h ») ; lien *Conférence de placement* |
+| En rade, Partis | listés seulement quand ils ne sont pas vides (leur nombre est toujours dans les compteurs) |
+| Vos prochaines tâches | douze au plus, par échéance : navire → onglet Tâches, code, rôle, intitulé en deux parties, *Bloquante*, niveau d'alerte, échéance et distance ; nombre de tâches en retard ; pour une agence, le nombre de brouillons |
+| Indicateurs | les sept indicateurs des 90 derniers jours : libellé, chiffre, unité, jauge pour un pourcentage ; info-bulle = escales sources |
+| Comportement | inchangé : `#board` rechargé par HTMX toutes les 60 s (`_dashboard_body.html`) |
+
+### Dossier d'escale — `/escales/<id>/`
+
+| Zone | Contenu |
+| --- | --- |
+| Tête (`div.callhead.on-dark`) | référence, voyage, gabarits ; navire et statut ; IMO, pavillon, type, agence ; escale liée ; accès partiel ou lecture seule ; boutons (*Appli terrain*, *Rapport des faits*, *Formulaires*, *Export*, *Parcelles*, *Droits de port*, *Compte d'escale*, *Staries* selon les droits) ; faits (`dl.callfacts` : poste, cargaison, quantité, validité de l'annonce) ; bande de passage (`.strip`, légende en classes) ; heures (`dl.anchors`) |
+| Sous la tête | ce que dit la planification du port (`planning/_call.html`) et la conformité du navire (`compliance/_call.html`), chacun dans une carte ; puis les onglets (`nav.tabs`) |
+| Aperçu — points d'arrêt | `ol.gates` : une porte par transition, dans l'ordre de l'escale, *Ouverte* (coche) ou *Bloqué* (cadenas) ; `ul.blocked` : pour chaque porte bloquée, les tâches manquantes (code, intitulé, rôle) et les raisons — le même contenu que le tableau de la 1.10 |
+| Aperçu — feux verts | une tuile par feu vert (voyant, partie, état, intitulé, auteur et heure, actions) ; en tête, « n sur m donnés » |
+| Formulaires, appli terrain | même tête sombre (`.callhead.on-dark`, `.fieldhead.on-dark`) |
+
+### Connexion et pages d'entrée — `templates/core/auth_base.html`
+
+La carte de la rade est sombre dans les deux thèmes ; elle porte la marque et la devise *Keeping Africa Moving* (masquées sous 860 px, où la marque passe dans le panneau). Le panneau porte la langue, le thème, le formulaire ; le bouton principal de chaque page d'entrée est le bouton rouge (`.btn.cta`).
+
+### Couleurs et marque
+
+| Règle | Mise en œuvre |
+| --- | --- |
+| Jetons | toutes les couleurs sont des variables déclarées dans `:root` (thème clair) et redéfinies pour `:root[data-theme="dark"], .on-dark` |
+| Rouge de marque `#8D0104` | le logo, la page courante (trait du menu, soulignement de l'onglet), les liens qui agissent et **le** bouton principal d'une page (`.btn.cta`) ; jamais un statut |
+| Statuts | un mot et un signe (`chip done / late / hold…`), sur leur palette propre, dans les deux thèmes |
+| Contrastes | couleurs de texte mesurées à 4,5:1 au moins contre leurs fonds dans les deux thèmes |
+| Impression | couleurs claires quel que soit le thème ; colonne, barre de page, onglets et boutons masqués |
+

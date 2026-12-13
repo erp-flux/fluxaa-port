@@ -20,6 +20,7 @@ from rest_framework.authtoken.models import Token
 from apps.registry.services import journal
 
 from . import mfa, throttle
+from .context_processors import THEME_COOKIE, THEMES
 from .models import Language
 
 
@@ -109,6 +110,19 @@ def language(request):
         request.user.save(update_fields=["language"])
     response = HttpResponseRedirect(_safe_next(request))
     response.set_cookie(settings.LANGUAGE_COOKIE_NAME, code, max_age=365 * 24 * 3600, samesite="Lax")
+    return response
+
+
+@require_POST
+def theme(request):
+    """Light or dark (1.11): kept one year in a cookie of the device, read by the server only. No account is needed —
+    the sign-in page offers the choice too — and nothing of it is written to the registry."""
+    value = request.POST.get("theme", "")
+    if value not in THEMES:
+        value = THEMES[0]
+    response = HttpResponseRedirect(_safe_next(request))
+    response.set_cookie(THEME_COOKIE, value, max_age=365 * 24 * 3600, samesite="Lax", httponly=True,
+                        secure=bool(getattr(settings, "SESSION_COOKIE_SECURE", False)))
     return response
 
 

@@ -1,9 +1,20 @@
 from django.conf import settings
 
+THEME_COOKIE = "fluxaa_theme"
+THEMES = ("light", "dark")  # the first is the default: the light theme is the one tuned for daylight on a jetty (ENF-5)
+
+
+def theme_of(request) -> str:
+    """The look chosen on this device (1.11). A preference of the device, not of the account: the phone on the quay
+    and the screen of the office may differ. Anything else than a known name is the default."""
+    value = getattr(request, "COOKIES", {}).get(THEME_COOKIE, "")
+    return value if value in THEMES else THEMES[0]
+
 
 def fluxaa(request):
     user = getattr(request, "user", None)
-    context = {"PORT": getattr(request, "port", None), "SITE_URL": settings.SITE_URL, "AI_ENABLED": settings.FLUXAA_AI_ENABLED}
+    context = {"PORT": getattr(request, "port", None), "SITE_URL": settings.SITE_URL, "AI_ENABLED": settings.FLUXAA_AI_ENABLED,
+               "THEME": theme_of(request)}
     if user is not None and not user.is_authenticated and getattr(request, "session", None) is not None \
             and request.session.get("fluxaa_master_link_id"):
         from apps.registry.services.access import master_from_session

@@ -263,6 +263,39 @@ def build_strip(call) -> dict | None:
 
 
 # ============================================================================ dashboard
+PLAN_LANE = 38  # px between two lines of bars of a row of the 72-hour plan (1.11)
+PLAN_NARROW = 14  # % of the plan under which a bar cannot hold the name of its vessel: the name is written beside it
+PLAN_NOTE = 16  # % of the plan kept free beside such a bar for that name
+
+
+def plan_lanes(bars: list[dict]) -> int:
+    """Bars of a row that overlap in time are drawn on separate lines (1.11): until then the later one covered the
+    earlier — a vessel coming alongside another hid it. A bar too short for the name of its vessel has the name
+    written beside it — before it in the second half of the plan, after it in the first — and that room counts as
+    part of the bar. Each bar receives its line and its offset; the number of lines of the row is returned."""
+    for bar in bars:
+        left, right = bar["left"], bar["left"] + bar["width"]
+        bar["note"] = ""
+        if bar["width"] < PLAN_NARROW:
+            bar["note"] = "before" if left >= 50 else "after"
+            bar["note_at"] = round(100 - left, 2) if bar["note"] == "before" else round(right, 2)
+            left, right = (left - PLAN_NOTE, right) if bar["note"] == "before" else (left, right + PLAN_NOTE)
+        bar["room"] = (left, right)
+    ends: list[float] = []  # right edge of what the last bar of each line occupies
+    for bar in sorted(bars, key=lambda b: (b["room"][0], -b["width"])):
+        left, right = bar["room"]
+        for index, end in enumerate(ends):
+            if left >= end - 0.01:
+                bar["lane"] = index
+                ends[index] = right
+                break
+        else:
+            bar["lane"] = len(ends)
+            ends.append(right)
+        bar["top"] = 11 + bar["lane"] * PLAN_LANE
+    return max(1, len(ends))
+
+
 def build_plan(port, calls, now) -> dict:
     window_start = now - timedelta(hours=12)
     window_end = now + timedelta(hours=60)
@@ -290,6 +323,8 @@ def build_plan(port, calls, now) -> dict:
         bar = {"call": call, "left": max(0, pct(start)), "right": min(100, pct(end)), "estimate": not (call.atb or call.ata),
                "op": call.status == CallStatus.IN_OPERATION, "late": getattr(call, "escalated", False)}
         bar["width"] = max(1.5, bar["right"] - bar["left"])
+        # the share of the bar already lived: drawn solid, the rest of it — an estimate — hatched
+        bar["elapsed"] = round(max(0.0, min(100.0, (pct(now) - bar["left"]) / bar["width"] * 100)), 1)
         target = call.berth or call.requested_berth
         if target is not None and target.pk in bars_by_berth:
             bars_by_berth[target.pk].append(bar)
@@ -306,6 +341,9 @@ def build_plan(port, calls, now) -> dict:
         rows.append({"berth": berth, "bars": bars_by_berth[berth.pk]})
     if unassigned:
         rows.append({"berth": None, "bars": unassigned})
+    for row in rows:
+        row["lanes"] = plan_lanes(row["bars"])
+        row["height"] = 22 + row["lanes"] * PLAN_LANE - 6
     scale = []
     for hours in range(0, 73, 12):
         moment = window_start + timedelta(hours=hours)
@@ -335,11 +373,14 @@ def dashboard(request):
         ("alongside", _("Alongside / in operation"), [c for c in calls if c.status in (CallStatus.AT_BERTH, CallStatus.IN_OPERATION, CallStatus.OPS_COMPLETE)]),
         ("departed", _("Departed (24 h)"), [c for c in calls if c.status == CallStatus.DEPARTED]),
     ]
+    for call in groups[2][2]:  # alongside: the card of the vessel shows its passage so far (1.11)
+        call.strip = build_strip(call)
     my_roles = list(user.role_set)
-    my_tasks = (Task.objects.filter(call__in=[c.pk for c in calls], status=TaskStatus.PENDING, due_at__isnull=False)
-                .filter(Q(role__in=my_roles)).select_related("call", "call__vessel").order_by("due_at")[:12])
+    my_tasks = list(Task.objects.filter(call__in=[c.pk for c in calls], status=TaskStatus.PENDING, due_at__isnull=False)
+                    .filter(Q(role__in=my_roles)).select_related("call", "call__vessel").order_by("due_at")[:12])
     context = {
         "plan": build_plan(port, calls, now), "groups": groups, "my_tasks": my_tasks, "now": now,
+        "tasks_late": sum(1 for task in my_tasks if task.due_at < now),  # of the tasks shown, those past their time
         "kpis": reports.indicators(port, visible_calls=visible), "draft_count": rights.call_queryset_for_user(user)
         .filter(status=CallStatus.DRAFT).count() if "AGE" in my_roles else 0,
     }
@@ -1000,7 +1041,8 @@ def _tab_overview(request, call, actor):
         light["can_withdraw"] = light["withdrawable"] and not call.is_terminal_state and (t.role in actor.roles or actor.has("CAP"))
     return {
         "readiness": readiness, "nor": nor, "nor_states": ms_svc.state_by_role(nor) if nor else {},
-        "green_lights": lights,
+        "readiness_held": [gate for gate in readiness if not gate["ready"]],  # said under the line of the hold points (1.11)
+        "green_lights": lights, "lights_given": sum(1 for light in lights if light["state"] == "GIVEN"),
         "validity": call.billing_basis(), "can_renew": call.status in ("EXPIRED", "CANCELLED", "REJECTED") and rights.is_principal_agent(actor, call)
         and not call.renewals.exclude(status__in=["CANCELLED", "EXPIRED", "REJECTED"]).exists(),
         "renewal": call.renewals.exclude(status__in=["CANCELLED", "EXPIRED", "REJECTED"]).first(),
@@ -2155,7 +2197,7 @@ def field_app(request, pk):
 def manifest(request):
     return JsonResponse({
         "name": "FLUXAA Port — terrain", "short_name": "FLUXAA", "start_url": "/escales/", "display": "standalone",
-        "background_color": "#F1F5F7", "theme_color": "#2A2A2A", "lang": get_language() or "fr",
+        "background_color": "#F4F1EA", "theme_color": "#2A2A2A", "lang": get_language() or "fr",  # the paper of the light theme (1.11)
         "icons": [{"src": "/static/img/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}],
     }, content_type="application/manifest+json")
 

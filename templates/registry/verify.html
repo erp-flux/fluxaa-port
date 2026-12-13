@@ -5,7 +5,7 @@
   <h1>{% trans "Verify an authorization" %}</h1>
   <p class="muted">{% trans "Check that an authorization issued by the port exists and is in force, without access to the call file." %}</p>
   <form method="get" action="{% url 'registry:verify' %}" class="actions"><label class="sr-only" for="vcode">{% trans "Code" %}</label>
-    <input id="vcode" name="code" value="{{ code }}" placeholder="{% trans 'Verification code' %}" style="font-family:var(--mono);max-width:240px" required><button class="btn">{% trans "Verify" %}</button></form>
+    <input id="vcode" name="code" value="{{ code }}" placeholder="{% trans 'Verification code' %}" style="font-family:var(--mono);max-width:240px" required><button class="btn cta">{% trans "Verify" %}</button></form>
   {% if searched %}
     {% if info %}
     <div class="section" style="margin-top:16px">

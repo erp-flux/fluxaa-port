@@ -5,17 +5,19 @@
     <section class="section" aria-labelledby="ready">
       <div class="section-head"><h2 id="ready">{% trans "What the platform will refuse — and why" %}</h2>
         <span class="small muted">{% trans "Hold points of the port: each transition opens only once its blocking tasks are done." %}</span></div>
-      <div class="tablewrap"><table class="grid">
-        {% for r in readiness %}
-        <tr><td style="width:34%"><b>{{ r.label }}</b></td>
-          <td>{% if r.ready %}<span class="chip done">{% trans "Open" %}</span>
-              {% else %}<span class="chip hold">{% trans "Held" %}</span>
-              <ul style="margin:6px 0 0;padding-left:18px">
-                {% for m in r.missing %}<li class="small"><span class="code">{{ m.task }}</span> {% if LANGUAGE_CODE == 'en' %}{{ m.title_en }}{% else %}{{ m.title_fr }}{% endif %} — <b>{{ m.role|role_name }}</b></li>{% endfor %}
-                {% for reason in r.reasons %}<li class="small">{{ reason }}</li>{% endfor %}
-              </ul>{% endif %}</td></tr>
+      {# 1.11 — the hold points in the order of the call, as one line; under it, what holds each one that is held #}
+      <ol class="gates">
+        {% for r in readiness %}<li class="{% if r.ready %}ok{% else %}hold{% endif %}"><span class="node" aria-hidden="true">{% if r.ready %}{% icon "check" %}{% else %}{% icon "lock" %}{% endif %}</span><b>{{ r.label }}</b><span class="st">{% if r.ready %}{% trans "Open" %}{% else %}{% trans "Held" %}{% endif %}</span></li>{% endfor %}
+      </ol>
+      {% if readiness_held %}
+      <ul class="blocked">
+        {% for r in readiness_held %}
+        <li><h3>{% icon "lock" %}{{ r.label }}</h3>
+          <div>{% for m in r.missing %}<p><span class="code">{{ m.task }}</span> {% if LANGUAGE_CODE == 'en' %}{{ m.title_en }}{% else %}{{ m.title_fr }}{% endif %} — <b>{{ m.role|role_name }}</b></p>{% endfor %}
+            {% for reason in r.reasons %}<p>{{ reason }}</p>{% endfor %}</div></li>
         {% endfor %}
-      </table></div>
+      </ul>
+      {% endif %}
     </section>
     {% endif %}
 
@@ -23,7 +25,7 @@
 
     {% if green_lights %}
     <section class="section" aria-labelledby="green-title" id="feux-verts">
-      <div class="section-head"><h2 id="green-title">{% trans "Green lights" %}</h2>
+      <div class="section-head"><h2 id="green-title">{% trans "Green lights" %} <span class="chip {% if lights_given == green_lights|length %}done{% else %}pending{% endif %}">{% blocktrans with n=lights_given total=green_lights|length %}{{ n }} of {{ total }} given{% endblocktrans %}</span></h2>
         <span class="small muted">{% trans "Each party's go-ahead, in its own name: the harbour master's (decision on the request), the naval base's, the terminal's, the principal's. A green light given can be withdrawn with a reason; the hold points it guards close again." %}</span></div>
       <div class="lights">
         {% for g in green_lights %}{% with t=g.task %}

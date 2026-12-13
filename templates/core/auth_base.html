@@ -1,5 +1,5 @@
-{% load i18n static %}<!doctype html>
-<html lang="{{ LANGUAGE_CODE|default:'fr' }}">
+{% load i18n static fluxaa %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE|default:'fr' }}" data-theme="{{ THEME|default:'light' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,11 +7,15 @@
 <link rel="stylesheet" href="{% static 'css/fluxaa.css' %}">
 <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#2A2A2A">
+<meta name="theme-color" content="#1A1A1A">
 <script src="{% static 'js/app.js' %}" defer></script>
 </head>
 <body class="entry"{% if request.GET.sortie %} data-purge-field{% endif %}>
-<div class="entry-chart">{% include "core/_chart.html" %}</div>
+{# 1.11 — the chart of the roadstead is dark in both themes and carries the mark and the baseline of the brand; the sheet beside it follows the theme. #}
+<div class="entry-chart">{% include "core/_chart.html" %}
+  <a class="brand entry-mark" href="/"><span class="brand-mark" aria-hidden="true"></span>FLUXAA <small>Port</small></a>
+  <p class="entry-say"><strong lang="en">Keeping Africa Moving</strong><span>{% trans "Operational registry of ship calls — for the parties to each call." %}</span></p>
+</div>
 <main id="main" class="entry-panel">
   <header class="entry-head">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>FLUXAA <small>Port</small></a>
@@ -20,12 +24,17 @@
       <button name="language" value="fr" aria-pressed="{% if LANGUAGE_CODE == 'fr' %}true{% else %}false{% endif %}" lang="fr">FR</button>
       <button name="language" value="en" aria-pressed="{% if LANGUAGE_CODE == 'en' %}true{% else %}false{% endif %}" lang="en">EN</button>
     </form>
+    <form method="post" action="{% url 'core:theme' %}" class="langswitch themeswitch" aria-label="{% trans 'Theme' %}">{% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button name="theme" value="light" aria-pressed="{% if THEME == 'dark' %}false{% else %}true{% endif %}">{% icon "sun" %}{% trans "Light" %}</button>
+      <button name="theme" value="dark" aria-pressed="{% if THEME == 'dark' %}true{% else %}false{% endif %}">{% icon "moon" %}{% trans "Dark" %}</button>
+    </form>
   </header>
   <div class="entry-body">
     {% for message in messages %}<div class="flash {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">{{ message }}</div>{% endfor %}
     {% block content %}{% endblock %}
   </div>
-  <footer class="entry-foot small muted">{% trans "FLUXAA Port — operational registry of ship calls." %} {% trans "Every act is recorded with its author and its time." %}</footer>
+  <footer class="entry-foot small muted">{% trans "FLUXAA Port — operational registry of ship calls." %}</footer>
 </main>
 </body>
 </html>

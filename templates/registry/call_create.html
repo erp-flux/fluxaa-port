@@ -207,6 +207,6 @@
     </div>
     {% include "registry/_party_rows.html" with rows=party_rows kinds=party_kinds %}
   </fieldset>
-  <div class="actions"><button class="btn">{% trans "Create the draft call" %}</button><a class="btn quiet" href="{% url 'registry:call_list' %}">{% trans "Cancel" %}</a></div>
+  <div class="actions"><button class="btn cta">{% trans "Create the draft call" %}</button><a class="btn quiet" href="{% url 'registry:call_list' %}">{% trans "Cancel" %}</a></div>
 </form>
 {% endblock %}

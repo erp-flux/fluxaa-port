@@ -18,7 +18,7 @@
     <input type="hidden" name="next" value="{{ next }}">
     {% if replacing %}<div><label for="current_code">{% trans "Code from your current application" %}</label><input id="current_code" name="current_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required></div>{% endif %}
     <div><label for="code">{% if replacing %}{% trans "Code from the new application" %}{% else %}{% trans "Six-digit code" %}{% endif %}</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required></div>
-    <button class="btn wide">{% if replacing %}{% trans "Replace" %}{% else %}{% trans "Activate" %}{% endif %}</button>
+    <button class="btn cta wide">{% if replacing %}{% trans "Replace" %}{% else %}{% trans "Activate" %}{% endif %}</button>
   </form>
   {% if replacing %}<p class="small muted" style="margin-top:14px">{% trans "Phone lost or replaced? Your port administrator can reset your two-factor authentication; you will then register the new application at your next sign-in." %}</p>{% endif %}
 {% endblock %}
