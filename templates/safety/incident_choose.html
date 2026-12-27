@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Declare an incident" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Declare an incident" %}</h1>
-<p>{% trans "Choose what happened. The form that follows asks for the headings of the instruments that apply (SOLAS, MARPOL, OPRC, ISM, ISPS, MLC), so that one declaration serves every report the port owes. Security incidents are filed in the encrypted security space; the registry keeps no trace of them." %}</p></div></div>
+<div class="pagehead"><div><h1>{% trans "Declare an incident" %}</h1></div></div>
 {% for g in groups %}<section class="section"><h2>{% if LANGUAGE_CODE == 'en' %}{{ g.2 }}{% else %}{{ g.1 }}{% endif %}</h2>
 <div class="row" style="flex-wrap:wrap;gap:10px">{% for c in categories %}{% if c.4 == g.0 %}
 <a class="btn secondary" style="flex-direction:column;align-items:flex-start;height:auto;padding:10px 14px;min-width:260px;max-width:360px" href="?category={{ c.0 }}{% if call_id %}&call={{ call_id }}{% endif %}"><b>{% if LANGUAGE_CODE == 'en' %}{{ c.2 }}{% else %}{{ c.1 }}{% endif %}</b><span class="small">{{ c.5 }}</span></a>{% endif %}{% endfor %}</div></section>{% endfor %}

@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Reports" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Reports" %}</h1>
-  <p style="max-width:78ch">{% trans "Each report is computed from the registry when you open it, over the calls of your organisation. Read it on the screen, print it, take it as a PDF or a workbook, keep it as it is today, or have it sent to you." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Reports" %}</h1></div>
   <div class="actions"><a class="btn secondary" href="{% url 'reporting:runs' %}">{% trans "Kept reports" %}</a></div></div>
 
 {% if cards %}
@@ -10,7 +9,6 @@
   {% for card in cards %}
   <li><a class="report-card" href="{% url 'reporting:report' card.spec.slug %}">
     <h2>{{ card.spec.label }}</h2>
-    <p>{{ card.spec.about }}</p>
     {% if card.sub %}<p class="small"><span class="chip done">{% trans "sent to you" %}</span> {{ card.sub.get_frequency_display }}, {{ card.sub.hour_local }} h</p>{% endif %}
   </a></li>
   {% endfor %}

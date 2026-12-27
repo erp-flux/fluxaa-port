@@ -13,7 +13,6 @@
       <b>{% trans "To be regularised: the call is not closed before the harbour master has written the account of the movement." %}</b></p>
     {% if planning.can_regularise %}<details class="action"><summary>{% trans "Write the account that regularises it" %}</summary><div><form method="post" action="{% url 'planning:call_action' call.pk %}" class="form">{% csrf_token %}<input type="hidden" name="do" value="emergency_regularise"><input type="hidden" name="movement" value="{{ m.pk }}">
       <label for="acc{{ m.pk }}">{% trans "What happened, what was done, how it ended" %}</label><textarea id="acc{{ m.pk }}" name="account" rows="4" required minlength="30"></textarea>
-      <p class="small muted">{% trans "Written once, read by every party of the call. It closes the emergency order." %}</p>
       <button class="btn small">{% trans "Regularise" %}</button></form></div></details>{% endif %}
     {% endif %}
   </div>
@@ -36,7 +35,6 @@
     {% if planning.can_request_arrival %}<details class="action"><summary>{% trans "Request a time of arrival" %}</summary><div><form method="post" action="{% url 'planning:call_action' call.pk %}" class="form">{% csrf_token %}<input type="hidden" name="do" value="rta">
       <label>{% trans "Arrival at the pilot station (port time)" %}</label><input type="datetime-local" name="rta" required>
       <label>{% trans "Why" %}</label><input name="reason" maxlength="300" required placeholder="{% trans 'Berth occupied until…, tide, pilot' %}">
-      <p class="small muted">{% trans "The agency passes it on to the vessel, which may slow down rather than wait at anchor. The agency's ETA is not changed." %}</p>
       <button class="btn small">{% trans "Ask for this time" %}</button></form></div></details>{% endif %}
     {% if planning.can_anchor %}<details class="action"><summary>{% trans "Give an anchorage position" %}</summary><div><form method="post" action="{% url 'planning:call_action' call.pk %}" class="form">{% csrf_token %}<input type="hidden" name="do" value="anchor">
       <div class="row"><div><label>{% trans "Latitude" %}</label><input name="latitude" inputmode="decimal" required placeholder="6.0915"></div><div><label>{% trans "Longitude" %}</label><input name="longitude" inputmode="decimal" required placeholder="1.2960"></div>
@@ -50,6 +48,5 @@
       <div><label for="emo">{% trans "Order given at (port time) — empty: now" %}</label><input id="emo" type="datetime-local" name="ordered_at"></div></div>
       <label for="emr">{% trans "What makes it urgent" %}</label><input id="emr" name="reason" maxlength="400" required minlength="10" placeholder="{% trans 'Fire on the loading arm of berth 1, wind above the berth limit…' %}">
       <button class="btn small danger">{% trans "Order the movement" %}</button></form></div></details>{% endif %}
-  </div>{% endif %}
-</div>
+  </div>{% endif %}</div>
 {% endif %}

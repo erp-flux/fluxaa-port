@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Vessel compliance" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Compliance of the vessels under way" %}</h1>
-  <p style="max-width:84ch">{% trans "Certificates that are expired or expire before the departure, what the screenings against the lists found, the inspections on board and the detentions — on the calls you may read. The platform points out; people conclude." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Compliance of the vessels under way" %}</h1></div>
   <div class="actions"><a class="btn secondary" href="{% url 'compliance:lists' %}">{% trans "Screening lists" %} ({{ lists|length }})</a></div></div>
 {% if detained %}<section class="section"><h2>{% trans "Vessels detained" %}</h2><ul class="calllist">{% for i in detained %}<li><a href="{% url 'registry:call_detail' i.call.pk %}">{{ i.call.vessel.name }} — {{ i.call.reference }}</a> <span class="small">{{ i.authority }} · {{ i.findings|truncatechars:120 }}</span><time class="small">{{ i.started_at|date:"d/m H:i" }}</time></li>{% endfor %}</ul></section>{% endif %}
 <section class="section"><h2>{% trans "Certificates to renew" %}</h2>
@@ -25,5 +24,5 @@
 <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Date" %}</th><th>{% trans "Vessel" %}</th><th>{% trans "Call" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Authority" %}</th><th>{% trans "Outcome" %}</th></tr></thead>
 {% for i in inspections %}<tr><td><time>{{ i.started_at|date:"d/m H:i" }}</time></td><td>{{ i.call.vessel.name }}</td><td><a class="code" href="{% url 'registry:call_detail' i.call.pk %}">{{ i.call.reference }}</a></td><td>{{ i.get_kind_display }}</td><td>{{ i.authority }}</td><td>{{ i.get_outcome_display }}{% if i.deficiencies %} ({{ i.deficiencies }}){% endif %}</td></tr>
 {% empty %}<tr><td colspan="6" class="muted">{% trans "No inspection recorded on the calls under way." %}</td></tr>{% endfor %}</table></div>
-<p class="small muted">{% trans "An inspection is recorded from the page of the call." %}</p></section>
+</section>
 {% endblock %}

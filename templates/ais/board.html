@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "AIS board" %}{% endblock %}
 {% block content %}
-<div class="section-head"><div><h1>{% trans "AIS board" %}</h1>
-  <p class="muted" style="max-width:76ch">{% blocktrans with h=max_age_hours %}Positions broadcast by the vessels themselves, as received over the last {{ h }} hours. They inform, corroborate the declared arrival and departure (an alert, never a correction) and never replace a milestone entered by its emitter.{% endblocktrans %}</p></div>
+<div class="section-head"><div><h1>{% trans "AIS board" %}</h1></div>
   <span class="muted small">{% trans "Refreshed every minute" %}</span></div>
 <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#ais-board" role="search" aria-label="{% trans 'Search among the vessels received' %}">
   <div class="grow"><label for="aiq">{% trans "Search" %}</label><input id="aiq" type="search" data-filter-text placeholder="{% trans 'Name, MMSI, IMO, destination, call reference' %}"></div>

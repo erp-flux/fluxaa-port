@@ -6,7 +6,6 @@
       {% if only_mine %}<a href="?tab=taches">{% trans "Show every task I can see" %}</a>{% else %}<a href="?tab=taches&mine=1">{% trans "Only my tasks" %}</a>{% endif %}
     </div>
   </div>
-  <p class="small muted">{% trans "Tasks are assigned to roles, never to persons. Each role sees its own tasks; the agency and the harbour master see them all. Every task of your role is carried out right here: the document to provide, the request to file or decide, the milestone to record, the confirmation to give." %}</p>
   {% if not can_act_tasks %}<p class="small"><span class="chip hold">{% trans "Your access to this call does not allow acting on the tasks: the principal agent gives that right." %}</span></p>{% endif %}
   <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#task-list" role="search" aria-label="{% trans 'Search among the tasks' %}">
     <div class="grow"><label for="tfq">{% trans "Search" %}</label><input id="tfq" type="search" data-filter-text placeholder="{% trans 'Number, wording of the task' %}"></div>
@@ -69,7 +68,6 @@
 {% if can_act_tasks and is_age or can_act_tasks and is_cap %}
 <section class="section">
   <details class="action"><summary>{% trans "Add an ad hoc task" %}</summary><div>
-    <p class="small muted">{% trans "Explicitly marked, never blocking: a blocking task must come from the port's templates." %}</p>
     <form method="post" action="{% url 'registry:call_action' call.pk 'task_adhoc' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=taches">
       <div class="row"><div><label for="ah_fr">{% trans "Task (French)" %}</label><input id="ah_fr" name="title_fr" required></div><div><label for="ah_en">{% trans "Task (English)" %}</label><input id="ah_en" name="title_en"></div></div>
       <div class="row"><div><label for="ah_role">{% trans "Role" %}</label><select id="ah_role" name="role"><option>AGE</option><option>NAV</option><option>TER</option><option>CAP</option><option>APO</option><option>SVC</option><option>ADM</option><option>SUR</option><option>INS</option><option>PRE</option></select></div>

@@ -2,8 +2,7 @@
 {% block title %}{% trans "Laytime simulator" %} — {{ call.reference }}{% endblock %}
 {% block content %}
 <div class="pagehead"><div><p class="crumb"><a href="{% url 'finance:hub' %}">{% trans "Finances" %}</a> › <a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a> › {% trans "Laytime simulator" %}</p>
-  <h1>{% trans "Laytime simulator" %} — {{ call.vessel.name }}</h1>
-  <p style="max-width:84ch">{% trans "Laytime counted on the times of the registry with the terms of your own charter-party. It is a simulation for your organisation alone: nothing of it is recorded in the call and nobody else reads it, until you choose to propose the statement to the other party, under the result. The charter-party and the signed statement of facts prevail." %}</p></div>
+  <h1>{% trans "Laytime simulator" %} — {{ call.vessel.name }}</h1></div>
   {% if result %}<div class="actions"><a class="btn secondary small" href="?paper=1">{% trans "Statement to print" %}</a></div>{% endif %}</div>
 
 <section class="section"><h2>{% trans "Times of the registry" %}</h2>
@@ -57,7 +56,6 @@
 </section>{% endif %}
 
 {% if result or proposals %}<section class="section"><h2>{% trans "Propose the statement to the other party" %}</h2>
-  <p style="max-width:84ch">{% blocktrans with other=other_party %}A simulation stays yours. To put a statement before {{ other }}, propose it: it is filed under the documents of the call, read by your organisation and by {{ other }} only, and {{ other }} is asked to sign it. Signed by both, it binds you both; the platform computes and records, it never decides between two statements.{% endblocktrans %}</p>
   {% if result %}{% if frozen %}<p class="small muted">{% trans "This call is closed: it receives no more documents. The statement can still be printed, above; it is then exchanged outside the platform." %}</p>
   {% elif result.running %}<p class="small muted">{% trans "A statement is proposed once the transfer is ended: until then the laytime is still running." %}</p>
   {% else %}<form method="post" class="inline-form" data-confirm="{% blocktrans with other=other_party %}Propose this statement to {{ other }}? It is filed under the documents of the call.{% endblocktrans %}">{% csrf_token %}

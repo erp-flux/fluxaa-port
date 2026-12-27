@@ -6,7 +6,6 @@
     <div>
       <div class="ref"><a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a>{% if call.voyage_number %} — voy. {{ call.voyage_number }}{% endif %}</div>
       <h1 class="vessel">{% trans "Forms of the call" %} — {{ call.vessel.name }}</h1>
-      <div class="muted">{% trans "Every party issues from here the documents the call asks of it — the tasks « provide a document » and the decisions on the requests addressed to it — in one structure: header of the call, body of the standard, signatures by role, sealed footer. What the registry knows is pre-filled; the rest is completed here, on line, then submitted and signed electronically — each new edition is the next version of your document." %}</div>
     </div>
     <div class="actions"><span class="chip status st-{{ call.status }}">{{ call.get_status_display }}</span>
       <a class="btn secondary small" href="{% url 'registry:call_detail' call.pk %}?tab=documents">{% trans "Documents" %}</a></div>
@@ -40,13 +39,11 @@
     {% endfor %}
   </table></div>
   {% else %}<p class="empty">{% trans "None of the forms of this call is issued by your roles." %}</p>{% endif %}
-  <p class="hint">{% trans "A filed form is a generated document: it carries its SHA-256 fingerprint, its version and the electronic signatures of the roles named on it. « Fill in and submit » completes it on line; « File as it stands » files it as the registry gives it, to print — a paper signed by hand is then deposited as a document of the call. Forms of operations the call does not include (STS, bunkering, works…) are not offered." %}</p>
 </section>
 
 {% if others %}
 <section class="section">
-  <div class="section-head"><h2>{% blocktrans count n=others_count %}{{ n }} form issued by the other parties of the call{% plural %}{{ n }} forms issued by the other parties of the call{% endblocktrans %}</h2>
-    <span class="small muted">{% trans "Each party issues its own; you receive them as documents of the call." %}</span></div>
+  <div class="section-head"><h2>{% blocktrans count n=others_count %}{{ n }} form issued by the other parties of the call{% plural %}{{ n }} forms issued by the other parties of the call{% endblocktrans %}</h2></div>
   <div class="cols">
   {% for code, label, members in others %}
   <div><h3 class="small"><span class="role" title="{{ code|role_name }}">{{ code }}</span> {% if LANGUAGE_CODE == 'en' %}{{ label.1 }}{% else %}{{ label.0 }}{% endif %}</h3>

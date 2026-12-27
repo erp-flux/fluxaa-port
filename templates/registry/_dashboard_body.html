@@ -100,6 +100,5 @@
     <div class="kpis">
       {% for k in kpis.kpis %}{% if LANGUAGE_CODE == 'en' %}{% include "registry/_dashboard_kpi.html" with parts=k.label_en|unit_parts %}{% else %}{% include "registry/_dashboard_kpi.html" with parts=k.label_fr|unit_parts %}{% endif %}{% endfor %}
     </div>
-    <div class="card-foot">{% trans "Each figure is recomputed from the registry; security records are never counted." %}</div>
   </section>
 </div>

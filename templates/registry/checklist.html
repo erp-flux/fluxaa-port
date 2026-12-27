@@ -15,7 +15,6 @@
 
 {% if not checklist %}
 <section class="section">
-  <p>{% trans "The checklist follows the structure of the ISGOTT ship/shore safety checklist: the ship ticks its items, the terminal its own, the joint items need both; the agreements of the pre-transfer conference are written in; the repetitive checks (R) are ticked again at the agreed interval. Each tick is recorded under the name of the person who made it. When both sides have signed, task M0:28 is done, the milestone « checklist signed » is recorded and the printed form, pre-filled with the ticks, is filed in the call." %}</p>
   {% if can_complete %}
   <form method="post" action="{% url 'registry:call_action' call.pk 'checklist_open' %}" class="form">{% csrf_token %}
     <div><label for="interval">{% trans "Interval of the repetitive checks (h) — may be agreed later (part 5A)" %}</label><input id="interval" name="repeat_interval_h" inputmode="decimal" placeholder="4" style="max-width:120px"></div>

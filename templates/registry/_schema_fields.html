@@ -14,6 +14,5 @@ A stored number reaches a number input unlocalized (450.5, never the French 450,
   {% elif f.type == "datetime" %}<input type="datetime-local" id="{{ idprefix }}{{ f.key }}" name="{{ prefix }}{{ f.key }}" value="{{ f.value|default_if_none:'' }}" {% if f.required %}{% if deferred %}data-required="1"{% else %}required{% endif %}{% endif %}>
   {% elif f.type == "number" %}<input type="number" step="any" id="{{ idprefix }}{{ f.key }}" name="{{ prefix }}{{ f.key }}" value="{{ f.value|default_if_none:''|unlocalize }}" {% if f.required %}{% if deferred %}data-required="1"{% else %}required{% endif %}{% endif %}>
   {% elif f.type == "integer" %}<input type="number" step="1" min="0" id="{{ idprefix }}{{ f.key }}" name="{{ prefix }}{{ f.key }}" value="{{ f.value|default_if_none:''|unlocalize }}" {% if f.required %}{% if deferred %}data-required="1"{% else %}required{% endif %}{% endif %}>
-  {% else %}<input id="{{ idprefix }}{{ f.key }}" name="{{ prefix }}{{ f.key }}" value="{{ f.value|default_if_none:'' }}" maxlength="300" {% if f.required %}{% if deferred %}data-required="1"{% else %}required{% endif %}{% endif %}>{% endif %}{% endif %}
-  {% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}</div>
+  {% else %}<input id="{{ idprefix }}{{ f.key }}" name="{{ prefix }}{{ f.key }}" value="{{ f.value|default_if_none:'' }}" maxlength="300" {% if f.required %}{% if deferred %}data-required="1"{% else %}required{% endif %}{% endif %}>{% endif %}{% endif %}</div>
 {% endfor %}

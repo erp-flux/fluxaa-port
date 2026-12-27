@@ -3,7 +3,6 @@
 {% block scene %}remorques{% endblock %}
 {% block content %}
   <h1>{% trans "Access by code" %}</h1>
-  <p>{% trans "Master, terminal, surveyor, owner, provider or marine service without an account: enter the eight-character code you received. The access is limited to one call — until departure for the master, until closure for the other parties." %}</p>
   <form method="post" class="form">{% csrf_token %}
     <div><label for="code">{% trans "Access code" %}</label><input id="code" name="code" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX" required class="entry-code" style="letter-spacing:.12em;font-size:22px"></div>
     <button class="btn cta wide">{% trans "Open my call" %}</button>

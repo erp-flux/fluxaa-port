@@ -1,8 +1,7 @@
 {% load i18n fluxaa %}
 <div class="split">
   <section class="section">
-    <div class="section-head"><h2>{% trans "Contradictory timeline" %}</h2>
-      <span class="small muted">{% trans "One emitter per milestone; the other parties countersign or contest. Silence becomes a tacit countersignature after the port's delay — never an agreement." %}</span></div>
+    <div class="section-head"><h2>{% trans "Contradictory timeline" %}</h2></div>
     {% if milestone_rows %}
     <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#milestone-list" role="search" aria-label="{% trans 'Search among the milestones' %}">
       <div class="grow"><label for="mfq">{% trans "Search" %}</label><input id="mfq" type="search" data-filter-text placeholder="{% trans 'Milestone, emitter, date (for example 14/11)' %}"></div>
@@ -50,11 +49,10 @@
         <div><label for="mnote">{% trans "Note" %}</label><input id="mnote" name="note"></div>
         <label class="checks"><span><input type="checkbox" name="paper" value="1"> {% trans "Re-entry from the paper fallback procedure (marked as deferred)" %}</span></label>
         <button class="btn">{% trans "Record" %}</button>
-        <p class="hint">{% trans "Some milestones are guarded by hold points: the platform refuses them, names the missing task and keeps the refusal in the journal." %}</p>
       </form>
     </section>
     {% endif %}
-    <section class="section"><h2>{% trans "In the field" %}</h2><p class="small">{% trans "On the jetty, use the field app: it works without connection and synchronises later with both timestamps." %}</p>
+    <section class="section"><h2>{% trans "In the field" %}</h2>
       <a class="btn secondary" href="{% url 'registry:field_app' call.pk %}">{% trans "Open the field app" %}</a></section>
   </aside>
 </div>

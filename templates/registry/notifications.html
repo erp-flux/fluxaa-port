@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Notifications" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Notifications" %}</h1><p>{% trans "Always derived from an act or a deadline of a call — never typed by hand." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Notifications" %}</h1></div>
   <form method="post" class="actions">{% csrf_token %}<button class="btn secondary">{% trans "Mark all as read" %}</button></form></div>
 <form method="get" class="listfilter" role="search" aria-label="{% trans 'Search among the notifications' %}">
   <div class="grow"><label for="q">{% trans "Search" %}</label><input type="search" id="q" name="q" value="{{ f.q }}" placeholder="{% trans 'Text of the notification, call reference' %}"></div>

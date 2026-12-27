@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Movements of the day" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Movements of the day" %}</h1>
-  <p style="max-width:84ch">{% trans "Arrivals, berthings, shiftings and departures, with the pilots, tugs and gangs that serve them. The marine services assign and confirm; a pilot or a tug placed on two movements too close is pointed out." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Movements of the day" %}</h1></div>
   <div class="actions"><form method="get" class="period"><a class="btn small secondary" href="?day={{ previous }}">‹</a><label for="md" class="sr-only">{% trans "Day" %}</label><input id="md" type="date" name="day" value="{{ day|date:'Y-m-d' }}"><button class="btn small secondary">{% trans "Show" %}</button><a class="btn small secondary" href="?day={{ next }}">›</a></form>
     <a class="btn small secondary" href="{% url 'reporting:report' 'mouvements' %}?day={{ day|date:'Y-m-d' }}">{% trans "As a report" %}</a></div></div>
 

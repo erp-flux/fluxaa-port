@@ -2,15 +2,14 @@
 {% block title %}{{ vessel.name }}{% endblock %}
 {% block content %}
 <div class="pagehead"><div><h1>{{ vessel.name }} <span class="ref">IMO {{ vessel.imo }}</span></h1>
-<p>{{ kind_label }}{% if vessel.vessel_type %} — {{ vessel.vessel_type }}{% endif %}{% if vessel.flag %} — {{ vessel.flag }}{% endif %}. {% trans "These figures are read by the acceptance grid of each berth, by the pilots and by the draft survey. A figure that is wrong is corrected here, and the change is recorded in the journal." %}</p></div>
+<p>{{ kind_label }}{% if vessel.vessel_type %} — {{ vessel.vessel_type }}{% endif %}{% if vessel.flag %} — {{ vessel.flag }}{% endif %}</p></div>
 <a class="btn secondary" href="{% url 'registry:vessel_list' %}">{% trans "All vessels" %}</a></div>
 <div class="split">
 <form method="post" class="form">{% csrf_token %}
   {% for title, rows in groups %}
   <fieldset><legend>{{ title }}</legend><div class="row">
     {% for f in rows %}<div><label for="v_{{ f.name }}">{{ f.label }}</label>
-      <input id="v_{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" {% if f.kind == "date" %}type="date"{% elif f.kind == "dec" or f.kind == "int" %}inputmode="decimal"{% endif %} {% if not editable %}disabled{% endif %}>
-      {% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}</div>{% endfor %}
+      <input id="v_{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" {% if f.kind == "date" %}type="date"{% elif f.kind == "dec" or f.kind == "int" %}inputmode="decimal"{% endif %} {% if not editable %}disabled{% endif %}></div>{% endfor %}
   </div></fieldset>{% endfor %}
   {% if editable %}<button class="btn">{% trans "Record the particulars" %}</button>{% else %}<p class="small muted">{% trans "Only the agency of this vessel's calls and the harbour master change these figures." %}</p>{% endif %}
 </form>
@@ -30,7 +29,6 @@
       <div><label for="cn">{% trans "Name (other certificate)" %}</label><input id="cn" name="name" maxlength="160"></div><div><label for="cu">{% trans "Number" %}</label><input id="cu" name="number" maxlength="80"></div></div>
     <div class="row"><div><label for="cb">{% trans "Issued by" context "certificate" %}</label><input id="cb" name="issued_by" maxlength="160"></div><div><label for="ci">{% trans "Issued on" %}</label><input id="ci" type="date" name="issued_on"></div>
       <div><label for="ce">{% trans "Expires on" %}</label><input id="ce" type="date" name="expires_on"></div></div>
-    <p class="small muted">{% trans "A renewal replaces the certificate of the same line; the previous one is kept in the history of the register." %}</p>
     <div><button class="btn">{% trans "Record the certificate" %}</button></div></form></div></details>{% endif %}
 </section>
 <section class="section"><h2>{% trans "History in this port" %}</h2>

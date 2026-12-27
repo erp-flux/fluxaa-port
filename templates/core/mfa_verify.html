@@ -12,7 +12,7 @@
 <form method="post" class="form">{% csrf_token %}
   <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="method" value="{{ method }}">
   <div><label for="code">{% trans "Six-digit code" %}</label><input id="code" name="code" class="entry-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus></div>
-  {% if remember_days %}<label class="entry-remember"><input type="checkbox" name="remember"> <span>{% blocktrans count n=remember_days %}Remember this device for {{ n }} day{% plural %}Remember this device for {{ n }} days{% endblocktrans %}<span class="sub">{% trans "Signing in from it will not ask for a code again. A decision always will." %}</span></span></label>{% endif %}
+  {% if remember_days %}<label class="entry-remember"><input type="checkbox" name="remember"> <span>{% blocktrans count n=remember_days %}Remember this device for {{ n }} day{% plural %}Remember this device for {{ n }} days{% endblocktrans %}</span></label>{% endif %}
   <button class="btn cta wide">{% trans "Continue" %}</button>
 </form>
 <div class="entry-links">

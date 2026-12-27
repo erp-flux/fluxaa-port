@@ -3,8 +3,7 @@
   <div>
     {% if full %}
     <section class="section" aria-labelledby="ready">
-      <div class="section-head"><h2 id="ready">{% trans "What the platform will refuse — and why" %}</h2>
-        <span class="small muted">{% trans "Hold points of the port: each transition opens only once its blocking tasks are done." %}</span></div>
+      <div class="section-head"><h2 id="ready">{% trans "What the platform will refuse — and why" %}</h2></div>
       {# 1.11 — the hold points in the order of the call, as one line; under it, what holds each one that is held #}
       <ol class="gates">
         {% for r in readiness %}<li class="{% if r.ready %}ok{% else %}hold{% endif %}"><span class="node" aria-hidden="true">{% if r.ready %}{% icon "check" %}{% else %}{% icon "lock" %}{% endif %}</span><b>{{ r.label }}</b><span class="st">{% if r.ready %}{% trans "Open" %}{% else %}{% trans "Held" %}{% endif %}</span></li>{% endfor %}
@@ -25,8 +24,7 @@
 
     {% if green_lights %}
     <section class="section" aria-labelledby="green-title" id="feux-verts">
-      <div class="section-head"><h2 id="green-title">{% trans "Green lights" %} <span class="chip {% if lights_given == green_lights|length %}done{% else %}pending{% endif %}">{% blocktrans with n=lights_given total=green_lights|length %}{{ n }} of {{ total }} given{% endblocktrans %}</span></h2>
-        <span class="small muted">{% trans "Each party's go-ahead, in its own name: the harbour master's (decision on the request), the naval base's, the terminal's, the principal's. A green light given can be withdrawn with a reason; the hold points it guards close again." %}</span></div>
+      <div class="section-head"><h2 id="green-title">{% trans "Green lights" %} <span class="chip {% if lights_given == green_lights|length %}done{% else %}pending{% endif %}">{% blocktrans with n=lights_given total=green_lights|length %}{{ n }} of {{ total }} given{% endblocktrans %}</span></h2></div>
       <div class="lights">
         {% for g in green_lights %}{% with t=g.task %}
         <div class="light light-{{ g.state|lower }}" id="light-{{ t.pk }}">
@@ -54,8 +52,7 @@
 
     {% if declaration %}
     <section class="section" aria-labelledby="declare-title" id="declaration">
-      <div class="section-head"><h2 id="declare-title">{% trans "Before the declaration" %}</h2>
-        <span class="small muted">{% trans "What the platform waits for to declare the call, who answers for it, and what you can do now." %}</span></div>
+      <div class="section-head"><h2 id="declare-title">{% trans "Before the declaration" %}</h2></div>
       {% if declaration.ready %}<p><span class="chip done">{% trans "Everything is in: the call can be declared." %}</span></p>
       {% else %}
       <ul class="calllist">
@@ -70,7 +67,6 @@
         {% endwith %}{% endfor %}
       </ul>
       {% for reason in declaration.reasons %}<p class="small">{{ reason.0 }}</p>{% endfor %}
-      <p class="small muted">{% trans "The agency may file the statutory certificates on the master's behalf; the master's access, sent by e-mail, lists what the port expects from him." %}</p>
       {% endif %}
     </section>
     {% endif %}
@@ -90,7 +86,6 @@
     <section class="section" id="assistant" aria-labelledby="assistant-title">
       <div class="section-head"><h2 id="assistant-title">{% trans "Assisted review" %}</h2>
         <form method="post" action="{% url 'ai:review' call.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'registry:call_detail' call.pk %}#assistant"><button class="btn small secondary">{% trans "Review the call with the assistant" %}</button></form></div>
-      <p class="small muted">{% trans "The assistant points out what deserves a check, from what your role can see. It never corrects the registry: you decide whether a finding becomes an alert." %}</p>
       <ul class="calllist">
         {% for f in assistant.rule_findings %}<li><div><span class="chip late">{% trans "rule check" %}</span> <b>{{ f.title }}</b><div class="small">{{ f.detail }}</div><div class="small muted">{{ f.references|join:" · " }}</div></div><div></div></li>{% endfor %}
         {% for f in assistant.review.findings %}<li><div><span class="chip {% if f.severity == 'high' %}late{% elif f.severity == 'medium' %}reminder{% else %}na{% endif %}">{% if f.severity == 'high' %}{% trans "to check first" %}{% elif f.severity == 'medium' %}{% trans "to check" %}{% else %}{% trans "for information" %}{% endif %}</span> <b>{{ f.title }}</b><div class="small">{{ f.detail }}</div>{% if f.references %}<div class="small muted">{{ f.references|join:" · " }}</div>{% endif %}</div>
@@ -118,14 +113,12 @@
       <h2 id="nor">{% trans "Notice of readiness" %}</h2>
       <p>{% blocktrans with t=nor.declared_at|date:"d/m/Y H:i" by=nor.emitter_label %}Tendered on {{ t }} by {{ by }}.{% endblocktrans %}</p>
       <p>{% for role, state in nor_states.items %}<span class="chip {{ state|state_class }}">{{ role }} — {{ state|state_label }}</span> {% endfor %}</p>
-      <p class="small muted">{% trans "The NOR is visible to every party of the call." %}</p>
     </section>
     {% endif %}
 
     {% if full and stages %}
     <section class="section" aria-labelledby="stages-title">
-      <div class="section-head"><h2 id="stages-title">{% trans "Stages of the call" %}</h2>
-        <span class="small muted">{% trans "Roads, STS area, buoy, quay: one call may operate in several areas, in sequence." %}</span></div>
+      <div class="section-head"><h2 id="stages-title">{% trans "Stages of the call" %}</h2></div>
       <div class="tablewrap"><table class="grid">
         <tr><th>#</th><th>{% trans "Area / berth" %}</th><th>{% trans "Operations" %}</th><th>{% trans "Window" %}</th><th>{% trans "Alongside" %}</th><th>{% trans "Left" %}</th><th>{% trans "State" %}</th><th></th></tr>
         {% for s in stages %}<tr>
@@ -141,7 +134,6 @@
       </table></div>
       {% if can_plan_stage %}
       <details class="action" style="margin-top:10px"><summary>{% trans "Plan the next stage" %}</summary><div>
-        <p class="small muted">{% trans "The tasks of the new operations are created at once, for every party. Leaving the current stage is recorded by the marine services (« Shifting — leaving the berth or area ») and needs a movement authorization in force; the berthing at the next stage then uses the usual milestones." %}</p>
         <form method="post" action="{% url 'registry:call_action' call.pk 'stage_add' %}" class="form">{% csrf_token %}
           <div class="row">
             <div><label for="st_kind">{% trans "Operating area" %}</label><select id="st_kind" name="berth_kind">{% for k, lbl in berth_kinds %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}</select></div>
@@ -174,7 +166,6 @@
         {% if renewal %}<div><dt>{% trans "Announced again as" %}</dt><dd><a href="{% url 'registry:call_detail' renewal.pk %}" class="code">{{ renewal.reference }}</a></dd></div>{% endif %}
       </dl>
       {% if can_renew %}<form method="post" action="{% url 'registry:call_action' call.pk 'renew' %}" data-confirm="{% trans 'Announce the call again? A new draft call is created with the same vessel, operations, cargo and parties.' %}">{% csrf_token %}<button class="btn">{% trans "Announce the call again" %}</button></form>{% endif %}
-      <p class="small muted">{% trans "The validity is fixed at the announcement and kept for billing; a call not yet alongside at its end becomes obsolete, a call alongside is never cut off." %}</p>
       {% else %}<p class="small muted">{% trans "No validity was fixed for this announcement (created before version 1.5)." %}</p>{% endif %}
     </section>
     {% if call.linked_call and call.link_kind == "OUTER" or call.linked_call and call.link_kind == "INNER" %}
@@ -182,8 +173,7 @@
       <h2>{% trans "Double banking" %}</h2>
       <p>{% trans "This vessel" %} : <b>{% if call.link_kind == "OUTER" %}{% trans "outside — comes alongside the vessel at the berth" %}{% else %}{% trans "inside — at the berth, receives the other vessel" %}{% endif %}</b><br>
         {% trans "Other vessel" %} : <b>{{ call.linked_call.vessel.name }}</b> — <span class="code">{{ call.linked_call.reference }}</span> — {{ call.linked_call.agency }}<br>
-        {% if not link_confirmed %}<span class="chip pending">{% trans "link to be confirmed" %}</span> <span class="small">{% trans "by the harbour master's double-banking authorization" %}</span><br>{% endif %}
-        <span class="small muted">{% trans "The inner vessel's express consent is never presumed (M9:9.02); the harbour master authorises the configuration; the compatibility and mooring studies, the SIMOPS matrix and the emergency unmooring plan are the terminal's." %}</span></p>
+        {% if not link_confirmed %}<span class="chip pending">{% trans "link to be confirmed" %}</span> <span class="small">{% trans "by the harbour master's double-banking authorization" %}</span><br>{% endif %}</p>
     </section>
     {% endif %}
     {% if declared %}
@@ -193,22 +183,19 @@
       <h3 class="small"><span class="code">{{ d.code }}</span> {{ d.name }}</h3>
       <dl class="facts">{% for label, value in d.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
       {% endfor %}
-      <p class="small muted">{% trans "What the agency answered to the port's questions for each operation; the requests of these operations start pre-filled with it." %}</p>
     </section>
     {% endif %}
     {% if call.is_sts and call.linked_call %}
     <section class="section" id="transbordement">
       <h2>{% trans "Ship-to-ship transfer" %}</h2>
       <p>{% trans "This vessel" %} : <b>{{ call.get_sts_role_display|default:"—" }}</b><br>{% trans "Partner vessel" %} : <b>{{ call.linked_call.vessel.name }}</b> — <span class="code">{{ call.linked_call.reference }}</span> — {{ call.linked_call.agency }}{% if call.linked_call.sts_role %} — {{ call.linked_call.get_sts_role_display|lower }}{% endif %}<br>
-        {% if not link_confirmed %}<span class="chip pending">{% trans "link to be confirmed" %}</span> <span class="small">{% trans "by the harbour master's STS area and window authorization" %}</span><br>{% endif %}
-        <span class="small muted">{% trans "Each vessel has its own call, agency and team; the pumping logs of the two are compared reading by reading on the Measurements tab." %}{% if not link_confirmed %} {% trans "Until the link is confirmed, nothing of the partner's file is read from this one." %}{% endif %}</span></p>
+        {% if not link_confirmed %}<span class="chip pending">{% trans "link to be confirmed" %}</span> <span class="small">{% trans "by the harbour master's STS area and window authorization" %}</span><br>{% endif %}</p>
     </section>
     {% endif %}
     {% if incoming_links %}
     <section class="section" id="navires-lies">
       <h2>{% trans "Other vessels naming this call" %}</h2>
       <ul class="plain small">{% for o in incoming_links %}<li><b>{{ o.vessel.name }}</b> — <span class="code">{{ o.reference }}</span> — {{ o.agency }} — {% if o.link_kind == "OUTER" %}{% trans "comes alongside (double banking)" %}{% elif o.link_kind == "INNER" %}{% trans "receives this vessel alongside (double banking)" %}{% else %}STS{% if o.sts_role %} — {{ o.get_sts_role_display }}{% endif %}{% endif %} — {{ o.get_status_display }}{% if o.eta %} — ETA {{ o.eta|date:"d/m H:i" }}{% endif %}</li>{% endfor %}</ul>
-      <p class="small muted">{% trans "A mother vessel may be named by several vessels, each with its own call, agency and team; each of their files compares its own log with this vessel's. The harbour master authorises each configuration." %}</p>
     </section>
     {% endif %}
     {% if is_age and not call.is_terminal_state %}
@@ -230,8 +217,7 @@
       <form method="post" action="{% url 'registry:call_action' call.pk 'statement' %}" id="statement" class="form" style="margin-top:10px">{% csrf_token %}
         <div><label for="remarks">{% trans "Agency remarks (optional)" %}</label>
           {% if assistant.remarks %}<span class="prefill-tag">{% trans "pre-filled by the assistant — review before generating" %}</span><input type="hidden" name="remarks_assisted" value="1">{% endif %}
-          <textarea id="remarks" name="remarks" {% if assistant.remarks %}class="prefilled"{% endif %}>{{ assistant.remarks }}</textarea>
-          <p class="hint">{% trans "The facts come from the registry; your remarks are added under your name, and the statement is then signed by the master and the terminal." %}</p></div>
+          <textarea id="remarks" name="remarks" {% if assistant.remarks %}class="prefilled"{% endif %}>{{ assistant.remarks }}</textarea></div>
         <button class="btn secondary">{% trans "Generate the statement of facts" %}</button></form>
       {% if assistant %}<form method="post" action="{% url 'ai:remarks' call.pk %}" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="next" value="{% url 'registry:call_detail' call.pk %}#statement"><button class="btn small quiet">{% trans "Draft the remarks with the assistant" %}</button></form>{% endif %}
       {% endif %}
@@ -247,7 +233,6 @@
       <details class="action" style="margin-top:10px"><summary>{% trans "Link a partner call (STS, double banking)" %}</summary><div>
         <form method="post" action="{% url 'registry:call_action' call.pk 'link' %}" class="form">{% csrf_token %}
           <div><label for="partner">{% trans "Reference of the partner call" %}</label><input id="partner" name="partner" placeholder="{{ call.port.code }}-{% now "Y" %}-0001" required></div>
-          <p class="small muted">{% trans "Your agency links its own calls; a call of another agency shown on the placement conference is named one-way, until the harbour master authorises the STS area or the double banking." %}</p>
           <div><label for="link_kind">{% trans "Link" %}</label><select id="link_kind" name="link_kind"><option value="STS">STS</option><option value="OUTER">{% trans "This vessel outside (double banking)" %}</option><option value="INNER">{% trans "This vessel inside (double banking)" %}</option></select></div>
           <button class="btn secondary">{% trans "Link" %}</button></form></div></details>
       {% endif %}

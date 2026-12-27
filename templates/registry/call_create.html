@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n fluxaa %}
 {% block title %}{% trans "Announce a call" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Announce a call" %}</h1>
-<p>{% trans "The call is created as a draft. The platform instantiates the tasks of every party from the port's templates for the kind of cargo you choose; the form adapts to the operations you choose — each model asks the port's own questions, a transfer or a double banking names the other vessel and its agency; the parties are notified when you declare it." %}</p></div></div>
+<div class="pagehead"><div><h1>{% trans "Announce a call" %}</h1></div></div>
 <form method="post" class="form" style="max-width:1040px" data-announce>{% csrf_token %}
   <fieldset>
     <legend>{% trans "Vessel" %}</legend>
@@ -27,12 +26,11 @@
       <div><label for="new_gt">GT</label><input id="new_gt" name="new_gt" inputmode="numeric" value="{{ data.new_gt }}"></div>
       <div><label for="new_built_year">{% trans "Year built" %}</label><input id="new_built_year" name="new_built_year" inputmode="numeric" value="{{ data.new_built_year }}"></div>
     </div>
-    <p class="hint">{% trans "The other particulars — length between perpendiculars, depth, TPC, class, P&I, security data — are completed on the vessel's page. Impossible figures are refused here." %}</p></details>
+</details>
   </fieldset>
 
   <fieldset>
     <legend>{% trans "Draughts announced" %}</legend>
-    <p class="hint">{% trans "Forward and aft, in each phase of the call, as the master gives them: on arrival, at the deepest point of the operation, on departure. They are checked against the berth's draught limit and under-keel clearance, and against the quantity declared." %}</p>
     <div class="tablewrap"><table class="grid">
       <thead><tr><th>{% trans "Phase" %}</th><th>{% trans "Forward (m)" %}</th><th>{% trans "Aft (m)" %}</th><th>{% trans "Displacement (t)" %}</th></tr></thead>
       {% for code, label, v in draught_rows %}<tr><td><b>{{ label }}</b></td>
@@ -44,7 +42,7 @@
 
   <fieldset>
     <legend>{% trans "Cargo" %}</legend>
-    <div class="label">{% trans "Kind of cargo" %} <span class="hint">{% trans "It chooses the operation models, the units, the measurement methods and the safety checklist." %}</span></div>
+    <div class="label">{% trans "Kind of cargo" %}</div>
     <div class="checks" role="radiogroup">
       {% for value, label in cargo_kinds %}<label><input type="radio" name="cargo_kind" value="{{ value }}" data-cargo-kind required {% if data.cargo_kind == value or not data.cargo_kind and value == "LIQUID" %}checked{% endif %}> {{ label }}</label>{% endfor %}
     </div>
@@ -55,7 +53,6 @@
       <div><label for="planned_pump_hours">{% trans "Planned operation time (h)" %}</label><input id="planned_pump_hours" name="planned_pump_hours" type="number" step="0.25" min="0" value="{{ data.planned_pump_hours }}"></div>
       <div><label for="batch_reference">{% trans "Batch / booking reference" %}</label><input id="batch_reference" name="batch_reference" value="{{ data.batch_reference }}" maxlength="60"></div>
     </div>
-    <p class="hint">{% trans "The planned operation time and the batch reference feed the time sheet (required rate, performance)." %}</p>
   </fieldset>
 
   <fieldset>
@@ -70,15 +67,14 @@
         {% for b in berths %}<option value="{{ b.pk }}" {% if data.requested_berth == b.pk|stringformat:'s' %}selected{% endif %}>{{ b.code }} — {{ b.name }} ({{ b.get_kind_display }})</option>{% endfor %}</select></div>
     </div>
     <div hx-get="{% url 'registry:berth_occupation' %}" hx-trigger="change from:#requested_berth, change from:#eta, change from:#etb, change from:#etd, change from:#vessel, change from:#new_dwt, change from:[name=cargo_kind]" hx-include="#requested_berth, #eta, #etb, #etd, #vessel, #new_imo, #new_name, #new_dwt, [name=cargo_kind]" hx-swap="innerHTML" data-occupation style="margin-top:8px"></div>
-    <div class="label" style="margin-top:10px">{% trans "Operations" %} <span class="hint">{% trans "The models offered follow the kind of cargo; the generic model suits any call not listed." %}</span></div>
+    <div class="label" style="margin-top:10px">{% trans "Operations" %}</div>
     <div class="checks">{% for t in operations %}<label title="{% if LANGUAGE_CODE == 'en' %}{{ t.description_en|default:t.description_fr }}{% else %}{{ t.description_fr|default:t.description_en }}{% endif %}" data-operation data-cargo="{{ t.cargo_kinds|join:' ' }}"><input type="checkbox" name="operations" value="{{ t.code }}" data-template="{{ t.code }}" {% if t.code in data.operations_list %}checked{% endif %}> <span class="code">{{ t.code }}</span> {{ t.name }}</label>{% endfor %}</div>
-    <div class="label" style="margin-top:10px">{% trans "Additional modules" %} <span class="hint">{% trans "The SPM module and the anchorage stay are added automatically when the area calls for them." %}</span></div>
+    <div class="label" style="margin-top:10px">{% trans "Additional modules" %}</div>
     <div class="checks">{% for t in modules %}<label data-cargo="{{ t.cargo_kinds|join:' ' }}"><input type="checkbox" name="modules" value="{{ t.code }}" data-template="{{ t.code }}" {% if t.code in data.modules_list %}checked{% endif %}> <span class="code">{{ t.code }}</span> {{ t.name }}</label>{% endfor %}</div>
   </fieldset>
 
   <fieldset data-sts>
     <legend>{% trans "Ship-to-ship transfer: the two vessels" %}</legend>
-    <p class="hint">{% trans "In an STS transfer each vessel has its own call, its own agency and its own team. Say which vessel this one is, then name the partner: a call already announced — yours, or a call of another agency shown on the placement conference, such as the mother vessel several vessels come to —, or a vessel without a call yet: its call is created at once, under its own agency if you name one (you keep a co-agency access to it). A call of another agency is only named: its agency, its master and the harbour master are told, and the two files read each other once the harbour master authorises the STS area and window." %}</p>
     <div class="checks" role="radiogroup">
       {% for value, label in sts_roles %}<label><input type="radio" name="sts_role" value="{{ value }}" {% if data.sts_role == value %}checked{% endif %}> {{ label }}</label>{% endfor %}
     </div>
@@ -92,7 +88,7 @@
         <select id="partner_vessel" name="partner_vessel"><option value="">—</option>{% for v in vessels %}<option value="{{ v.pk }}" {% if data.partner_vessel == v.pk|stringformat:'s' %}selected{% endif %}>{{ v.name }} — IMO {{ v.imo }}</option>{% endfor %}</select></div>
       <div><label for="partner_agency">{% trans "Agency of the partner vessel" %}</label>
         <select id="partner_agency" name="partner_agency"><option value="">{% trans "— mine —" %}</option>{% for o in agencies %}<option value="{{ o.pk }}" {% if data.partner_agency == o.pk|stringformat:'s' %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select>
-        <p class="hint">{% trans "For a vessel without a call yet; a call of the port already has its agency." %}</p></div>
+</div>
     </div>
     <details class="action" {% if data.partner_imo %}open{% endif %}><summary>{% trans "Or register the partner vessel" %}</summary><div class="row">
       <div><label for="partner_imo">IMO</label><input id="partner_imo" name="partner_imo" inputmode="numeric" pattern="[0-9]{7}" value="{{ data.partner_imo }}"></div>
@@ -105,12 +101,11 @@
       <div><label for="partner_agency_name">{% trans "Name of the agency" %}</label><input id="partner_agency_name" name="partner_agency_name" maxlength="200" value="{{ data.partner_agency_name }}"></div>
       <div><label for="partner_agency_email">{% trans "E-mail of the agency" %}</label><input id="partner_agency_email" name="partner_agency_email" type="email" value="{{ data.partner_agency_email }}"></div>
     </div>
-    <p class="hint">{% trans "For a vessel without a call yet. The agency is registered in the port as a shipping agency: the port's administrator is told, completes its record and opens its accounts. It alone declares its vessel's call; until then you keep an associated-agency access on it." %}</p></details>
+</details>
   </fieldset>
 
   <fieldset data-double-banking hidden>
     <legend>{% trans "Double banking: the two vessels" %}</legend>
-    <p class="hint">{% trans "Two vessels moored side by side at the berth, each with its own call, agency and master. Say whether this vessel comes alongside the other (outside) or receives it (inside), then name the other vessel: a call of the port — of any agency shown on the placement conference —, a registered vessel, or a new one whose call is created at once under its own agency. The inner vessel loses its freedom to sail: its express consent is never presumed, and the harbour master authorises the configuration." %}</p>
     <div class="checks" role="radiogroup">
       <label><input type="radio" name="db_position" value="OUTER" {% if not data.db_position or data.db_position == "OUTER" %}checked{% endif %}> {% trans "This vessel comes alongside the vessel at the berth (outside)" %}</label>
       <label><input type="radio" name="db_position" value="INNER" {% if data.db_position == "INNER" %}checked{% endif %}> {% trans "This vessel is at the berth and receives the other (inside)" %}</label>
@@ -122,7 +117,7 @@
         <select id="db_partner_vessel" name="db_partner_vessel"><option value="">—</option>{% for v in vessels %}<option value="{{ v.pk }}" {% if data.db_partner_vessel == v.pk|stringformat:'s' %}selected{% endif %}>{{ v.name }} — IMO {{ v.imo }}</option>{% endfor %}</select></div>
       <div><label for="db_partner_agency">{% trans "Agency of the other vessel" %}</label>
         <select id="db_partner_agency" name="db_partner_agency"><option value="">{% trans "— mine —" %}</option>{% for o in agencies %}<option value="{{ o.pk }}" {% if data.db_partner_agency == o.pk|stringformat:'s' %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select>
-        <p class="hint">{% trans "For a vessel without a call yet; a call of the port already has its agency." %}</p></div>
+</div>
     </div>
     <details class="action" {% if data.db_imo %}open{% endif %}><summary>{% trans "Or register the other vessel" %}</summary><div class="row">
       <div><label for="db_imo">IMO</label><input id="db_imo" name="db_imo" inputmode="numeric" pattern="[0-9]{7}" value="{{ data.db_imo }}"></div>
@@ -135,7 +130,7 @@
       <div><label for="db_agency_name">{% trans "Name of the agency" %}</label><input id="db_agency_name" name="db_agency_name" maxlength="200" value="{{ data.db_agency_name }}"></div>
       <div><label for="db_agency_email">{% trans "E-mail of the agency" %}</label><input id="db_agency_email" name="db_agency_email" type="email" value="{{ data.db_agency_email }}"></div>
     </div>
-    <p class="hint">{% trans "For a vessel without a call yet. The agency is registered in the port as a shipping agency: the port's administrator is told, completes its record and opens its accounts. It alone declares its vessel's call; until then you keep an associated-agency access on it." %}</p></details>
+</details>
   </fieldset>
 
   {% for t in intake %}
@@ -155,7 +150,6 @@
       <div><label for="etd">ETD</label><input type="datetime-local" id="etd" name="etd" value="{{ data.etd }}"></div>
       <div><label for="validity_days">{% trans "Validity of the announcement (days)" %} *</label><input type="number" id="validity_days" name="validity_days" min="1" max="{{ PORT.max_validity_days }}" required value="{{ data.validity_days|default:PORT.default_validity_days }}"></div>
     </div>
-    <p class="hint">{% blocktrans with max=PORT.max_validity_days %}The announcement is valid for this period, kept for billing. A call not yet alongside at its end becomes obsolete and is announced again; a call alongside is never cut off, its overrun is counted. Between 1 and {{ max }} days for this port.{% endblocktrans %}</p>
   </fieldset>
 
   <fieldset>
@@ -169,7 +163,6 @@
 
   <fieldset>
     <legend>{% trans "Documents expected" %}</legend>
-    <p class="hint">{% trans "The documents the port's templates require are listed for the operations chosen; add the optional ones you expect, and any other document — the list is open. Each becomes a task of the party that issues it." %}</p>
     <div class="label">{% trans "Required by the templates" %}</div>
     <ul class="small" data-required-docs>
       {% for code, docs in template_docs.items %}{% for d in docs %}<li data-template="{{ code }}" {% if code != "M0" %}hidden{% endif %}><span class="code">{{ code }}:{{ d.number }}</span> {{ d.title }} — <span class="role">{{ d.role }}</span></li>{% endfor %}{% endfor %}
@@ -197,11 +190,10 @@
 
   <fieldset>
     <legend>{% trans "Parties you invite and their access" %}</legend>
-    <p class="hint">{% trans "The port authorities (harbour master, port authority, customs-immigration-health, security, marine services) are invited automatically. Add every other party of the call — terminal, surveyor, laboratory, owner, charterer, receiver, STS provider, bunker supplier, waste contractor, pilots, and a co-nominated agency for part of the operations — the list is open: choose a registered organisation or name a new one. You are the principal agent: you give each party all of the file, part of it, or reading only; you can change it later on the Parties tab. A party without an account receives its own access by e-mail at the declaration." %}</p>
     <div data-party-hints hidden>
-      <div class="label">{% trans "Parties the operations chosen usually bring to the call" %} <span class="hint">{% trans "A suggestion from port practice: add the ones that take part, name or pick the organisation." %}</span></div>
+      <div class="label">{% trans "Parties the operations chosen usually bring to the call" %}</div>
       <ul class="small plain">
-        {% for code, hints in party_hints.items %}{% for h in hints %}<li data-template="{{ code }}" hidden><span class="code">{{ code }}</span> <b>{{ h.role }}</b> — {{ h.label }} <span class="muted">— {{ h.why }}</span>
+        {% for code, hints in party_hints.items %}{% for h in hints %}<li data-template="{{ code }}" hidden><span class="code">{{ code }}</span> <b>{{ h.role }}</b> — {{ h.label }}
           <button type="button" class="btn quiet small" data-add-party-role="{{ h.role }}" data-add-party-kind="{{ h.label }}">+ {% trans "Add" %}</button></li>{% endfor %}{% endfor %}
       </ul>
     </div>

@@ -34,7 +34,6 @@
       <div><form method="post" class="form">{% csrf_token %}{% for k, v in params.raw.items %}{% if v and k != "from" and k != "to" %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
         <div class="row"><div><label for="sf">{% trans "How often" %}</label><select id="sf" name="frequency">{% for value, label in frequencies %}<option value="{{ value }}" {% if sub.frequency == value or not sub and spec.frequency == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
         <div><label for="sh">{% trans "From (hour of the port)" %}</label><select id="sh" name="hour">{% for h in hours %}<option value="{{ h }}" {% if sub.hour_local == h or not sub and h == 6 %}selected{% endif %}>{{ h }} h</option>{% endfor %}</select></div></div>
-        <p class="small muted">{% trans "With the selection shown above. The report covers the day, the week or the month that just ended; it is kept, and you receive a link to it — never the figures themselves." %}</p>
         <div><button class="btn" name="action" value="subscribe">{% if sub %}{% trans "Change" %}{% else %}{% trans "Send it to me" %}{% endif %}</button>
         {% if sub %} <button class="btn secondary" name="action" value="unsubscribe">{% trans "Stop sending" %}</button>{% endif %}</div>
       </form></div></details>

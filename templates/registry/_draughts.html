@@ -3,8 +3,7 @@ Draughts of the three phases (v1.7, EXG-R-12). Context: draughts (summary_for), 
 The displacement and the cargo cross-check are given only to the readers who see the quantity of the call.
 {% endcomment %}
 <section class="section" aria-labelledby="draught-title" id="tirants-d-eau">
-  <div class="section-head"><h2 id="draught-title">{% trans "Draughts" %}</h2>
-    <span class="small muted">{% trans "On arrival, at the deepest point of the operation, on departure. Each statement is kept; the latest of each phase is the one in force. The mean draught, the trim and the checks are computed." %}</span></div>
+  <div class="section-head"><h2 id="draught-title">{% trans "Draughts" %}</h2></div>
   {% if draughts.current %}
   <div class="tablewrap"><table class="grid">
     <thead><tr><th>{% trans "Phase" %}</th><th>{% trans "Fwd" %} (m)</th><th>{% trans "Aft" %} (m)</th>{% if draughts.full %}<th>{% trans "Midship" %} (m)</th>{% endif %}<th>{% trans "Mean" %} (m)</th><th>{% trans "Trim" %} (m)</th>{% if draughts.full %}<th>{% trans "Displacement" %} (t)</th>{% endif %}<th>{% trans "Water" %}</th><th>{% trans "Source" %}</th></tr></thead>
@@ -31,7 +30,6 @@ The displacement and the cargo cross-check are given only to the readers who see
         <div><label for="dg_source">{% trans "Source" %}</label><select id="dg_source" name="source">{% for s in draughts.sources %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></div>
         <div><label for="dg_note">{% trans "Note" %}</label><input id="dg_note" name="note" maxlength="300"></div>
       </div>
-      <p class="hint">{% trans "With the midship reading the mean is the draft survey's mean of means. A density under 1.025 (river berth) lets the vessel float a little deeper without passing her load line." %}</p>
       <button class="btn secondary">{% trans "Record the draught" %}</button></form></div></details>
   {% endif %}
   {% if draughts.history|length > draughts.current|length %}

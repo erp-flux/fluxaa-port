@@ -1,15 +1,14 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Weather at the berths" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Weather at the berths" %}</h1>
-  <p style="max-width:84ch">{% trans "The last reading that applies to each berth, against the limits the port set for it. When a limit is exceeded at a berth where a vessel lies, the terminal, the master, the agency and the harbour master are told: the terminal's procedures say what to stop." %}</p></div></div>
+<div class="pagehead"><div><h1>{% trans "Weather at the berths" %}</h1></div></div>
 <section class="section"><div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Berth" %}</th><th>{% trans "Vessel alongside" %}</th><th class="num">{% trans "Wind (kn)" %}</th><th class="num">{% trans "Gusts (kn)" %}</th><th class="num">{% trans "Swell (m)" %}</th><th class="num">{% trans "Current (kn)" %}</th><th class="num">{% trans "Visibility (NM)" %}</th><th>{% trans "Read" %}</th><th>{% trans "Limits of the berth" %}</th><th>{% trans "Standing" %}</th></tr></thead>
 {% for r in rows %}<tr{% if r.beyond %} class="late"{% endif %}><td><b>{{ r.berth.code }}</b></td><td>{{ r.call.vessel.name|default:"—" }}</td>
   <td class="num">{{ r.obs.wind_kn|default_if_none:"—" }}</td><td class="num">{{ r.obs.gust_kn|default_if_none:"—" }}</td><td class="num">{{ r.obs.swell_m|default_if_none:"—" }}</td><td class="num">{{ r.obs.current_kn|default_if_none:"—" }}</td><td class="num">{{ r.obs.visibility_nm|default_if_none:"—" }}</td>
   <td class="small">{% if r.obs %}<time>{{ r.obs.observed_at|date:"d/m H:i" }}</time> · {% if r.obs.berth %}{% trans "at the berth" %}{% else %}{% trans "for the port" %}{% endif %}{% else %}<span class="muted">{% trans "no reading in 12 h" %}</span>{% endif %}</td>
   <td class="small">{% for label, v in r.limits_shown %}{{ label }} {{ v }}{% if not forloop.last %} · {% endif %}{% empty %}<span class="muted">{% trans "none set" %}</span>{% endfor %}</td>
   <td>{% if r.beyond %}{% for b in r.beyond %}<span class="chip late">{{ b.label }} {{ b.value }} / {{ b.limit }}</span> {% endfor %}{% elif r.obs and r.limits %}<span class="chip done">{% trans "within the limits" %}</span>{% endif %}</td></tr>{% endfor %}</table></div>
-<p class="small muted">{% trans "The limits of a berth are set by the port administrator (Settings › Berths › weather limits). A station can send its readings through the API." %}</p></section>
+</section>
 {% if can_enter %}<section class="section"><details class="action"><summary>{% trans "Enter a reading" %}</summary><div><form method="post" class="form" style="max-width:none">{% csrf_token %}
   <div class="row"><div><label for="wb">{% trans "Where" %}</label><select id="wb" name="berth"><option value="">{% trans "the whole port" %}</option>{% for b in berths %}<option value="{{ b.pk }}">{{ b.code }}</option>{% endfor %}</select></div>
     <div><label for="wo">{% trans "Observed at (port time)" %}</label><input id="wo" type="datetime-local" name="observed_at"></div></div>

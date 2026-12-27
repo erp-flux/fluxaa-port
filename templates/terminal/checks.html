@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Checks of the terminal" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Checks of the terminal" %}</h1>
-  <p style="max-width:84ch">{% blocktrans with o=org %}What {{ o }} requires at its berths beyond the standard ship/shore checklist. These checks are added to the checklist of every call you receive, when it is opened: they are answered and signed with the rest. A checklist already open or signed keeps the checks it was opened with.{% endblocktrans %}</p></div></div>
+<div class="pagehead"><div><h1>{% trans "Checks of the terminal" %}</h1></div></div>
 <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Check" %}</th><th>{% trans "Answered by" %}</th><th>{% trans "Answer" %}</th><th>{% trans "Repeated during the transfer" %}</th><th>{% trans "State" %}</th><th></th></tr></thead>
 {% for c in checks %}<tr{% if not c.is_active %} class="muted"{% endif %}><td>{{ c.text }}{% if c.text_fr != c.text_en %}<div class="small muted" lang="{% if LANGUAGE_CODE == 'fr' %}en{% else %}fr{% endif %}">{% if LANGUAGE_CODE == "fr" %}{{ c.text_en }}{% else %}{{ c.text_fr }}{% endif %}</div>{% endif %}</td><td>{{ c.get_side_display }}</td>
   <td>{% if c.is_value %}{% trans "a value written in" %}{% else %}{% trans "yes / no / not applicable" %}{% endif %}</td><td>{% if c.repetitive %}{% trans "yes" %}{% else %}<span class="muted">—</span>{% endif %}</td>
@@ -20,6 +19,5 @@
   <div class="row"><div><label for="ts">{% trans "Answered by" %}</label><select id="ts" name="side">{% for value, label in sides %}<option value="{{ value }}" {% if value == "BOTH" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
     <div style="align-self:end"><label class="check"><input type="checkbox" name="is_value" value="1"> {% trans "a value written in, instead of yes / no" %}</label>
     <label class="check"><input type="checkbox" name="repetitive" value="1"> {% trans "repeated during the transfer" %}</label></div></div>
-  <p class="small muted">{% trans "Written in one language, the check is shown as written to readers of the other." %}</p>
   <div><button class="btn">{% trans "Add the check" %}</button></div></form></section>
 {% endblock %}

@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Exercises and meetings" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Exercises, trainings, audits and meetings" %}</h1>
-<p>{% trans "The port plans them, convenes the participants, holds them, writes the minutes and follows the decisions." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Exercises, trainings, audits and meetings" %}</h1></div>
 <div class="actions">{% if can_plan %}<a class="btn" href="{% url 'safety:activity_new' %}">{% trans "Plan an activity" %}</a>{% endif %}{% if manager %}<a class="btn secondary" href="{% url 'safety:activity_types' %}">{% trans "Frequencies" %}</a>{% endif %}</div></div>
 {% if compliance %}<section class="section"><h2>{% trans "Where the port stands" %}</h2>
 <div class="tablewrap"><table class="grid"><tr><th>{% trans "Kind" %}</th><th>{% trans "Reference text" %}</th><th>{% trans "Last held" %}</th><th>{% trans "Next planned" %}</th><th>{% trans "State" %}</th></tr>

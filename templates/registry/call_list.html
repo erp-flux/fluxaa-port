@@ -2,7 +2,7 @@
 {% block title %}{% trans "Calls" %}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>{% trans "Calls" %}</h1><p>{% trans "Calls on which your organisation holds a role." %}</p></div>
+  <div><h1>{% trans "Calls" %}</h1></div>
   <div class="actions">{% if can_create %}<a class="btn cta" href="{% url 'registry:call_create' %}">{% trans "Announce a call" %}</a>{% endif %}</div>
 </div>
 <form method="get" class="listfilter" role="search" aria-label="{% trans 'Search among the calls' %}">

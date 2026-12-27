@@ -4,7 +4,6 @@
 <div class="callhead on-dark"><div class="top"><div>
   <div class="ref"><a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a> — <a href="{% url 'registry:form_list' call.pk %}">{% trans "Forms" %}</a></div>
   <h1 class="vessel">{% if LANGUAGE_CODE == 'en' %}{{ form.title.1 }}{% else %}{{ form.title.0 }}{% endif %} <span class="muted small">— {{ call.vessel.name }}</span></h1>
-  <div class="muted">{% trans "Complete the form here: what the registry knows is already filled in; type the rest, keep a draft, then submit. Submitting files it in the call's documents (a new version each time) and the roles named at the bottom sign it electronically." %}</div>
   <div class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ form.standard.1 }}{% else %}{{ form.standard.0 }}{% endif %} — <span class="code">{{ number }}</span>
     {% if entry %}— {% blocktrans with t=entry.updated_at|date:"d/m H:i" %}draft kept on {{ t }}{% endblocktrans %}{% elif origin == "last" %}— {% trans "starts from the last version filed" %}{% elif origin == "model" %}— {% blocktrans with m=model_name %}starts from your usual model “{{ m }}”{% endblocktrans %}{% endif %}{% if entry and model_name %} — {% blocktrans with m=model_name %}model “{{ m }}”{% endblocktrans %}{% endif %}</div>
 </div><div class="actions"><a class="btn secondary small" href="{% url 'registry:form_preview' call.pk form.code %}" target="_blank" rel="noopener">{% trans "Blank form to print" %}</a></div></div></div>
@@ -21,7 +20,6 @@
   <h2>{% trans "This form is yours to shape" %}</h2>
   <p class="small">{% trans "On this form, your role may:" %} {% for label, allowed in abilities %}{% if allowed %}<span class="chip done">{{ label }}</span> {% endif %}{% endfor %}
     {% for label, allowed in abilities %}{% if not allowed %}<span class="chip na" title="{% trans 'Not allowed to your role by the port on this form.' %}">{{ label }}</span> {% endif %}{% endfor %}</p>
-  <p class="hint">{% blocktrans with tz=port_tz %}Nothing typed here changes the registry: the filed document marks the rows you add, the wording that is your own and the values you correct, with what the registry said. Dates and times are typed in the time of the port ({{ tz }}) and printed in UTC, like the registry. The places marked ∑ are computed by the platform as you type.{% endblocktrans %}</p>
   {% if models.any or policy.templates %}
   <div class="modelbar">
     {% if models.any %}<div><label for="model">{% trans "Start from a model" %}</label>
@@ -32,7 +30,6 @@
       </select></div>
       <button class="btn secondary small" name="do" value="model:use" formnovalidate data-confirm="{% trans 'Start the draft again from this model? What you typed on this page is replaced.' %}">{% trans "Start from it" %}</button>{% endif %}
     {% if policy.templates and actor.org %}<details class="action"><summary>{% trans "Keep this form as a model" %}</summary><div>
-      <p class="hint">{% trans "Your wording, the rows, checks and headings you added and the fields you completed are kept under a name; your next forms of this kind start from it. What belongs to this call — the values of the registry, your corrections, the boxes ticked — is not kept." %}</p>
       <div class="row"><div><label for="model_name">{% trans "Name of the model" %}</label><input id="model_name" name="model_name" maxlength="80" value="{{ model_name }}"></div>
         <label class="checks"><span><input type="checkbox" name="model_usual" value="1"> {% trans "Our usual model: new forms start from it" %}</span></label></div>
       <button class="btn secondary small" name="do" value="model:keep" formnovalidate>{% trans "Keep as a model" %}</button>
@@ -44,7 +41,6 @@
 {% if registry %}
 <section class="section" id="registry">
   <h2>{% trans "Record in the registry, from here" %}</h2>
-  <p class="hint">{% trans "A fact recorded here enters the registry of the call under your role, with its rules — hold points, countersignatures, validation — and then stands in this form as a line of the registry. A line you only add to the document below is yours alone: it is marked as absent from the registry. Your draft is kept when you record." %}</p>
   <div class="actions" style="align-items:flex-start">
   {% if registry.milestone %}<details class="action"><summary>{% trans "An event (milestone)" %}</summary><div>
     <div><label for="reg_type">{% trans "Event" %}</label><select id="reg_type" name="reg_type">{% for t in registry.milestone.types %}<option value="{{ t.code }}">{{ t.label }}</option>{% endfor %}</select></div>
@@ -62,7 +58,6 @@
     <div class="row"><div><label for="reg_pressure_bar">bar</label><input id="reg_pressure_bar" name="reg_pressure_bar" inputmode="decimal"></div><div><label for="reg_level_mm">{% trans "Level (mm)" %}</label><input id="reg_level_mm" name="reg_level_mm" inputmode="decimal"></div><div><label for="reg_temperature_c">°C</label><input id="reg_temperature_c" name="reg_temperature_c" inputmode="decimal"></div></div>
     <div class="row"><div><label for="reg_hourly_m3">{% trans "Moved since previous (m³)" %}</label><input id="reg_hourly_m3" name="reg_hourly_m3" inputmode="decimal"></div><div><label for="reg_cumulative_m3">{% trans "Cumulated (m³)" %}</label><input id="reg_cumulative_m3" name="reg_cumulative_m3" inputmode="decimal"></div><div><label for="reg_rate_m3h">m³/h</label><input id="reg_rate_m3h" name="reg_rate_m3h" inputmode="decimal"></div></div>
     <div><label for="reg_note_p">{% trans "Remark" %}</label><input id="reg_note_p" name="reg_note" maxlength="300"></div>
-    <p class="hint">{% trans "Leave the quantities blank to have them computed from the level and the sheet; the rate is the average since the previous reading." %}</p>
     <button class="btn secondary small" name="do" value="reg:pumping" formnovalidate>{% trans "Add the reading" %}</button>
   </div></details>{% endif %}
   {% if registry.tank %}<details class="action"><summary>{% if registry.tank.side == "SHIP" %}{% trans "A ship tank gauged" %}{% else %}{% trans "A shore tank gauged" %}{% endif %}</summary><div>
@@ -71,7 +66,6 @@
     <div class="row"><div><label for="reg_level">{% trans "Ullage / innage (mm)" %}</label><input id="reg_level" name="reg_level_mm" inputmode="decimal"></div><div><label for="reg_temp">°C</label><input id="reg_temp" name="reg_temperature_c" inputmode="decimal"></div><div><label for="reg_fw">{% trans "Free water (mm)" %}</label><input id="reg_fw" name="reg_free_water_mm" inputmode="decimal"></div><div><label for="reg_density">{% trans "Density @15 °C" %}</label><input id="reg_density" name="reg_density" inputmode="decimal"></div></div>
     <div class="row"><div><label for="reg_tov">TOV (m³)</label><input id="reg_tov" name="reg_tov_m3" inputmode="decimal"></div><div><label for="reg_gov">GOV (m³)</label><input id="reg_gov" name="reg_gov_m3" inputmode="decimal"></div><div><label for="reg_vcf">VCF</label><input id="reg_vcf" name="reg_vcf" inputmode="decimal"></div><div><label for="reg_gsv">GSV (m³)</label><input id="reg_gsv" name="reg_gsv_m3" inputmode="decimal"></div><div><label for="reg_weight">{% trans "Weight (t)" %}</label><input id="reg_weight" name="reg_weight_mt" inputmode="decimal"></div></div>
     <div><label for="reg_note_t">{% trans "Remark" %}</label><input id="reg_note_t" name="reg_note" maxlength="300"></div>
-    <p class="hint">{% trans "The GSV and the weight are computed from the GOV, the VCF and the density when left blank. The reading is shown to the other parties once the surveyor has validated it." %}</p>
     <button class="btn secondary small" name="do" value="reg:tank" formnovalidate>{% trans "Record the tank" %}</button>
   </div></details>{% endif %}
   </div>
@@ -99,8 +93,8 @@
   </table></div>
   {% if can_file %}{% if s.can_add or s.can_amend %}<div class="addbar"><input type="hidden" name="n_rows_{{ s.skey }}" value="{{ s.extra_count }}">
     {% if s.can_add and not s.full %}<button class="btn quiet small" name="do" value="more:rows:{{ s.skey }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "more:rows:{{ s.skey }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">＋ {% trans "Add rows" %}</button>{% endif %}
-    {% if s.can_amend %}{% if s.amending %}<input type="hidden" name="amend_{{ s.skey }}" value="1"><button class="btn quiet small" name="do" value="amend_off:{{ s.skey }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "amend_off:{{ s.skey }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">{% trans "Close the corrections" %}</button> <span class="small muted">{% if s.registry %}{% trans "A value you change is printed with what the registry said; the registry itself is not changed." %}{% else %}{% trans "A value you change is printed with the one of the standard form." %}{% endif %}</span>{% else %}<button class="btn quiet small" name="do" value="amend:{{ s.skey }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "amend:{{ s.skey }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">{% if s.registry %}{% trans "Correct values of the registry" %}{% else %}{% trans "Change the standard rows of the form" %}{% endif %}</button>{% endif %}{% endif %}
-    {% if s.has_added %}<span class="small muted">{% trans "The rows you add are marked on the document as absent from the registry." %}</span>{% endif %}</div>{% endif %}{% endif %}
+    {% if s.can_amend %}{% if s.amending %}<input type="hidden" name="amend_{{ s.skey }}" value="1"><button class="btn quiet small" name="do" value="amend_off:{{ s.skey }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "amend_off:{{ s.skey }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">{% trans "Close the corrections" %}</button> {% else %}<button class="btn quiet small" name="do" value="amend:{{ s.skey }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "amend:{{ s.skey }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">{% if s.registry %}{% trans "Correct values of the registry" %}{% else %}{% trans "Change the standard rows of the form" %}{% endif %}</button>{% endif %}{% endif %}
+    {% if s.has_added %}{% endif %}</div>{% endif %}{% endif %}
 {% elif s.kind == "checklist" %}
   <div class="tablewrap"><table class="grid fillrows"><thead><tr><th>{% trans "Check" %}</th>{% for c in s.columns %}<th>{% if LANGUAGE_CODE == 'en' %}{{ c.1 }}{% else %}{{ c.0 }}{% endif %}</th>{% endfor %}<th>{% trans "Remarks" %}</th></tr></thead>
   {% for line in s.lines %}<tr{% if line.extra %} class="typedrow"{% endif %}><td>{% if line.extra %}<input name="v_{{ line.fr_key }}" maxlength="500" value="{{ line.fr }}" placeholder="{% trans 'Check or test you add (French)' %}" aria-label="{% trans 'Check or test you add (French)' %}" lang="fr"{% if ro %} readonly{% endif %}><input name="v_{{ line.en_key }}" maxlength="500" value="{{ line.en }}" placeholder="{% trans 'The same in English (optional)' %}" aria-label="{% trans 'The same in English (optional)' %}" lang="en"{% if ro %} readonly{% endif %}>{% else %}{% if LANGUAGE_CODE == 'en' %}{{ line.en }}{% else %}{{ line.fr }}{% endif %}{% endif %}</td>
@@ -116,7 +110,7 @@
       <div><label class="small" for="v_{{ b.en_key }}">English</label><textarea id="v_{{ b.en_key }}" name="v_{{ b.en_key }}" rows="3" maxlength="2000" lang="en">{{ b.en }}</textarea></div></div>
     {% if b.stale == "en" %}<p class="hint">{% trans "You rewrote the French text only: the standard English text no longer says the same thing and is left out of the document. Rewrite it too for a document in both languages." %}</p>{% elif b.stale == "fr" %}<p class="hint">{% trans "You rewrote the English text only: the standard French text no longer says the same thing and is left out of the document. Rewrite it too for a document in both languages." %}</p>{% endif %}
   </div>{% endfor %}
-  <div class="addbar"><input type="hidden" name="n_pars_{{ s.skey }}" value="{{ s.extra_count }}"><button class="btn quiet small" name="do" value="more:pars:{{ s.skey }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "more:pars:{{ s.skey }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">＋ {% trans "Add a paragraph" %}</button> <span class="small muted">{% trans "Empty both texts of a paragraph to leave it out of the document. Your own wording is marked as such on the document." %}</span></div>
+  <div class="addbar"><input type="hidden" name="n_pars_{{ s.skey }}" value="{{ s.extra_count }}"><button class="btn quiet small" name="do" value="more:pars:{{ s.skey }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "more:pars:{{ s.skey }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">＋ {% trans "Add a paragraph" %}</button></div>
   {% else %}{% for p in s.printed %}<p>{% if LANGUAGE_CODE == 'en' %}{{ p.en|default:p.fr|linebreaksbr }}{% else %}{{ p.fr|default:p.en|linebreaksbr }}{% endif %}</p>{% endfor %}{% endif %}
 {% elif s.kind == "qr" %}
   <p class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ s.caption.1 }}{% else %}{{ s.caption.0 }}{% endif %} — <span class="code">{{ s.url }}</span></p>

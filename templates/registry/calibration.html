@@ -36,6 +36,5 @@
     {% for r in data.roles %}<tr><td><span class="role">{{ r.role }}</span></td><td class="num">{{ r.tasks_due }}</td><td class="num">{{ r.late }}{% if r.late_pct is not None %} ({{ r.late_pct }} %){% endif %}</td><td class="num">{{ r.average_delay_h|default_if_none:"—" }}</td><td class="num">{{ r.milestones }}</td><td class="num">{{ r.average_entry_delay_min|default_if_none:"—" }}</td></tr>
     {% empty %}<tr><td colspan="6" class="empty">{% trans "No call over the period." %}</td></tr>{% endfor %}
   </table></div>
-  <p class="hint">{% trans "Entry delay: time between the declared time of a milestone and its recording in the registry (offline and paper re-entries included)." %}</p>
 </section>
 {% endblock %}

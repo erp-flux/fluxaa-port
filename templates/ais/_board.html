@@ -36,7 +36,6 @@
   <div class="notice warn">
     <strong>{% blocktrans count n=data.discrepancies|length %}{{ n }} discrepancy between the AIS picture and the registry{% plural %}{{ n }} discrepancies between the AIS picture and the registry{% endblocktrans %}</strong>
     <ul class="plain">{% for d in data.discrepancies %}<li>{{ d.text }} <a href="{% url 'registry:call_detail' d.call.pk %}">{{ d.call.reference }}</a></li>{% endfor %}</ul>
-    <p class="small muted">{% trans "A discrepancy is a question for the harbour master and the agency: the registry keeps what its emitters declared, and only they can rectify it." %}</p>
   </div>
   {% endif %}
   <div class="tablewrap"><table class="grid">

@@ -2,8 +2,7 @@
 {% block title %}{% trans "Berth occupation plan" %}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>{% trans "Berth occupation plan" %} — {{ port.name }}</h1>
-    <p>{% trans "Every call of the period per berth or area, as the terminals' occupation sheets read: vessel, operation, trader, product and quantity when the port shows them, ETA, ETB, ETD, and whether the operation is completed, ongoing or expected." %}</p></div>
+  <div><h1>{% trans "Berth occupation plan" %} — {{ port.name }}</h1></div>
   <div class="actions"><a class="btn secondary" href="{% url 'registry:board' %}">{% trans "Placement conference" %}</a> <a class="btn secondary" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&format=csv">{% trans "Download (CSV)" %}</a></div>
 </div>
 <form method="get" class="form inline-form" style="margin-bottom:12px">

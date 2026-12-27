@@ -2,8 +2,7 @@
 {% block title %}{% trans "Placement conference" %}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>{% trans "Placement conference" %} — {{ port.name }} <span class="small muted">{{ now|date:"d/m/Y" }}</span></h1>
-    <p>{% trans "Every declared call of the port, as the placement conference lays it out: alongside, in the roads, expected, departed — berth, vessel, call number, agent, nature of the cargo and tonnage when the port shows them, ETA, FAL forms and manifest filed, arrival, ETB, ETD. Nothing else of another agency's call is shown; a call opens only for the organisations that hold a role on it." %}</p></div>
+  <div><h1>{% trans "Placement conference" %} — {{ port.name }} <span class="small muted">{{ now|date:"d/m/Y" }}</span></h1></div>
   <div class="actions"><a class="btn secondary" href="{% url 'registry:board_occupation' %}">{% trans "Berth occupation plan" %}</a> <a class="btn secondary" href="{% url 'registry:board' %}?format=csv">{% trans "Download (CSV)" %}</a> <a class="btn quiet" href="{% url 'registry:call_list' %}">{% trans "My calls" %}</a></div>
 </div>
 {% for key, label, rows in groups %}

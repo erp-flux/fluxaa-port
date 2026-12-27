@@ -2,13 +2,11 @@
 {% if measurements_hidden %}<section class="section"><p class="empty">{% trans "Quantities and the pumping log are not visible to your role." %}</p></section>{% else %}
     {% if quantities_visible %}
     <section class="section">
-      <div class="section-head"><h2>{% trans "Quantities — ship, shore, surveyor" %}</h2>
-        <span class="small muted">{% trans "Each party enters its own figure. The platform computes the difference and never designates a reference value." %}</span></div>
+      <div class="section-head"><h2>{% trans "Quantities — ship, shore, surveyor" %}</h2></div>
       {% if can_open %}<details class="action" style="margin-bottom:10px"><summary>{% trans "Open a measurement" %}</summary><div>
         <form method="post" action="{% url 'registry:call_action' call.pk 'measurement_open' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=mesures">
           <div class="row"><div><label for="mkind">{% trans "Kind" %}</label><select id="mkind" name="kind">{% for v, l in kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
           <div><label for="munit">{% trans "Unit" %}</label><select id="munit" name="unit"><option value="MT">MT</option><option value="M3">m³ @15 °C</option><option value="BBL">bbl @60 °F</option></select></div></div>
-          <p class="hint">{% trans "Then each side enters its total and reads its tanks (the ship its cargo tanks, the terminal its shore tanks); the surveyor validates the tank readings before the other parties see them." %}</p>
           <button class="btn secondary">{% trans "Open" context "verb" %}</button></form></div></details>{% endif %}
       {% for row in measure_rows %}{% with m=row.m %}
       <article style="border-top:1px solid var(--line);padding:12px 0" id="q{{ m.pk }}">
@@ -82,7 +80,6 @@
                   <div><label for="tm{{ m.pk }}">{% trans "Weight (t)" %}</label><input id="tm{{ m.pk }}" name="weight_mt" inputmode="decimal"></div></div>
                 <div class="row"><div><label for="ta{{ m.pk }}">{% trans "Time of the reading" %}</label><input type="datetime-local" id="ta{{ m.pk }}" name="declared_at" data-default-now></div>
                   <div><label for="tn{{ m.pk }}">{% trans "Note" %}</label><input id="tn{{ m.pk }}" name="note" maxlength="300"></div></div>
-                <p class="hint">{% trans "GSV = GOV × VCF and weight = GSV × density are computed when you leave them blank. The reading is shown to the other parties once the surveyor has validated it." %}</p>
                 <button class="btn small secondary">{% trans "Record the reading" %}</button></form></div></details>
             {% endif %}
           </div></details>
@@ -103,8 +100,7 @@
 
     {% if pumping_visible %}
     <section class="section" id="pompage">
-      <div class="section-head"><h2>{% if call.is_sts %}{% trans "Pumping log — the two vessels" %}{% else %}{% trans "Pumping log — ship and shore" %}{% endif %}</h2>
-        <span class="small muted">{% blocktrans with t=tolerance %}The ship keeps its readings, the terminal its own; the platform pairs them hour by hour and flags a deviation beyond {{ t }} % — stop for investigation, as the terminal practice requires.{% endblocktrans %}</span></div>
+      <div class="section-head"><h2>{% if call.is_sts %}{% trans "Pumping log — the two vessels" %}{% else %}{% trans "Pumping log — ship and shore" %}{% endif %}</h2></div>
       {% if can_pump %}
       <div class="actions" style="margin-bottom:10px;align-items:flex-start;flex-wrap:wrap">
       <details class="action"><summary>{% if my_side == "SHIP" %}{% trans "Ship pumping reading" %}{% else %}{% trans "Shore pumping reading" %}{% endif %}</summary><div>
@@ -115,7 +111,6 @@
           <div class="row"><div><label for="pp">bar</label><input id="pp" name="pressure_bar" inputmode="decimal"></div><div><label for="pl">{% trans "Level (mm)" %}</label><input id="pl" name="level_mm" inputmode="decimal"></div><div><label for="ptc">°C</label><input id="ptc" name="temperature_c" inputmode="decimal"></div></div>
           <div class="row"><div><label for="ph">{% trans "Moved since previous (m³)" %}</label><input id="ph" name="hourly_m3" inputmode="decimal"></div><div><label for="pc">{% trans "Cumulated (m³)" %}</label><input id="pc" name="cumulative_m3" inputmode="decimal"></div><div><label for="pr">m³/h</label><input id="pr" name="rate_m3h" inputmode="decimal"></div></div>
           <div><label for="pn">{% trans "Remark" %}</label><input id="pn" name="note" maxlength="300" placeholder="{% trans 'e.g. start of discharge, tank switch' %}"></div>
-          <p class="hint">{% trans "Leave the quantities blank to have them computed from the level and the sheet; the rate is the average since the previous reading." %}</p>
           <button class="btn secondary">{% trans "Add the reading" %}</button></form></div></details>
       <details class="action"><summary>{% trans "Open a pumping log sheet" %}</summary><div>
         <form method="post" action="{% url 'registry:call_action' call.pk 'sheet_open' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=mesures#pompage">
@@ -164,7 +159,6 @@
             {% if sh and sh.source == "AUTOMATIC" or sp and sp.source == "AUTOMATIC" %}<span class="chip na">{% trans "automatic" %}</span>{% endif %}</td>
         </tr>{% endwith %}
         {% empty %}<tr><td colspan="14" class="empty">{% trans "No reading yet." %}</td></tr>{% endfor %}</table></div>
-      <p class="small muted" style="margin-top:6px">{% trans "A shore reading and a ship reading taken within 45 minutes of each other are shown on the same line; the deviation is signed shore − ship and no figure is the reference. The printed pumping log is generated from these readings (Forms page)." %} {% trans "The quantity of a reading is what moved since the reading before it on the same side: the two quantities of a line are not compared when the two sides took their previous readings apart — after a skipped reading the line says “periods differ”, and the cumulated quantities alone are compared." %}{% if call.is_sts %} {% blocktrans with partner=counterpart %}In this ship-to-ship transfer the "shore" series is the log of the {{ partner }}, kept on its own call.{% endblocktrans %}{% endif %}</p>
     </section>
     {% endif %}
 {% endif %}

@@ -19,7 +19,7 @@ The declaration of security as the ISPS Code's appendix 1 sets it. Context: form
   </div>
 </fieldset>
 <fieldset><legend>{% trans "Why, for what, and for how long" %}</legend>
-  <div class="label">{% trans "Reason for the declaration" %} <span class="hint">{% trans "The situations in which the Code provides for one (part A §5.2, part B §5.2–5.3)." %}</span></div>
+  <div class="label">{% trans "Reason for the declaration" %}</div>
   <div class="checks">{% for code, text, on in form.reasons %}<label><input type="checkbox" name="dos_reasons" value="{{ code }}" {% if on %}checked{% endif %}> {{ text }}</label>{% endfor %}</div>
   <div><label for="dos_reason_note">{% trans "Reason — detail" %}</label><input id="dos_reason_note" name="dos_reason_note" value="{{ form.p.reason_note }}"></div>
   <div class="label" style="margin-top:10px">{% trans "Activities covered" %}</div>
@@ -34,7 +34,6 @@ The declaration of security as the ISPS Code's appendix 1 sets it. Context: form
   <label class="checks"><span><input type="checkbox" name="dos_continuous" value="1" {% if form.p.continuous %}checked{% endif %}> {% trans "Continuous declaration — several interfaces of the same ship, at one security level" %}</span></label>
 </fieldset>
 <fieldset><legend>{% trans "Security measures and responsibilities" %}</legend>
-  <p class="hint">{% trans "For each duty, the side that does it under its approved plan — the affixing of the officer's initials in the paper form. The facility, the ship, or both." %}</p>
   <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Security duty" %}</th><th>{% trans "Port facility" %}</th><th>{% trans "Ship" %}</th><th>{% trans "Both" %}</th></tr></thead>
     {% for key, text, side in form.measures %}<tr><td>{{ text }}</td>
       <td><input type="radio" name="dos_measure_{{ key }}" value="FACILITY" aria-label="{% trans 'Port facility' %}" {% if side == "FACILITY" %}checked{% endif %}></td>

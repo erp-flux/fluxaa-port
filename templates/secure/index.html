@@ -2,13 +2,11 @@
 {% block title %}{% trans "Security space" %}{% endblock %}
 {% block content %}
 <div class="pagehead">
-  <div><h1>{% trans "Security space" %}</h1>
-  <p>{% trans "Armed guards, escorts, security plans and incidents. Stored apart, encrypted with their own keys, never on a dashboard or in an export. Every access is logged by name." %}</p></div>
+  <div><h1>{% trans "Security space" %}</h1></div>
   <div class="actions"><a class="btn secondary" href="{% url 'secure:log' %}">{% trans "Access log" %}</a></div>
 </div>
 <section class="section" aria-labelledby="level-title">
-  <div class="section-head"><h2 id="level-title">{% trans "Security level in force" %}: <span class="chip {% if port.security_level == 1 %}done{% elif port.security_level == 2 %}hold{% else %}contested{% endif %}">{{ port.security_level }}</span></h2>
-    <span class="small muted">{% trans "ISPS Code part A §4. Every change is recorded with its reason and told to the agency and the master of every call in progress." %}</span></div>
+  <div class="section-head"><h2 id="level-title">{% trans "Security level in force" %}: <span class="chip {% if port.security_level == 1 %}done{% elif port.security_level == 2 %}hold{% else %}contested{% endif %}">{{ port.security_level }}</span></h2></div>
   {% if level_in_force and level_in_force.valid_until %}<p class="{% if level_in_force.valid_until < now %}notice warn{% else %}small{% endif %}">{% blocktrans with d=level_in_force.valid_until|date:"d/m/Y H:i" %}Planned end of this level: {{ d }}.{% endblocktrans %}{% if level_in_force.valid_until < now %} {% trans "It has passed: the level stays in force until you confirm or change it." %}{% endif %}</p>{% endif %}
   {% if can_set_level %}<details class="action"><summary>{% trans "Change the security level" %}</summary><div>
     <form method="post" action="{% url 'secure:level' %}" class="form" data-confirm="{% trans 'Change the security level of the port? The calls in progress are told at once.' %}">{% csrf_token %}

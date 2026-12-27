@@ -105,7 +105,6 @@
   {# ------------------------------------------------------------------ to countersign #}
   <section class="section" id="f-countersign" aria-labelledby="f-countersign-title">
     <h2 id="f-countersign-title" tabindex="-1">{% trans "To countersign" %}</h2>
-    <p class="hint">{% trans "Countersigning confirms a milestone recorded by its emitter. Contesting opens a dispute: the milestone itself is never changed." %}</p>
     <ul class="flist" id="f-cs-list"></ul>
     <p class="fempty" id="f-cs-empty">{% trans "Loading…" %}</p>
     <p class="fmsg" id="f-cs-done" role="status"></p>
@@ -151,7 +150,6 @@
           <input type="text" inputmode="decimal" autocomplete="off" id="f-pump-cumul" name="cumulative_m3">
         </div>
       </div>
-      <p class="hint">{% trans "The level and the quantities go to your side's open pumping log sheet; what you leave blank is computed from the sheet once synchronised." %}</p>
       <p class="fmsg error" id="f-pump-error" role="alert" hidden></p>
       <div class="factions">
         <button type="submit" class="btn big" id="f-pump-submit">{% trans "Add the reading" %}</button>
@@ -163,7 +161,6 @@
   {# ------------------------------------------------------------------ my tasks (read only) #}
   <section class="section" id="f-tasks" aria-labelledby="f-tasks-title">
     <h2 id="f-tasks-title" tabindex="-1">{% trans "My tasks" %}</h2>
-    <p class="hint">{% trans "Read only: the pending tasks of your roles, by due time." %}</p>
     <ul class="flist" id="f-task-list"></ul>
     <p class="fempty" id="f-tasks-empty">{% trans "Loading…" %}</p>
   </section>
@@ -171,7 +168,6 @@
   {# ------------------------------------------------------------------ queue and results #}
   <section class="section" id="f-queue" aria-labelledby="f-queue-title">
     <h2 id="f-queue-title" tabindex="-1">{% trans "Entries on this device" %}</h2>
-    <p class="hint">{% trans "Each entry keeps the declared time of the fact and the time it was saved on this device; the registry adds its own time on receipt and marks late arrivals “deferred entry”. A competing entry never overwrites another one: the registry opens a dispute." %}</p>
     <ol class="flist queue" id="f-queue-list"></ol>
     <p class="fempty" id="f-queue-empty" hidden></p>
     <div class="fothers" id="f-others" hidden></div>

@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Vessels" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Vessels of the port" %}</h1>
-<p>{% trans "The particulars of each vessel — dimensions, tonnages, summer draught, displacement, security data — are entered once and read by the berth's acceptance grid, the pilots, the draft survey and the declaration of security. The agency keeps those of its own calls; the harbour master keeps all of them." %}</p></div></div>
+<div class="pagehead"><div><h1>{% trans "Vessels of the port" %}</h1></div></div>
 <form method="get" class="listfilter" role="search" aria-label="{% trans 'Search among the vessels' %}">
   <div class="grow"><label for="q">{% trans "Search" %}</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="{% trans 'Name, IMO, call sign, MMSI, owner, manager' %}"></div>
   <div><label for="vk">{% trans "Kind" %}</label><select id="vk" name="kind"><option value="">{% trans "all" %}</option>{% for value, label in kinds %}<option value="{{ value }}" {% if f.kind == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>

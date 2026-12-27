@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Actions" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Actions" %}</h1><p>{% trans "What was decided after incidents, exercises and meetings: each has an owner and a date." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Actions" %}</h1></div>
 </div>
 <form method="get" class="listfilter" role="search"><input type="hidden" name="status" value="{{ status }}">
  <div class="grow"><label for="q">{% trans "Search" %}</label><input id="q" type="search" name="q" value="{{ f.q }}" placeholder="{% trans 'Action, owner, reference' %}"></div>

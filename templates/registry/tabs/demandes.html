@@ -1,8 +1,7 @@
 {% load i18n fluxaa %}
 <div class="split">
   <section class="section">
-    <div class="section-head"><h2>{% trans "Requests and authorizations" %}</h2>
-      <span class="small muted">{% trans "The requesting role never decides. Every approval produces an authorization with an expiry and a public verification code." %}</span></div>
+    <div class="section-head"><h2>{% trans "Requests and authorizations" %}</h2></div>
     {% if requests %}<div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#request-list" role="search" aria-label="{% trans 'Search among the requests' %}">
       <div class="grow"><label for="rfq">{% trans "Search" %}</label><input id="rfq" type="search" data-filter-text placeholder="{% trans 'Kind of request, reference' %}"></div>
       <div><label for="rfs">{% trans "State" %}</label><select id="rfs" data-filter-attr="status"><option value="">{% trans "all" %}</option>{% for value, label in request_statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
@@ -68,7 +67,6 @@
       {% if selected_type %}
       <form method="post" action="{% url 'registry:call_action' call.pk 'request_create' %}" class="form" style="margin-top:12px">{% csrf_token %}
         <input type="hidden" name="type" value="{{ selected_type.code }}">
-        {% if selected_type.description_fr %}<p class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ selected_type.description_en }}{% else %}{{ selected_type.description_fr }}{% endif %}</p>{% endif %}
         {% if prefilled %}<p class="small"><span class="prefill-tag">{% trans "pre-filled from the announcement — check before submitting" %}</span></p>{% endif %}
         {% include "registry/_schema_fields.html" with fields=form_fields prefix="" idprefix="f_" %}
         {% if providers %}<div><label for="f_provider">{% trans "Provider who carries out the service" %} *</label><select id="f_provider" name="provider" required><option value="">—</option>{% for o in providers %}<option value="{{ o.pk }}">{{ o.name }}</option>{% endfor %}</select></div>{% endif %}

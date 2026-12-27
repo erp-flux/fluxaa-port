@@ -28,8 +28,6 @@
       <div><label>{% trans "Number of deficiencies" %}</label><input name="deficiencies" inputmode="numeric" value="0"></div></div>
     <label>{% trans "Findings (the grounds, for a detention)" %}</label><textarea name="findings" rows="2"></textarea>
     <label>{% trans "Actions required" %}</label><textarea name="actions" rows="2"></textarea>
-    {% if compliance.can_detain %}<p class="small muted">{% trans "A detention is told at once to the agency, the terminal and the owner, and holds the departure clearance until you lift it." %}</p>{% endif %}
     <button class="btn small">{% trans "Record the inspection" %}</button></form></div></details>
-    {% if compliance.can_review %}<form method="post" action="{% url 'compliance:call_action' call.pk %}">{% csrf_token %}<button class="btn small secondary" name="do" value="screen">{% trans "Screen the vessel against the lists again" %}</button></form>{% endif %}</div>{% endif %}
-</div>
+    {% if compliance.can_review %}<form method="post" action="{% url 'compliance:call_action' call.pk %}">{% csrf_token %}<button class="btn small secondary" name="do" value="screen">{% trans "Screen the vessel against the lists again" %}</button></form>{% endif %}</div>{% endif %}</div>
 {% endif %}

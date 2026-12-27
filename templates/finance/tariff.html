@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Tariff of the port" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><p class="crumb"><a href="{% url 'finance:hub' %}">{% trans "Finances" %}</a> › {% trans "Tariff of the port" %}</p><h1>{% trans "Tariff of the port" %}</h1>
-  <p style="max-width:80ch">{% blocktrans with p=port.name c=port.tariff_currency %}What {{ p }} charges a call, as its administrator published it on the platform, in {{ c }}. The pro forma of port dues of each call is computed from these lines.{% endblocktrans %}</p></div>
+<div class="pagehead"><div><p class="crumb"><a href="{% url 'finance:hub' %}">{% trans "Finances" %}</a> › {% trans "Tariff of the port" %}</p><h1>{% trans "Tariff of the port" %}</h1></div>
   <div class="actions"><button type="button" class="btn secondary" data-print>{% trans "Print" %}</button>{% if user.is_port_admin or user.is_superuser %}<a class="btn secondary" href="/admin/finance/tariffitem/">{% trans "Change the tariff" %}</a>{% endif %}</div></div>
 <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#tariff-list" role="search" aria-label="{% trans 'Search in the tariff' %}">
   <div class="grow"><label for="taq">{% trans "Search" %}</label><input id="taq" type="search" data-filter-text placeholder="{% trans 'Code, charge, basis, reference' %}"></div>

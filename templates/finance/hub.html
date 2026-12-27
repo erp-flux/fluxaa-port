@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n reports fluxaa %}
 {% block title %}{% trans "Finances" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Finances of the calls" %}</h1>
-  <p style="max-width:80ch">{% trans "The tariff the port published and the port dues computed from it; the port account an agency keeps for its principal; the laytime simulator. The platform issues no invoice and holds no payment." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Finances of the calls" %}</h1></div>
   <div class="actions"><a class="btn secondary" href="{% url 'finance:tariff' %}">{% trans "Tariff of the port" %}{% if tariff_count %} ({{ tariff_count }}){% endif %}</a></div></div>
 
 {% if waiting %}<section class="section"><h2>{% trans "Final accounts waiting for your approval" %}</h2>
@@ -19,8 +18,7 @@
 <td><span class="chip {% if r.account.status == 'APPROVED' %}done{% elif r.account.status == 'QUERIED' %}contested{% elif r.account.status == 'FDA_SENT' %}late{% else %}pending{% endif %}">{{ r.account.get_status_display }}</span></td>
 <td class="num">{{ r.totals.estimated|floatformat:"2g" }}</td><td class="num">{% if r.side == "AGENT" or r.account.fda_sent_at %}{{ r.totals.final|floatformat:"2g"|default:"—" }}{% else %}—{% endif %}</td><td class="num">{% if r.side == "AGENT" or r.account.fda_sent_at %}{{ r.totals.variance|floatformat:"2g"|default:"—" }}{% else %}—{% endif %}</td><td>{{ r.account.currency }}</td></tr>{% endfor %}</table></div>
 {% else %}<p class="muted">{% if agent %}{% trans "No account opened yet: open the account of a call below." %}{% else %}{% trans "No account was sent to your organisation yet." %}{% endif %}</p>{% endif %}
-{% if without %}<h3 style="margin-top:22px">{% trans "Your calls without an account" %}</h3>
-<p class="small muted">{% trans "Calls under way, and those that left less than 45 days ago. The account of an older call opens from the page of the call." %}</p>
+{% if without %}<h3 style="margin:22px 0 10px">{% trans "Your calls without an account" %}</h3>
 <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Call" %}</th><th>{% trans "Vessel" %}</th><th>{% trans "State" %}</th><th>ETA</th><th></th></tr></thead>
 {% for c in without %}<tr><td><a class="code" href="{% url 'registry:call_detail' c.pk %}">{{ c.reference }}</a></td><td>{{ c.vessel.name }}</td><td>{{ c.get_status_display }}</td><td><time>{{ c.eta|daytime }}</time></td>
   <td><a href="{% url 'finance:account' c.pk %}">{% trans "Open the account" %}</a></td></tr>{% endfor %}</table></div>{% endif %}

@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n fluxaa %}
 {% block title %}{% trans "Statistics" %}{% endblock %}
 {% block content %}
-<div class="section-head"><div><h1>{% trans "Statistics of the port" %}</h1>
-  <p class="muted" style="max-width:76ch">{% blocktrans with p=port.name %}{{ p }}. Every figure is recomputed from the registry when this page opens; nothing is stored or adjusted. Months are those of the ETA for calls and of the event for decisions, disputes and signatures. Draft calls are not counted.{% endblocktrans %}</p></div>
+<div class="section-head"><div><h1>{% trans "Statistics of the port" %}</h1></div>
   <form method="get" class="period">
     {% if ports %}<label for="port" class="sr-only">{% trans "Port" %}</label>
       <select id="port" name="port">{% for p in ports %}<option value="{{ p.code }}" {% if p.pk == port.pk %}selected{% endif %}>{{ p.code }} — {{ p.name }}</option>{% endfor %}</select>{% endif %}
@@ -56,7 +55,7 @@
   <div><h3>{% trans "Berths and areas" %}</h3>
       <div class="tablewrap"><table class="grid"><tr><th>{% trans "Berth" %}</th><th>{% trans "Calls" %}</th><th>{% trans "Hours alongside" %}</th><th>{% trans "Occupancy" %}</th></tr>
       {% for b in data.berths %}<tr><td><span class="code">{{ b.berth.code }}</span> <span class="small muted">{{ b.berth.get_kind_display }}</span></td><td class="num">{{ b.calls }}</td><td class="num">{{ b.hours }}</td><td class="num">{% if b.rate_pct is not None %}{{ b.rate_pct }} %{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="4" class="empty">{% trans "No berth configured." %}</td></tr>{% endfor %}</table></div>
-      <p class="hint">{% trans "Occupancy: hours between actual berthing and departure over the hours of the period, for quays and jetties only." %}</p></div>
+</div>
 </section>
 
 <section class="section">
@@ -71,7 +70,7 @@
       {% for c in data.causes %}<tr><td>{{ c.cause }}</td><td>{{ c.attribution|stop_side }}</td><td class="num">{{ c.count }}</td><td class="num">{{ c.hours }}</td></tr>{% empty %}<tr><td colspan="4" class="empty">{% trans "No interruption over the period." %}</td></tr>{% endfor %}</table></div></div>
     <div><div class="tablewrap"><table class="grid"><tr><th>{% trans "Attributable to" %}</th><th>{% trans "Hours" %}</th></tr>
       {% for who, h in data.attribution %}<tr><td>{{ who|stop_side }}</td><td class="num">{{ h }}</td></tr>{% empty %}<tr><td colspan="2" class="empty">{% trans "No interruption over the period." %}</td></tr>{% endfor %}</table></div>
-      <p class="hint">{% trans "Attribution is that of the cause chosen when the interruption was declared, as the port configured it; a contested interruption keeps its declared cause until the dispute is closed." %}</p></div>
+</div>
   </div>
 </section>
 
@@ -82,7 +81,6 @@
     {% for d in data.decisions %}<tr><td>{{ d.type }}</td><td><span class="role">{{ d.roles }}</span></td><td class="num">{{ d.count }}</td><td class="num">{{ d.refused }}</td><td class="num">{{ d.conditions }}</td><td class="num">{{ d.avg_h|default_if_none:"—" }}</td><td class="num">{{ d.median_h|default_if_none:"—" }}</td><td class="num">{{ d.max_h }}</td></tr>
     {% empty %}<tr><td colspan="8" class="empty">{% trans "No decision over the period." %}</td></tr>{% endfor %}
   </table></div>
-  <p class="hint">{% trans "Time from submission to decision, requests decided in the period. The figure describes the flow of requests, not a person: a long delay often means a file that waited for documents." %}</p>
 </section>
 
 <section class="section">
@@ -129,6 +127,5 @@
     {% for t in data.tasks %}<tr><td><span class="role">{{ t.role }}</span></td><td class="num">{{ t.done }}</td><td class="num">{{ t.on_time }}{% if t.on_time_pct is not None %} ({{ t.on_time_pct }} %){% endif %}</td><td class="num">{{ t.blocking }}</td><td class="num">{{ t.blocking_on_time }}{% if t.blocking_on_time_pct is not None %} ({{ t.blocking_on_time_pct }} %){% endif %}</td></tr>
     {% empty %}<tr><td colspan="5" class="empty">{% trans "No task completed over the period." %}</td></tr>{% endfor %}
   </table></div>
-  <p class="hint">{% trans "Roles, never people: these figures judge the templates and the deadlines the port configured (EF-10.2). The calibration page shows the alerts they generate." %}</p>
 </section>
 {% endblock %}

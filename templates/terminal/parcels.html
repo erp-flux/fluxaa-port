@@ -2,8 +2,7 @@
 {% block title %}{% trans "Parcels" %} — {{ call.reference }}{% endblock %}
 {% block content %}
 <div class="pagehead"><div><p class="crumb"><a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a> › {% trans "Parcels of cargo" %}</p>
-  <h1>{% trans "Parcels of cargo" %} — {{ call.vessel.name }}</h1>
-  <p style="max-width:84ch">{% trans "One line per grade, consignee or bill of lading. The agency declares the parcels; the terminal completes them with the stowage and the outturn. The quantities measured stay in the measurements of the call." %}</p></div>
+  <h1>{% trans "Parcels of cargo" %} — {{ call.vessel.name }}</h1></div>
   <div class="actions"><button type="button" class="btn small secondary" data-print>{% trans "Print" %}</button></div></div>
 {% if data.gap %}<div class="flash warning" role="status">{% blocktrans with t=data.total|floatformat:"-3g" d=call.quantity|floatformat:"-3g" u=data.unit %}The parcels add up to {{ t }} {{ u }}; the call declares {{ d }} {{ u }}.{% endblocktrans %}</div>{% endif %}
 <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "No." %}</th><th>{% trans "Product" %}</th><th class="num">{% trans "Quantity" %}</th><th>{% trans "Unit" %}</th><th>{% trans "Shipper" %}</th><th>{% trans "Consignee" %}</th><th>{% trans "Bill of lading" %}</th><th class="num">{% trans "B/L quantity" %}</th><th class="num">{% trans "Outturn" %}</th><th class="num">{% trans "Difference (%)" %}</th><th>{% trans "Stowage" %}</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>

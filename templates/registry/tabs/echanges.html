@@ -1,7 +1,7 @@
 {% load i18n fluxaa assistant %}
 <div class="split">
   <section class="section">
-    <div class="section-head"><h2>{% trans "Correspondence" %}</h2><span class="small muted">{% trans "Every exchange is attached to the call and, if possible, to an object. There is no free messaging." %}</span></div>
+    <div class="section-head"><h2>{% trans "Correspondence" %}</h2></div>
     {% for t in threads %}
     <article id="fil-{{ t.pk }}" style="border-top:1px solid var(--line);padding:12px 0">
       <div class="section-head" style="margin:0"><b>{{ t.subject }}</b><span><span class="conf">{{ t.confidentiality }}</span> {% for r in t.participant_roles %}<span class="role">{{ r }}</span> {% endfor %}</span></div>

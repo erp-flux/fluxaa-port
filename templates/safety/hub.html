@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Port safety" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Port safety" %}</h1>
-<p>{% trans "Incidents, exercises, trainings, audits and meetings of the port: declared, planned, convened, held, followed by actions with an owner and a date." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Port safety" %}</h1></div>
 <div class="actions"><a class="btn" href="{% url 'safety:incident_new' %}">{% trans "Declare an incident" %}</a>
 {% if manager %}<a class="btn secondary" href="{% url 'safety:activity_new' %}">{% trans "Plan an activity" %}</a>{% endif %}</div></div>
 {% if manager and stats %}
@@ -13,9 +12,8 @@
   <div><strong class="num">{{ stats.near_miss }}</strong><span>{% trans "near misses" %}{% if stats.near_to_harm %} — {{ stats.near_to_harm }} {% trans "per event with consequences" %}{% endif %}</span></div>
   <div><strong class="num">{{ stats.late }}</strong><span>{% trans "declared after the delay" context "incidents" %}</span></div>
   <div><strong class="num">{{ stats.overdue_actions }}</strong><span>{% trans "actions overdue" %}</span></div>
-  {% if stats.mean_ack_hours is not None %}<div><strong class="num">{{ stats.mean_ack_hours }} h</strong><span>{% trans "mean time before an incident is taken over" %}</span></div>{% endif %}
-</div>
-<p class="small muted">{% trans "A port that reports many near misses is a port that learns: the more of them against events with consequences, the better." %}</p></section>
+  {% if stats.mean_ack_hours is not None %}<div><strong class="num">{{ stats.mean_ack_hours }} h</strong><span>{% trans "mean time before an incident is taken over" %}</span></div>{% endif %}</div>
+</section>
 {% endif %}
 {% if unacknowledged %}<p class="chip contested">{{ unacknowledged }} {% trans "incident(s) waiting to be taken over" %}</p>{% endif %}
 <section class="section"><h2>{% trans "Open incidents" %} <a class="small" href="{% url 'safety:incident_list' %}">{% trans "all" %}</a></h2>

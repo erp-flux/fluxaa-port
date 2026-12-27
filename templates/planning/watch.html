@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Watch log" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Log of the harbour master's watch" %}</h1>
-  <p style="max-width:84ch">{% trans "What happened, what was instructed, what is handed over to the next watch. An entry is written once: a mistake is corrected by a new entry." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Log of the harbour master's watch" %}</h1></div>
   <div class="actions"><button type="button" class="btn small secondary" data-print>{% trans "Print" %}</button></div></div>
 {% if office %}<section class="section noprint"><form method="post" class="form" style="max-width:none">{% csrf_token %}
   <div class="row"><div><label for="wc">{% trans "Kind of entry" %}</label><select id="wc" name="category">{% for value, label in categories %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>

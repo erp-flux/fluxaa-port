@@ -2,9 +2,6 @@
 <div class="split">
   <section class="section">
     <h2>{% trans "Roles on this call" %}</h2>
-    <p class="small muted">{% trans "Rights come from the role an organisation holds on the call, dated and revocable. Revoking a role removes the access at once and keeps everything the organisation entered." %}</p>
-    <p class="small muted">{% trans "When several terminals or providers take part, the one designated for the shore side records the shore milestones and figure and countersigns for the shore." %}</p>
-    <p class="small muted">{% trans "The principal agent — the agency that announced the call — gives each party it invites all of the file, part of it (the tabs listed) or reading only; the port's own parties keep their full access. A co-nominated agency acts within the access it was given." %}</p>
     <div class="tablewrap"><table class="grid"><tr><th>{% trans "Organisation" %}</th><th>{% trans "Role" %}</th><th>{% trans "Since" %}</th><th>{% trans "State" %}</th><th>{% trans "Access to the file" %}</th><th></th></tr>
       {% for p in all_parties %}<tr><td>{{ p.organization.name }}{% if p.is_default %} <span class="small muted">({% trans "port default" %})</span>{% endif %}{% if p.principal %} <span class="chip done">{% trans "principal agent" %}</span>{% endif %}{% if p.organization.kind %}<div class="small muted">{{ p.organization.kind_label }}</div>{% endif %}</td><td><span class="role">{{ p.role }}</span> {{ p.role|role_name }}{% if p.shore %} <span class="chip done">{% trans "speaks for the shore side" %}</span>{% endif %}{% if p.can_designate %}<form method="post" action="{% url 'registry:call_action' call.pk 'party_shore' %}" class="inline">{% csrf_token %}<input type="hidden" name="party_id" value="{{ p.pk }}"><input type="hidden" name="back" value="?tab=parties"><button class="linkbtn small">{% trans "Designate for the shore side" %}</button></form>{% endif %}</td><td><time>{{ p.valid_from|date:"d/m/Y H:i" }}</time></td>
         <td>{% if p.revoked_at %}<span class="chip na">{% trans "revoked" %} <time>{{ p.revoked_at|date:"d/m H:i" }}</time></span><div class="small muted">{{ p.revoke_reason }}</div>{% else %}<span class="chip done">{% trans "active" %}</span>{% endif %}</td>
@@ -18,7 +15,6 @@
     </table></div>
     {% if invitable and not call.is_terminal_state %}
     <details class="action" style="margin-top:12px"><summary>{% trans "Invite a party" %}</summary><div>
-      <p class="small muted">{% trans "The list of the parties of a call is open: pick a registered organisation, or name a new one with its kind (suggested or free), its e-mail and its phone. A party without an account receives its own access by e-mail." %}</p>
       <form method="post" action="{% url 'registry:call_action' call.pk 'party_add' %}" class="form" data-parties data-party-row>{% csrf_token %}<input type="hidden" name="back" value="?tab=parties">
         <div class="row">
           <div><label for="prole">{% trans "Role" %}</label><select id="prole" name="role" data-party-role>{% for r in invitable %}<option value="{{ r }}">{{ r }} — {{ r|role_name }}</option>{% endfor %}</select></div>
@@ -39,7 +35,6 @@
     {% if is_age or is_cap %}
     <section class="section">
       <h2>{% trans "Master's access" %}</h2>
-      <p class="small">{% trans "The master has no account: hand over a link or a code limited to this call, valid until departure. Countersignatures and signatures are nominative." %}</p>
       {% if new_link %}
       <div class="flash success" role="status"><b>{% blocktrans with n=new_link.name %}Access for {{ n }} — shown once{% endblocktrans %}</b><br>
         {% trans "Link:" %} <span class="mono" style="word-break:break-all">{{ new_link.url }}</span><br>{% trans "Code:" %} <span class="mono" style="font-size:20px">{{ new_link.code }}</span>
@@ -52,7 +47,6 @@
           <div><label for="mpos">{% trans "Vessel" %}</label><select id="mpos" name="vessel_position"><option value="OWN">{% trans "This vessel" %}</option><option value="INNER">{% trans "Inner vessel (double banking)" %}</option></select></div></div>
         <div class="row"><div><label for="msend">{% trans "Master's e-mail (optional)" %}</label><input id="msend" name="send_to" type="email" placeholder="master@vessel.example"></div>
           <div><label for="mnote2">{% trans "Delivery note" %}</label><input id="mnote2" name="note"></div></div>
-        <p class="hint">{% trans "With an e-mail address, the platform sends the master his access with the list of what the port expects from him (certificates, declarations…); the link and the code are shown to you once in any case." %}</p>
         <button class="btn secondary">{% trans "Issue the access" %}</button></form>
       {% endif %}
       {% if master_links %}<ul class="calllist" style="margin-top:12px">{% for l in master_links %}<li><div>{{ l.master_name }}<div class="small muted">{{ l.get_delivery_channel_display }} — {% trans "expires" %} <time>{{ l.expires_at|date:"d/m/Y H:i" }}</time>{% if l.last_used_at %} — {% trans "last used" %} <time>{{ l.last_used_at|date:"d/m H:i" }}</time>{% endif %}</div></div>
@@ -60,7 +54,6 @@
     </section>
     <section class="section">
       <h2>{% trans "Access of the parties without an account" %}</h2>
-      <p class="small">{% trans "At the declaration, every party is notified with its own way in. A terminal, surveyor, owner, provider or marine service that has no account receives a link by e-mail, valid until the closure of the call; the holder gives their name at first use. Deciding roles always keep an account with a second factor. You can issue or revoke such a link here." %}</p>
       {% if linkable and not call.is_terminal_state %}
       <form method="post" action="{% url 'registry:call_action' call.pk 'party_link' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=parties">
         <div><label for="lparty">{% trans "Party" %}</label><select id="lparty" name="party_id">{% for p in linkable %}<option value="{{ p.pk }}">{{ p.organization.name }} — {{ p.role|role_name }}</option>{% endfor %}</select></div>

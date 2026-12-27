@@ -37,7 +37,6 @@
   </table></div>
   {% endif %}
   {% if editable %}
-  <p class="hint" style="margin-top:12px">{% if review.kind == "Q88" %}{% trans "Validating updates the vessel record with the ticked values, under your name, and writes it in the call journal." %}{% elif review.kind == "CERTIFICATES" %}{% trans "Validating records these expiry dates for this document; the review of the call will compare them with the departure." %}{% else %}{% trans "Validating records these values; the quantity can then pre-fill your bill of lading figure in Measurements, which you still enter yourself." %}{% endif %}</p>
   <div class="actions">
     <button class="btn" name="decision" value="validate">{% trans "Validate the ticked values" %}</button>
     <button class="btn quiet" name="decision" value="dismiss" formnovalidate>{% trans "Dismiss the proposal" %}</button>

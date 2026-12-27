@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Security of the call" %} — {{ call.reference }}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Declaration of security" %} <span class="ref">{{ call.reference }}</span></h1>
-<p>{% trans "A declaration of security is an agreement between the ship and the port facility — or between two ships — on who does what for security during an interface (ISPS Code, part A §5). It is kept in the security space, encrypted: nothing of it appears in the overview, the journal or the exports of the call. Only the agency, the master, the security authority and the harbour master read it." %}</p></div>
+<div class="pagehead"><div><h1>{% trans "Declaration of security" %} <span class="ref">{{ call.reference }}</span></h1></div>
 <a class="btn secondary" href="{% url 'registry:call_detail' call.pk %}">{% trans "Back to the call" %}</a></div>
 
 <section class="section" aria-labelledby="hints-title">
@@ -34,7 +33,6 @@
 
 {% if can_ask %}
 <section class="section"><h2>{% trans "Ask for a declaration of security" %}</h2>
-  <p class="small muted">{% trans "Prefilled from the call and from the vessel's page. The facility's officer acknowledges it, completes the measures with you, and signs for the facility; you sign for the ship once every duty is answered." %}</p>
   <details class="action" {% if not declarations %}open{% endif %}><summary>{% trans "New declaration" %}</summary><div>
     <form method="post" class="form" data-confirm="{% trans 'File this request in the security space?' %}">{% csrf_token %}<input type="hidden" name="action" value="open">{% include "secure/_dos_form.html" %}<button class="btn">{% trans "Ask for the declaration" %}</button></form></div></details>
 </section>

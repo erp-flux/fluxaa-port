@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block title %}{% trans "Kept reports" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><p class="crumb"><a href="{% url 'reporting:centre' %}">{% trans "Reports" %}</a> › {% trans "Kept reports" %}</p><h1>{% trans "Kept reports" %}</h1>
-  <p style="max-width:78ch">{% trans "A kept report is read again exactly as it was: its data are those of that day. You read the ones you kept and those of colleagues of your organisation who hold the same roles." %}</p></div></div>
+<div class="pagehead"><div><p class="crumb"><a href="{% url 'reporting:centre' %}">{% trans "Reports" %}</a> › {% trans "Kept reports" %}</p><h1>{% trans "Kept reports" %}</h1></div></div>
 <form method="get" class="listfilter" role="search">
   <div class="grow"><label for="q">{% trans "Search" %}</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="{% trans 'Reference, title, selection, author' %}"></div>
   <div><label for="rp">{% trans "Report" context "paper" %}</label><select id="rp" name="report"><option value="">{% trans "all" %}</option>{% for s in specs %}<option value="{{ s.code }}" {% if code == s.code %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>

@@ -22,6 +22,6 @@
     </tbody>
   </table></div>
   <div class="actions" style="margin-top:6px"><button type="button" class="btn quiet small" data-add>+ {% trans "Add a party" %}</button>
-    <span class="small muted">{% trans "An organisation already registered in the port is picked from the list; a new one is created with the role you give it and completed later by the port administrator." %}</span></div>
+</div>
   {% for role, suggestions in party_kinds.items %}<datalist id="kinds-{{ role }}">{% for code, fr, en in suggestions %}<option value="{% if LANGUAGE_CODE == 'en' %}{{ en }}{% else %}{{ fr }}{% endif %}"></option>{% endfor %}</datalist>{% endfor %}
 </div>
