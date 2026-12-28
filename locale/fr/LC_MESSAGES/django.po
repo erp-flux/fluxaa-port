@@ -10503,7 +10503,7 @@ msgid "overrun"
 msgstr "dépassée"
 
 msgid "Passage strip of the call"
-msgstr "Bande de passage de l'escale"
+msgstr "Frise de l'escale"
 
 msgid "to come"
 msgstr "à venir"
@@ -15273,3 +15273,43 @@ msgstr "Rédigé à %(t)s. Ne fait pas partie du rapport."
 
 msgid "Double banking: module M9."
 msgstr "Double accostage : module M9."
+
+msgid "You are here"
+msgstr "Vous êtes ici"
+
+msgid "Hold points"
+msgstr "Points d'arrêt"
+
+msgid "Next time"
+msgstr "Prochaine heure"
+
+msgid "Situation"
+msgstr "Situation"
+
+msgid "Open the task"
+msgstr "Ouvrir la tâche"
+
+#, python-format
+msgid "%(n)s of 8 hold points passed"
+msgstr "%(n)s points d'arrêt franchis sur 8"
+
+#, python-format
+msgid "%(n)s more task"
+msgid_plural "%(n)s more tasks"
+msgstr[0] "%(n)s autre tâche"
+msgstr[1] "%(n)s autres tâches"
+
+msgid "Latest milestones"
+msgstr "Derniers jalons"
+
+msgid "All the milestones"
+msgstr "Tous les jalons"
+
+msgid "Last reading"
+msgstr "Dernier relevé"
+
+#, python-format
+msgid "%(n)s held"
+msgid_plural "%(n)s held"
+msgstr[0] "%(n)s bloqué"
+msgstr[1] "%(n)s bloqués"

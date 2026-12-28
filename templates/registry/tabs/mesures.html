@@ -2,14 +2,14 @@
 {% if measurements_hidden %}<section class="section"><p class="empty">{% trans "Quantities and the pumping log are not visible to your role." %}</p></section>{% else %}
     {% if quantities_visible %}
     <section class="section">
-      <div class="section-head"><h2>{% trans "Quantities — ship, shore, surveyor" %}</h2></div>
+      <div class="section-head"><h2><span class="tile" aria-hidden="true">{% icon "report" %}</span>{% trans "Quantities — ship, shore, surveyor" %}</h2></div>
       {% if can_open %}<details class="action" style="margin-bottom:10px"><summary>{% trans "Open a measurement" %}</summary><div>
         <form method="post" action="{% url 'registry:call_action' call.pk 'measurement_open' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=mesures">
           <div class="row"><div><label for="mkind">{% trans "Kind" %}</label><select id="mkind" name="kind">{% for v, l in kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
           <div><label for="munit">{% trans "Unit" %}</label><select id="munit" name="unit"><option value="MT">MT</option><option value="M3">m³ @15 °C</option><option value="BBL">bbl @60 °F</option></select></div></div>
           <button class="btn secondary">{% trans "Open" context "verb" %}</button></form></div></details>{% endif %}
       {% for row in measure_rows %}{% with m=row.m %}
-      <article style="border-top:1px solid var(--line);padding:12px 0" id="q{{ m.pk }}">
+      <article class="fileitem" id="q{{ m.pk }}">
         <div class="section-head" style="margin:0"><b>{{ m.get_kind_display }}</b> <span class="small muted">{{ m.product }} — {{ m.unit }} — {% trans "tolerance" %} {{ m.tolerance_pct }} %</span></div>
         <div class="tablewrap"><table class="grid"><tr><th>{% trans "Ship" %}</th><th>{% trans "Shore" %}</th><th>{% trans "Surveyor" %}</th><th>{% trans "Differences" %}</th></tr>
           <tr>
@@ -100,7 +100,7 @@
 
     {% if pumping_visible %}
     <section class="section" id="pompage">
-      <div class="section-head"><h2>{% if call.is_sts %}{% trans "Pumping log — the two vessels" %}{% else %}{% trans "Pumping log — ship and shore" %}{% endif %}</h2></div>
+      <div class="section-head"><h2><span class="tile" aria-hidden="true">{% icon "report" %}</span>{% if call.is_sts %}{% trans "Pumping log — the two vessels" %}{% else %}{% trans "Pumping log — ship and shore" %}{% endif %}</h2></div>
       {% if can_pump %}
       <div class="actions" style="margin-bottom:10px;align-items:flex-start;flex-wrap:wrap">
       <details class="action"><summary>{% if my_side == "SHIP" %}{% trans "Ship pumping reading" %}{% else %}{% trans "Shore pumping reading" %}{% endif %}</summary><div>

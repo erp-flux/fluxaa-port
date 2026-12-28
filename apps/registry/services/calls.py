@@ -697,7 +697,7 @@ def berth_occupation(port, berth, start, end, *, exclude=None) -> list[PortCall]
     rows = []
     for other in calls:
         other_start = other.atb or other.etb or other.eta
-        other_end = other.atd or other.etd or (other_start + timedelta(hours=36) if other_start else None)
+        other_end = other.berth_held_until(other_start)
         if other_start is None:
             continue
         if other_start < end and (other_end is None or other_end > start):

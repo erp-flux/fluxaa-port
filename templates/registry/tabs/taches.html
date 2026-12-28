@@ -1,7 +1,7 @@
 {% load i18n fluxaa %}
 <section class="section">
   <div class="section-head">
-    <h2>{% trans "Tasks" %}</h2>
+    <h2><span class="tile" aria-hidden="true">{% icon "check" %}</span>{% trans "Tasks" %}</h2>
     <div class="actions small">
       {% if only_mine %}<a href="?tab=taches">{% trans "Show every task I can see" %}</a>{% else %}<a href="?tab=taches&mine=1">{% trans "Only my tasks" %}</a>{% endif %}
     </div>

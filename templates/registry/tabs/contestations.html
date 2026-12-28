@@ -1,9 +1,9 @@
 {% load i18n fluxaa %}
 <div class="split">
   <section class="section">
-    <div class="section-head"><h2>{% trans "Disputes" %}</h2></div>
+    <div class="section-head"><h2><span class="tile" aria-hidden="true">{% icon "alert" %}</span>{% trans "Disputes" %}</h2></div>
     {% for d in disputes %}
-    <article id="c{{ d.pk }}" style="border-top:1px solid var(--line);padding:12px 0">
+    <article class="fileitem" id="c{{ d.pk }}">
       <div class="section-head" style="margin:0"><div><b>{{ d.subject }}</b> <span class="code">{{ d.reference }}</span>
         <div class="small muted">{% trans "Opened by" %} {{ d.opened_label }} <span class="role">{{ d.opened_role }}</span>{% if d.counterpart_role %} — {% trans "counterpart" %} <span class="role">{{ d.counterpart_role }}</span>{% endif %} — <time>{{ d.opened_at|date:"d/m H:i" }}</time>{% if d.auto_created %} — {% trans "opened by the platform (competing entries)" %}{% endif %}</div></div>
         <span class="chip {% if d.status == 'OPEN' %}contested{% elif d.status == 'ANSWERED' %}pending{% else %}done{% endif %}">{{ d.get_status_display }}</span></div>
@@ -20,7 +20,7 @@
     {% empty %}<p class="empty">{% trans "No dispute." %}</p>{% endfor %}
   </section>
   <aside>{% if can_open_dispute %}
-    <section class="section"><h2>{% trans "Open a dispute" %}</h2>
+    <section class="section"><h2><span class="tile" aria-hidden="true">{% icon "alert" %}</span>{% trans "Open a dispute" %}</h2>
       <form method="post" action="{% url 'registry:call_action' call.pk 'dispute_open' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=contestations">
         <div><label for="dkind">{% trans "Concerns" %}</label><select id="dkind" name="target_kind"><option value="OTHER">{% trans "Another subject (times, documents, services…)" %}</option><option value="MEASUREMENT">{% trans "The quantities — the bill of lading stays locked until the dispute is closed" %}</option></select></div>
         <div><label for="dsub">{% trans "Subject" %}</label><input id="dsub" name="subject" required></div>

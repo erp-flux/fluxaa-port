@@ -1,30 +1,83 @@
 {% load i18n fluxaa assistant %}
-<div class="split">
-  <div>
-    {% if full %}
-    <section class="section" aria-labelledby="ready">
-      <div class="section-head"><h2 id="ready">{% trans "What the platform will refuse — and why" %}</h2></div>
-      {# 1.11 — the hold points in the order of the call, as one line; under it, what holds each one that is held #}
-      <ol class="gates">
-        {% for r in readiness %}<li class="{% if r.ready %}ok{% else %}hold{% endif %}"><span class="node" aria-hidden="true">{% if r.ready %}{% icon "check" %}{% else %}{% icon "lock" %}{% endif %}</span><b>{{ r.label }}</b><span class="st">{% if r.ready %}{% trans "Open" %}{% else %}{% trans "Held" %}{% endif %}</span></li>{% endfor %}
-      </ol>
-      {% if readiness_held %}
-      <ul class="blocked">
-        {% for r in readiness_held %}
-        <li><h3>{% icon "lock" %}{{ r.label }}</h3>
-          <div>{% for m in r.missing %}<p><span class="code">{{ m.task }}</span> {% if LANGUAGE_CODE == 'en' %}{{ m.title_en }}{% else %}{{ m.title_fr }}{% endif %} — <b>{{ m.role|role_name }}</b></p>{% endfor %}
-            {% for reason in r.reasons %}<p>{{ reason }}</p>{% endfor %}</div></li>
-        {% endfor %}
-      </ul>
-      {% endif %}
+{% include "registry/_passage.html" %}
+
+{% if declaration %}
+<section class="section" aria-labelledby="declare-title" id="declaration">
+  <div class="section-head"><h2 id="declare-title"><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Before the declaration" %}</h2></div>
+  {% if declaration.ready %}<p><span class="chip done">{% trans "Everything is in: the call can be declared." %}</span></p>
+  {% else %}
+  <ul class="calllist">
+    {% for item in declaration.items %}{% with t=item.task %}
+    <li><div><span class="code">{{ t.code }}</span> {{ t.title }}
+        <div class="small" style="margin-top:4px">{% for r in item.responsible %}<span class="chip {% if r.can_act %}done{% else %}hold{% endif %}" title="{{ r.how }}">{{ r.name }} ({{ r.role }}) — {{ r.how }}</span> {% endfor %}</div>
+        {% if item.reminded_at %}<div class="small muted">{% trans "last reminder" %} <time>{{ item.reminded_at|date:"d/m H:i" }}</time></div>{% endif %}</div>
+      <div class="actions">
+        {% if item.can_act %}<a class="btn small" href="{{ item.hint.query }}">{% if item.hint.kind == "document" %}{% trans "Provide the document" %}{% elif item.hint.kind == "request" %}{% trans "Open the request" %}{% elif item.hint.kind == "milestone" %}{% trans "Record the milestone" %}{% else %}{% trans "Confirm in the tasks" %}{% endif %}</a>{% endif %}
+        {% if item.needs_master_link %}<a class="btn small secondary" href="?tab=parties">{% trans "Hand the master his access" %}</a>{% elif item.can_remind %}<form method="post" action="{% url 'registry:call_action' call.pk 'remind' %}" class="inline">{% csrf_token %}<input type="hidden" name="task_id" value="{{ t.pk }}"><input type="hidden" name="back" value="?tab=apercu#declaration"><button class="btn small quiet">{% trans "Remind" %}</button></form>{% endif %}
+      </div></li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% for reason in declaration.reasons %}<p class="small">{{ reason.0 }}</p>{% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% if full %}
+<section class="section" aria-labelledby="ready">
+  <div class="section-head"><h2 id="ready"><span class="tile" aria-hidden="true">{% icon "lock" %}</span>{% trans "Hold points" %}</h2>{% if readiness_held %}<span class="chip hold">{% blocktrans count n=readiness_held|length %}{{ n }} held{% plural %}{{ n }} held{% endblocktrans %}</span>{% endif %}</div>
+  {# 1.11 — the hold points in the order of the call, as one line; under it, what holds each one that is held #}
+  <ol class="gates">
+    {% for r in readiness %}<li class="{% if r.ready %}ok{% else %}hold{% endif %}"><span class="node" aria-hidden="true">{% if r.ready %}{% icon "check" %}{% else %}{% icon "lock" %}{% endif %}</span><b>{{ r.label }}</b><span class="st">{% if r.ready %}{% trans "Open" %}{% else %}{% trans "Held" %}{% endif %}</span></li>{% endfor %}
+  </ol>
+  {% if readiness_held %}
+  <ul class="blocked">
+    {% for r in readiness_held %}
+    <li><h3>{% icon "lock" %}{{ r.label }}</h3>
+      <div>{% for m in r.missing %}<p><span class="code">{{ m.task }}</span> {% if LANGUAGE_CODE == 'en' %}{{ m.title_en }}{% else %}{{ m.title_fr }}{% endif %} — <b>{{ m.role|role_name }}</b></p>{% endfor %}
+        {% for reason in r.reasons %}<p>{{ reason }}</p>{% endfor %}</div></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="trio">
+    <section class="section" aria-labelledby="mine">
+      <div class="section-head"><h2 id="mine"><span class="tile" aria-hidden="true">{% icon "check" %}</span>{% trans "Your open tasks on this call" %}</h2><a class="more" href="?tab=taches&mine=1">{% trans "All your tasks" %}{% icon "arrow" %}</a></div>
+      {% if my_open_tasks %}
+      <ul class="rows tasks">{% for t in my_open_tasks %}
+        <li><div class="grow"><p class="t">{{ t.title }}</p><p class="s"><span class="code">{{ t.code }}</span> {{ t.nature|nature_label }}{% if t.timing %} — {{ t.timing }}{% endif %}{% if t.is_blocking %} <span class="chip blocking">{% trans "Blocking" %}</span>{% endif %}{% if t.alert_level != "NONE" %} <span class="chip {{ t.alert_level|alert_class }}">{{ t.alert_level|alert_label }}</span>{% endif %}</p></div>
+          {% if t.due_at %}<div class="when"><time>{{ t.due_at|date:"d/m H:i" }}</time><span{% if t.due_at|is_past:now %} class="overdue"{% endif %}>{{ t.due_at|until:now }}</span></div>{% endif %}</li>
+      {% endfor %}</ul>
+      {% else %}<p class="empty">{% trans "Nothing to do for your roles right now." %}</p>{% endif %}
+    </section>
+    {% if transfer or latest_milestones %}<div class="stack">
+    {% if transfer %}
+    <section class="section" aria-labelledby="transfer-title">
+      <div class="section-head"><h2 id="transfer-title"><span class="tile" aria-hidden="true">{% icon "report" %}</span>{% trans "Transfer" %}</h2><a class="more" href="?tab=mesures">{% trans "Measurements" %}{% icon "arrow" %}</a></div>
+      <p class="bigfigure"><b>{{ transfer.done|floatformat:"0g" }}</b> {% if transfer.total %}/ {{ transfer.total|floatformat:"0g" }} {% endif %}{{ transfer.unit }}{% if transfer.percent is not None %} <span class="num">{{ transfer.percent }} %</span>{% endif %}</p>
+      {% if transfer.percent is not None %}<div class="fillbar" aria-hidden="true"><i style="width:{{ transfer.percent }}%"></i></div>{% endif %}
+      <dl class="kvs">
+        {% if transfer.rate is not None %}<div><dt>{% trans "Flow rate" %}</dt><dd><span class="num">{{ transfer.rate|floatformat:"0g" }}</span> m³/h</dd></div>{% endif %}
+        {% if transfer.left is not None %}<div><dt>{% trans "Remaining" %}</dt><dd><span class="num">{{ transfer.left|floatformat:"0g" }}</span> {{ transfer.unit }}</dd></div>{% endif %}
+        <div><dt>{% trans "Last reading" %}</dt><dd><time>{{ transfer.at|date:"d/m H:i" }}</time></dd></div>
+      </dl>
     </section>
     {% endif %}
-
-    {% include "registry/_draughts.html" %}
-
+    {% if latest_milestones %}
+    <section class="section" aria-labelledby="latest-title">
+      <div class="section-head"><h2 id="latest-title"><span class="tile" aria-hidden="true">{% icon "clock" %}</span>{% trans "Latest milestones" %}</h2><a class="more" href="?tab=jalons">{% trans "All the milestones" %}{% icon "arrow" %}</a></div>
+      <ul class="rows">{% for row in latest_milestones %}
+        <li><time class="at">{{ row.m.declared_at|date:"d/m H:i" }}</time>
+          <div class="grow"><p class="t">{{ row.m.type.label }}{% if row.m.cause %} — {{ row.m.cause.label }}{% endif %}</p><p class="s"><span class="role" title="{{ row.m.emitter_role|role_name }}">{{ row.m.emitter_role }}</span> {{ row.m.emitter_label }}</p></div>
+          {% if row.overall %}<span class="chip {{ row.overall|state_class }}">{{ row.overall|state_label }}</span>{% endif %}</li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+    </div>{% endif %}
     {% if green_lights %}
     <section class="section" aria-labelledby="green-title" id="feux-verts">
-      <div class="section-head"><h2 id="green-title">{% trans "Green lights" %} <span class="chip {% if lights_given == green_lights|length %}done{% else %}pending{% endif %}">{% blocktrans with n=lights_given total=green_lights|length %}{{ n }} of {{ total }} given{% endblocktrans %}</span></h2></div>
+      <div class="section-head"><h2 id="green-title"><span class="tile" aria-hidden="true">{% icon "check" %}</span>{% trans "Green lights" %} <span class="chip {% if lights_given == green_lights|length %}done{% else %}pending{% endif %}">{% blocktrans with n=lights_given total=green_lights|length %}{{ n }} of {{ total }} given{% endblocktrans %}</span></h2></div>
       <div class="lights">
         {% for g in green_lights %}{% with t=g.task %}
         <div class="light light-{{ g.state|lower }}" id="light-{{ t.pk }}">
@@ -49,31 +102,15 @@
       </div>
     </section>
     {% endif %}
+</div>
 
-    {% if declaration %}
-    <section class="section" aria-labelledby="declare-title" id="declaration">
-      <div class="section-head"><h2 id="declare-title">{% trans "Before the declaration" %}</h2></div>
-      {% if declaration.ready %}<p><span class="chip done">{% trans "Everything is in: the call can be declared." %}</span></p>
-      {% else %}
-      <ul class="calllist">
-        {% for item in declaration.items %}{% with t=item.task %}
-        <li><div><span class="code">{{ t.code }}</span> {{ t.title }}
-            <div class="small" style="margin-top:4px">{% for r in item.responsible %}<span class="chip {% if r.can_act %}done{% else %}hold{% endif %}" title="{{ r.how }}">{{ r.name }} ({{ r.role }}) — {{ r.how }}</span> {% endfor %}</div>
-            {% if item.reminded_at %}<div class="small muted">{% trans "last reminder" %} <time>{{ item.reminded_at|date:"d/m H:i" }}</time></div>{% endif %}</div>
-          <div class="actions">
-            {% if item.can_act %}<a class="btn small" href="{{ item.hint.query }}">{% if item.hint.kind == "document" %}{% trans "Provide the document" %}{% elif item.hint.kind == "request" %}{% trans "Open the request" %}{% elif item.hint.kind == "milestone" %}{% trans "Record the milestone" %}{% else %}{% trans "Confirm in the tasks" %}{% endif %}</a>{% endif %}
-            {% if item.needs_master_link %}<a class="btn small secondary" href="?tab=parties">{% trans "Hand the master his access" %}</a>{% elif item.can_remind %}<form method="post" action="{% url 'registry:call_action' call.pk 'remind' %}" class="inline">{% csrf_token %}<input type="hidden" name="task_id" value="{{ t.pk }}"><input type="hidden" name="back" value="?tab=apercu#declaration"><button class="btn small quiet">{% trans "Remind" %}</button></form>{% endif %}
-          </div></li>
-        {% endwith %}{% endfor %}
-      </ul>
-      {% for reason in declaration.reasons %}<p class="small">{{ reason.0 }}</p>{% endfor %}
-      {% endif %}
-    </section>
-    {% endif %}
+{% include "registry/_draughts.html" %}
 
+<div class="split">
+  <div>
     {% if checklist_visible and checklist or checklist_can_complete and not call.is_terminal_state %}
     <section class="section" aria-labelledby="ssscl-title">
-      <div class="section-head"><h2 id="ssscl-title">{% if LANGUAGE_CODE == "en" %}{{ checklist_label.1 }}{% else %}{{ checklist_label.0 }}{% endif %}</h2>
+      <div class="section-head"><h2 id="ssscl-title"><span class="tile" aria-hidden="true">{% icon "check" %}</span>{% if LANGUAGE_CODE == "en" %}{{ checklist_label.1 }}{% else %}{{ checklist_label.0 }}{% endif %}</h2>
         <a class="small" href="{% url 'registry:checklist' call.pk %}">{% trans "Open the checklist" %}</a></div>
       {% if checklist %}
       <p>{% if checklist.status == "SIGNED" %}<span class="chip done">{% trans "signed by both sides" %}</span> <time>{{ checklist.signed_at|date:"d/m H:i" }}</time>{% elif checklist.status == "OPEN" %}<span class="chip pending">{% trans "being completed" %}</span>{% else %}<span class="chip na">{{ checklist.get_status_display }}</span>{% endif %}
@@ -84,7 +121,7 @@
 
     {% if assistant and assistant.can_review %}
     <section class="section" id="assistant" aria-labelledby="assistant-title">
-      <div class="section-head"><h2 id="assistant-title">{% trans "Assisted review" %}</h2>
+      <div class="section-head"><h2 id="assistant-title"><span class="tile" aria-hidden="true">{% icon "spark" %}</span>{% trans "Assisted review" %}</h2>
         <form method="post" action="{% url 'ai:review' call.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'registry:call_detail' call.pk %}#assistant"><button class="btn small secondary">{% trans "Review the call with the assistant" %}</button></form></div>
       <ul class="calllist">
         {% for f in assistant.rule_findings %}<li><div><span class="chip late">{% trans "rule check" %}</span> <b>{{ f.title }}</b><div class="small">{{ f.detail }}</div><div class="small muted">{{ f.references|join:" · " }}</div></div><div></div></li>{% endfor %}
@@ -96,21 +133,9 @@
     </section>
     {% endif %}
 
-    <section class="section" aria-labelledby="mine">
-      <div class="section-head"><h2 id="mine">{% trans "Your open tasks on this call" %}</h2><a class="small" href="?tab=taches&mine=1">{% trans "All your tasks" %}</a></div>
-      {% if my_open_tasks %}
-      <ul class="calllist">{% for t in my_open_tasks %}
-        <li><div><span class="code">{{ t.code }}</span> {{ t.title }}<div class="small muted">{{ t.nature|nature_label }}{% if t.timing %} — {{ t.timing }}{% endif %}</div></div>
-          <div style="text-align:right">{% if t.due_at %}<time>{{ t.due_at|date:"d/m H:i" }}</time>{% endif %}
-            {% if t.alert_level != "NONE" %}<span class="chip {{ t.alert_level|alert_class }}">{{ t.alert_level|alert_label }}</span>{% endif %}
-            {% if t.is_blocking %}<span class="chip blocking">{% trans "Blocking" %}</span>{% endif %}</div></li>
-      {% endfor %}</ul>
-      {% else %}<p class="empty">{% trans "Nothing to do for your roles right now." %}</p>{% endif %}
-    </section>
-
     {% if nor %}
     <section class="section" aria-labelledby="nor">
-      <h2 id="nor">{% trans "Notice of readiness" %}</h2>
+      <h2 id="nor"><span class="tile" aria-hidden="true">{% icon "stamp" %}</span>{% trans "Notice of readiness" %}</h2>
       <p>{% blocktrans with t=nor.declared_at|date:"d/m/Y H:i" by=nor.emitter_label %}Tendered on {{ t }} by {{ by }}.{% endblocktrans %}</p>
       <p>{% for role, state in nor_states.items %}<span class="chip {{ state|state_class }}">{{ role }} — {{ state|state_label }}</span> {% endfor %}</p>
     </section>
@@ -118,7 +143,7 @@
 
     {% if full and stages %}
     <section class="section" aria-labelledby="stages-title">
-      <div class="section-head"><h2 id="stages-title">{% trans "Stages of the call" %}</h2></div>
+      <div class="section-head"><h2 id="stages-title"><span class="tile" aria-hidden="true">{% icon "anchor" %}</span>{% trans "Stages of the call" %}</h2></div>
       <div class="tablewrap"><table class="grid">
         <tr><th>#</th><th>{% trans "Area / berth" %}</th><th>{% trans "Operations" %}</th><th>{% trans "Window" %}</th><th>{% trans "Alongside" %}</th><th>{% trans "Left" %}</th><th>{% trans "State" %}</th><th></th></tr>
         {% for s in stages %}<tr>
@@ -153,54 +178,9 @@
   </div>
 
   <aside>
-    <section class="section" id="validite">
-      <h2>{% trans "Validity of the announcement" %}</h2>
-      {% if call.valid_until %}
-      <dl class="facts">
-        <div><dt>{% trans "Announced for" %}</dt><dd>{{ call.validity_days }} {% trans "days" %} — {% trans "until" %} <time>{{ call.valid_until|date:"d/m/Y H:i" }}</time></dd></div>
-        {% if call.status == "EXPIRED" %}<div><dt>{% trans "State" %}</dt><dd><span class="chip contested">{% trans "obsolete" %}</span> {% trans "since" %} <time>{{ call.expired_at|date:"d/m H:i" }}</time></dd></div>
-        {% elif call.validity_overrun %}<div><dt>{% trans "State" %}</dt><dd><span class="chip late">{% trans "overrun" %}</span> {% if validity.overrun_hours %}{{ validity.overrun_hours }} h{% endif %} — {% trans "counted for billing" %}</dd></div>
-        {% elif call.validity_remaining and not call.is_terminal_state %}<div><dt>{% trans "Remaining" %}</dt><dd>{{ call.valid_until|timeuntil }}</dd></div>{% endif %}
-        {% if validity.hours_in_port %}<div><dt>{% trans "Time in port" %}</dt><dd>{{ validity.hours_in_port }} h</dd></div>{% endif %}
-        {% if call.renewed_from %}<div><dt>{% trans "Announced again from" %}</dt><dd><span class="code">{{ call.renewed_from.reference }}</span></dd></div>{% endif %}
-        {% if renewal %}<div><dt>{% trans "Announced again as" %}</dt><dd><a href="{% url 'registry:call_detail' renewal.pk %}" class="code">{{ renewal.reference }}</a></dd></div>{% endif %}
-      </dl>
-      {% if can_renew %}<form method="post" action="{% url 'registry:call_action' call.pk 'renew' %}" data-confirm="{% trans 'Announce the call again? A new draft call is created with the same vessel, operations, cargo and parties.' %}">{% csrf_token %}<button class="btn">{% trans "Announce the call again" %}</button></form>{% endif %}
-      {% else %}<p class="small muted">{% trans "No validity was fixed for this announcement." %}</p>{% endif %}
-    </section>
-    {% if call.linked_call and call.link_kind == "OUTER" or call.linked_call and call.link_kind == "INNER" %}
-    <section class="section" id="accostage-a-couple">
-      <h2>{% trans "Double banking" %}</h2>
-      <p>{% trans "This vessel" %} : <b>{% if call.link_kind == "OUTER" %}{% trans "outside — comes alongside the vessel at the berth" %}{% else %}{% trans "inside — at the berth, receives the other vessel" %}{% endif %}</b><br>
-        {% trans "Other vessel" %} : <b>{{ call.linked_call.vessel.name }}</b> — <span class="code">{{ call.linked_call.reference }}</span> — {{ call.linked_call.agency }}<br>
-        {% if not link_confirmed %}<span class="chip pending">{% trans "link to be confirmed" %}</span> <span class="small">{% trans "by the harbour master's double-banking authorization" %}</span><br>{% endif %}</p>
-    </section>
-    {% endif %}
-    {% if declared %}
-    <section class="section" id="declare-a-l-annonce">
-      <h2>{% trans "Declared at the announcement" %}</h2>
-      {% for d in declared %}
-      <h3 class="small"><span class="code">{{ d.code }}</span> {{ d.name }}</h3>
-      <dl class="facts">{% for label, value in d.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
-      {% endfor %}
-    </section>
-    {% endif %}
-    {% if call.is_sts and call.linked_call %}
-    <section class="section" id="transbordement">
-      <h2>{% trans "Ship-to-ship transfer" %}</h2>
-      <p>{% trans "This vessel" %} : <b>{{ call.get_sts_role_display|default:"—" }}</b><br>{% trans "Partner vessel" %} : <b>{{ call.linked_call.vessel.name }}</b> — <span class="code">{{ call.linked_call.reference }}</span> — {{ call.linked_call.agency }}{% if call.linked_call.sts_role %} — {{ call.linked_call.get_sts_role_display|lower }}{% endif %}<br>
-        {% if not link_confirmed %}<span class="chip pending">{% trans "link to be confirmed" %}</span> <span class="small">{% trans "by the harbour master's STS area and window authorization" %}</span><br>{% endif %}</p>
-    </section>
-    {% endif %}
-    {% if incoming_links %}
-    <section class="section" id="navires-lies">
-      <h2>{% trans "Other vessels naming this call" %}</h2>
-      <ul class="plain small">{% for o in incoming_links %}<li><b>{{ o.vessel.name }}</b> — <span class="code">{{ o.reference }}</span> — {{ o.agency }} — {% if o.link_kind == "OUTER" %}{% trans "comes alongside (double banking)" %}{% elif o.link_kind == "INNER" %}{% trans "receives this vessel alongside (double banking)" %}{% else %}STS{% if o.sts_role %} — {{ o.get_sts_role_display }}{% endif %}{% endif %} — {{ o.get_status_display }}{% if o.eta %} — ETA {{ o.eta|date:"d/m H:i" }}{% endif %}</li>{% endfor %}</ul>
-    </section>
-    {% endif %}
     {% if is_age and not call.is_terminal_state %}
     <section class="section">
-      <h2>{% trans "Agency" %}{% if not is_principal %} <span class="small muted">— {% trans "co-nominated" %}</span>{% endif %}</h2>
+      <h2><span class="tile" aria-hidden="true">{% icon "ship" %}</span>{% trans "Agency" %}{% if not is_principal %} <span class="small muted">— {% trans "co-nominated" %}</span>{% endif %}</h2>
       {% if call.status == "DRAFT" and is_principal %}
       <form method="post" action="{% url 'registry:call_action' call.pk 'declare' %}" data-confirm="{% trans 'Declare the call and notify every party?' %}">{% csrf_token %}<button class="btn">{% trans "Declare the call" %}</button></form>
       {% elif not is_principal %}<p class="small muted">{% trans "The principal agent declares, revises, cancels and closes the call; you act within the access it gave you." %}</p>
@@ -239,16 +219,61 @@
     {% endif %}
 
     {% if is_cap and call.status == "DEPARTED" %}
-    <section class="section"><h2>{% trans "Harbour master" %}</h2>
+    <section class="section"><h2><span class="tile" aria-hidden="true">{% icon "port" %}</span>{% trans "Harbour master" %}</h2>
       <form method="post" action="{% url 'registry:call_action' call.pk 'close' %}" data-confirm="{% trans 'Close the call? Refused while a dispute is open or the statement of facts is not signed.' %}">{% csrf_token %}<button class="btn">{% trans "Close the call" %}</button></form>
     </section>{% endif %}
     {% if is_cap and call.status == "CLOSED" %}
-    <section class="section"><h2>{% trans "Harbour master" %}</h2>
+    <section class="section"><h2><span class="tile" aria-hidden="true">{% icon "port" %}</span>{% trans "Harbour master" %}</h2>
       <form method="post" action="{% url 'registry:call_action' call.pk 'archive' %}">{% csrf_token %}<button class="btn secondary">{% trans "Archive" %}</button></form>
     </section>{% endif %}
 
+    <section class="section" id="validite">
+      <h2><span class="tile" aria-hidden="true">{% icon "clock" %}</span>{% trans "Validity of the announcement" %}</h2>
+      {% if call.valid_until %}
+      <dl class="facts">
+        <div><dt>{% trans "Announced for" %}</dt><dd>{{ call.validity_days }} {% trans "days" %} — {% trans "until" %} <time>{{ call.valid_until|date:"d/m/Y H:i" }}</time></dd></div>
+        {% if call.status == "EXPIRED" %}<div><dt>{% trans "State" %}</dt><dd><span class="chip contested">{% trans "obsolete" %}</span> {% trans "since" %} <time>{{ call.expired_at|date:"d/m H:i" }}</time></dd></div>
+        {% elif call.validity_overrun %}<div><dt>{% trans "State" %}</dt><dd><span class="chip late">{% trans "overrun" %}</span> {% if validity.overrun_hours %}{{ validity.overrun_hours }} h{% endif %} — {% trans "counted for billing" %}</dd></div>
+        {% elif call.validity_remaining and not call.is_terminal_state %}<div><dt>{% trans "Remaining" %}</dt><dd>{{ call.valid_until|timeuntil }}</dd></div>{% endif %}
+        {% if validity.hours_in_port %}<div><dt>{% trans "Time in port" %}</dt><dd>{{ validity.hours_in_port }} h</dd></div>{% endif %}
+        {% if call.renewed_from %}<div><dt>{% trans "Announced again from" %}</dt><dd><span class="code">{{ call.renewed_from.reference }}</span></dd></div>{% endif %}
+        {% if renewal %}<div><dt>{% trans "Announced again as" %}</dt><dd><a href="{% url 'registry:call_detail' renewal.pk %}" class="code">{{ renewal.reference }}</a></dd></div>{% endif %}
+      </dl>
+      {% if can_renew %}<form method="post" action="{% url 'registry:call_action' call.pk 'renew' %}" data-confirm="{% trans 'Announce the call again? A new draft call is created with the same vessel, operations, cargo and parties.' %}">{% csrf_token %}<button class="btn">{% trans "Announce the call again" %}</button></form>{% endif %}
+      {% else %}<p class="small muted">{% trans "No validity was fixed for this announcement." %}</p>{% endif %}
+    </section>
+    {% if call.linked_call and call.link_kind == "OUTER" or call.linked_call and call.link_kind == "INNER" %}
+    <section class="section" id="accostage-a-couple">
+      <h2><span class="tile" aria-hidden="true">{% icon "ship" %}</span>{% trans "Double banking" %}</h2>
+      <p>{% trans "This vessel" %} : <b>{% if call.link_kind == "OUTER" %}{% trans "outside — comes alongside the vessel at the berth" %}{% else %}{% trans "inside — at the berth, receives the other vessel" %}{% endif %}</b><br>
+        {% trans "Other vessel" %} : <b>{{ call.linked_call.vessel.name }}</b> — <span class="code">{{ call.linked_call.reference }}</span> — {{ call.linked_call.agency }}<br>
+        {% if not link_confirmed %}<span class="chip pending">{% trans "link to be confirmed" %}</span> <span class="small">{% trans "by the harbour master's double-banking authorization" %}</span><br>{% endif %}</p>
+    </section>
+    {% endif %}
+    {% if declared %}
+    <section class="section" id="declare-a-l-annonce">
+      <h2><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Declared at the announcement" %}</h2>
+      {% for d in declared %}
+      <h3 class="small"><span class="code">{{ d.code }}</span> {{ d.name }}</h3>
+      <dl class="facts">{% for label, value in d.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+      {% endfor %}
+    </section>
+    {% endif %}
+    {% if call.is_sts and call.linked_call %}
+    <section class="section" id="transbordement">
+      <h2><span class="tile" aria-hidden="true">{% icon "ship" %}</span>{% trans "Ship-to-ship transfer" %}</h2>
+      <p>{% trans "This vessel" %} : <b>{{ call.get_sts_role_display|default:"—" }}</b><br>{% trans "Partner vessel" %} : <b>{{ call.linked_call.vessel.name }}</b> — <span class="code">{{ call.linked_call.reference }}</span> — {{ call.linked_call.agency }}{% if call.linked_call.sts_role %} — {{ call.linked_call.get_sts_role_display|lower }}{% endif %}<br>
+        {% if not link_confirmed %}<span class="chip pending">{% trans "link to be confirmed" %}</span> <span class="small">{% trans "by the harbour master's STS area and window authorization" %}</span><br>{% endif %}</p>
+    </section>
+    {% endif %}
+    {% if incoming_links %}
+    <section class="section" id="navires-lies">
+      <h2><span class="tile" aria-hidden="true">{% icon "ship" %}</span>{% trans "Other vessels naming this call" %}</h2>
+      <ul class="plain small">{% for o in incoming_links %}<li><b>{{ o.vessel.name }}</b> — <span class="code">{{ o.reference }}</span> — {{ o.agency }} — {% if o.link_kind == "OUTER" %}{% trans "comes alongside (double banking)" %}{% elif o.link_kind == "INNER" %}{% trans "receives this vessel alongside (double banking)" %}{% else %}STS{% if o.sts_role %} — {{ o.get_sts_role_display }}{% endif %}{% endif %} — {{ o.get_status_display }}{% if o.eta %} — ETA {{ o.eta|date:"d/m H:i" }}{% endif %}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
     {% if full %}
-    <section class="section"><h2>{% trans "Parties" %}</h2>
+    <section class="section"><h2><span class="tile" aria-hidden="true">{% icon "key" %}</span>{% trans "Parties" %}</h2>
       {% regroup parties|dictsort:"organization.name" by organization as party_groups %}
       <ul class="calllist">{% for g in party_groups %}<li><div>{{ g.grouper.name }}</div><div>{% for p in g.list %}<span class="role" title="{{ p.role|role_name }}">{{ p.role }}</span> {% endfor %}</div></li>{% endfor %}</ul>
     </section>
@@ -257,7 +282,7 @@
     {% if security_filing %}
     {% if not call.is_terminal_state %}
     <section class="section">
-      <h2>{% trans "Confidential security filing" %}</h2>
+      <h2><span class="tile" aria-hidden="true">{% icon "shield" %}</span>{% trans "Confidential security filing" %}</h2>
       <p class="small">{% trans "Filed in the security space, encrypted: nothing appears in this call." %}</p>
       {% if can_dos %}<p><a class="btn small" href="{% url 'registry:call_security' call.pk %}">{% trans "Declaration of security (ISPS)" %}</a></p>{% endif %}
       <details class="action"><summary>{% trans "File a security request" %}</summary><div>

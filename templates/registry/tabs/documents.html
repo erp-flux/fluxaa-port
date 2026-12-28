@@ -1,7 +1,7 @@
 {% load i18n fluxaa assistant %}
 <div class="split">
   <section class="section">
-    <div class="section-head"><h2>{% trans "Documents" %}</h2></div>
+    <div class="section-head"><h2><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Documents" %}</h2></div>
     {% if documents %}
     <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#document-list" role="search" aria-label="{% trans 'Search among the documents' %}">
       <div class="grow"><label for="dfq">{% trans "Search" %}</label><input id="dfq" type="search" data-filter-text placeholder="{% trans 'Title, kind, file name, issuer' %}"></div>
@@ -48,17 +48,17 @@
   <aside>
     {% if forms %}
     <section class="section">
-      <h2>{% trans "Standard forms" %}</h2>
+      <h2><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Standard forms" %}</h2>
       <ul class="plain small">{% for f in forms %}<li><a href="{% url 'registry:form_fill' call.pk f.code %}"><b>{% if LANGUAGE_CODE == 'en' %}{{ f.title.1 }}{% else %}{{ f.title.0 }}{% endif %}</b></a> <span class="muted">/ {% if LANGUAGE_CODE == 'en' %}{{ f.title.0 }}{% else %}{{ f.title.1 }}{% endif %}</span> — <a href="{% url 'registry:form_preview' call.pk f.code %}" target="_blank" rel="noopener">{% trans "preview" %}</a></li>{% endfor %}</ul>
       <a class="btn small secondary" href="{% url 'registry:form_list' call.pk %}">{% trans "All the forms of the call" %}</a>
     </section>
     {% endif %}
     {% if call.is_terminal_state %}
-    <section class="section"><h2>{% trans "Provide a document" %}</h2>
+    <section class="section"><h2><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Provide a document" %}</h2>
       <p class="small muted">{% trans "This call is closed: it receives no more documents." %}</p></section>
     {% elif doc_types %}
     <section class="section">
-      <h2>{% trans "Provide a document" %}</h2>
+      <h2><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Provide a document" %}</h2>
       <form method="post" action="{% url 'registry:call_action' call.pk 'document_upload' %}" enctype="multipart/form-data" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=documents">
         {% if doc_tasks %}<div><label for="dtask">{% trans "For the task" %}</label><select id="dtask" name="task_id"><option value="">—</option>
           {% for t in doc_tasks %}<option value="{{ t.pk }}" {% if preselect_task == t.pk|stringformat:'s' %}selected{% endif %}>{{ t.code }} — {{ t.title|truncatechars:70 }}</option>{% endfor %}</select></div>{% endif %}
@@ -74,7 +74,7 @@
     {% endif %}
     {% if is_age or is_cap %}{% if not call.is_terminal_state %}
     <section class="section">
-      <h2>{% trans "Documents expected" %}</h2>
+      <h2><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Documents expected" %}</h2>
       {% if expected_tasks %}<ul class="small">{% for t in expected_tasks %}<li><span class="code">{{ t.number }}</span> {{ t.title }} — <span class="role">{{ t.role }}</span> <span class="chip {{ t.status|task_status_class }}">{{ t.get_status_display }}</span></li>{% endfor %}</ul>
       {% else %}<p class="small muted">{% trans "No document asked for beyond the templates." %}</p>{% endif %}
       <details class="action"><summary>{% trans "Ask for other documents" %}</summary><div>

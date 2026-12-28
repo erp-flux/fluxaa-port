@@ -70,7 +70,7 @@ def fit(berth: Berth, vessel) -> list[str]:
 def window(call) -> tuple:
     """The time a call holds — or is expected to hold — its berth."""
     start = call.atb or call.etb or call.eta
-    end = call.atd or call.etd or (start + timedelta(hours=36) if start else None)
+    end = call.berth_held_until(start)
     if start and end and end <= start:
         end = start + timedelta(hours=1)
     return start, end

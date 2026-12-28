@@ -1,7 +1,7 @@
 {% load i18n fluxaa %}
 <div class="split">
   <section class="section">
-    <h2>{% trans "Roles on this call" %}</h2>
+    <h2><span class="tile" aria-hidden="true">{% icon "key" %}</span>{% trans "Roles on this call" %}</h2>
     <div class="tablewrap"><table class="grid"><tr><th>{% trans "Organisation" %}</th><th>{% trans "Role" %}</th><th>{% trans "Since" %}</th><th>{% trans "State" %}</th><th>{% trans "Access to the file" %}</th><th></th></tr>
       {% for p in all_parties %}<tr><td>{{ p.organization.name }}{% if p.is_default %} <span class="small muted">({% trans "port default" %})</span>{% endif %}{% if p.principal %} <span class="chip done">{% trans "principal agent" %}</span>{% endif %}{% if p.organization.kind %}<div class="small muted">{{ p.organization.kind_label }}</div>{% endif %}</td><td><span class="role">{{ p.role }}</span> {{ p.role|role_name }}{% if p.shore %} <span class="chip done">{% trans "speaks for the shore side" %}</span>{% endif %}{% if p.can_designate %}<form method="post" action="{% url 'registry:call_action' call.pk 'party_shore' %}" class="inline">{% csrf_token %}<input type="hidden" name="party_id" value="{{ p.pk }}"><input type="hidden" name="back" value="?tab=parties"><button class="linkbtn small">{% trans "Designate for the shore side" %}</button></form>{% endif %}</td><td><time>{{ p.valid_from|date:"d/m/Y H:i" }}</time></td>
         <td>{% if p.revoked_at %}<span class="chip na">{% trans "revoked" %} <time>{{ p.revoked_at|date:"d/m H:i" }}</time></span><div class="small muted">{{ p.revoke_reason }}</div>{% else %}<span class="chip done">{% trans "active" %}</span>{% endif %}</td>
@@ -34,7 +34,7 @@
   <aside>
     {% if is_age or is_cap %}
     <section class="section">
-      <h2>{% trans "Master's access" %}</h2>
+      <h2><span class="tile" aria-hidden="true">{% icon "key" %}</span>{% trans "Master's access" %}</h2>
       {% if new_link %}
       <div class="flash success" role="status"><b>{% blocktrans with n=new_link.name %}Access for {{ n }} — shown once{% endblocktrans %}</b><br>
         {% trans "Link:" %} <span class="mono" style="word-break:break-all">{{ new_link.url }}</span><br>{% trans "Code:" %} <span class="mono" style="font-size:20px">{{ new_link.code }}</span>
@@ -53,7 +53,7 @@
         <div>{% if l.revoked_at %}<span class="chip na">{% trans "revoked" %}</span>{% elif l.is_valid %}<form method="post" action="{% url 'registry:call_action' call.pk 'master_revoke' %}" class="inline">{% csrf_token %}<input type="hidden" name="link_id" value="{{ l.pk }}"><input type="hidden" name="back" value="?tab=parties"><button class="btn small danger">{% trans "Revoke" %}</button></form>{% else %}<span class="chip na">{% trans "expired" %}</span>{% endif %}</div></li>{% endfor %}</ul>{% endif %}
     </section>
     <section class="section">
-      <h2>{% trans "Access of the parties without an account" %}</h2>
+      <h2><span class="tile" aria-hidden="true">{% icon "key" %}</span>{% trans "Access of the parties without an account" %}</h2>
       {% if linkable and not call.is_terminal_state %}
       <form method="post" action="{% url 'registry:call_action' call.pk 'party_link' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=parties">
         <div><label for="lparty">{% trans "Party" %}</label><select id="lparty" name="party_id">{% for p in linkable %}<option value="{{ p.pk }}">{{ p.organization.name }} — {{ p.role|role_name }}</option>{% endfor %}</select></div>

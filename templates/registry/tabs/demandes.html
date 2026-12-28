@@ -1,7 +1,7 @@
 {% load i18n fluxaa %}
 <div class="split">
   <section class="section">
-    <div class="section-head"><h2>{% trans "Requests and authorizations" %}</h2></div>
+    <div class="section-head"><h2><span class="tile" aria-hidden="true">{% icon "stamp" %}</span>{% trans "Requests and authorizations" %}</h2></div>
     {% if requests %}<div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#request-list" role="search" aria-label="{% trans 'Search among the requests' %}">
       <div class="grow"><label for="rfq">{% trans "Search" %}</label><input id="rfq" type="search" data-filter-text placeholder="{% trans 'Kind of request, reference' %}"></div>
       <div><label for="rfs">{% trans "State" %}</label><select id="rfs" data-filter-attr="status"><option value="">{% trans "all" %}</option>{% for value, label in request_statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
@@ -9,7 +9,7 @@
     </div>{% endif %}
     <div id="request-list">
     {% for r in requests %}
-    <article id="r{{ r.pk }}" data-row data-status="{{ r.status }}" style="border-top:1px solid var(--line);padding:12px 0">
+    <article class="fileitem" id="r{{ r.pk }}" data-row data-status="{{ r.status }}">
       <div class="section-head" style="margin:0">
         <div><b>{{ r.type.label }}</b> <span class="code">{{ r.reference }}</span> <span class="conf">{{ r.confidentiality }}</span>
           <div class="small muted">{% trans "Requested by" %} <span class="role">{{ r.requester_role }}</span>{% if r.submitted_at %} — <time>{{ r.submitted_at|date:"d/m H:i" }}</time>{% endif %}
@@ -59,7 +59,7 @@
   <aside>
     {% if creatable %}
     <section class="section">
-      <h2>{% trans "New request" %}</h2>
+      <h2><span class="tile" aria-hidden="true">{% icon "stamp" %}</span>{% trans "New request" %}</h2>
       <form method="get" class="form"><input type="hidden" name="tab" value="demandes">
         <div><label for="rtype">{% trans "Type" %}</label><select id="rtype" name="type" data-autosubmit><option value="">—</option>{% for t in creatable %}<option value="{{ t.code }}" {% if selected_type and selected_type.code == t.code %}selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></div>
         <noscript><button class="btn secondary small">{% trans "Choose" %}</button></noscript>

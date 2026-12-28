@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load i18n fluxaa %}
 {% block title %}{% if LANGUAGE_CODE == 'en' %}{{ form.title.1 }}{% else %}{{ form.title.0 }}{% endif %} — {{ call.reference }}{% endblock %}
 {% block content %}
-<div class="callhead on-dark"><div class="top"><div>
+<div class="callhead"><div class="top"><div>
   <div class="ref"><a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a> — <a href="{% url 'registry:form_list' call.pk %}">{% trans "Forms" %}</a></div>
   <h1 class="vessel">{% if LANGUAGE_CODE == 'en' %}{{ form.title.1 }}{% else %}{{ form.title.0 }}{% endif %} <span class="muted small">— {{ call.vessel.name }}</span></h1>
   <div class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ form.standard.1 }}{% else %}{{ form.standard.0 }}{% endif %} — <span class="code">{{ number }}</span>

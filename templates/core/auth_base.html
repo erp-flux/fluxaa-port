@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{% static 'css/fluxaa.css' %}">
 <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#1A1A1A">
+<meta name="theme-color" content="#08121B">
 <script src="{% static 'js/app.js' %}" defer></script>
 </head>
 <body class="entry" data-scene="{% block scene %}vraquier{% endblock %}"{% if request.GET.sortie %} data-purge-field{% endif %}>
@@ -16,12 +16,12 @@
    the brand. It is decoration: nothing has to be read here to sign in. The sheet beside it follows the theme.
 {% endcomment %}
 <div class="entry-chart">
-  <a class="brand entry-mark" href="/"><span class="brand-mark" aria-hidden="true"></span>FLUXAA <small>Port</small></a>
+  <a class="brand entry-mark" href="/"><span class="brand-mark">{% icon "mark" %}</span><span class="brand-name">FLUXAA <small>Port</small></span></a>
   <p class="entry-say"><strong lang="en">Keeping Africa Moving</strong></p>
 </div>
 <main id="main" class="entry-panel{% block panel_class %}{% endblock %}">
   <header class="entry-head">
-    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>FLUXAA <small>Port</small></a>
+    <a class="brand" href="/"><span class="brand-mark">{% icon "mark" %}</span><span class="brand-name">FLUXAA <small>Port</small></span></a>
     <form method="post" action="{% url 'core:language' %}" class="langswitch" aria-label="{% trans 'Language' %}">{% csrf_token %}
       <input type="hidden" name="next" value="{{ request.get_full_path }}">
       <button name="language" value="fr" aria-pressed="{% if LANGUAGE_CODE == 'fr' %}true{% else %}false{% endif %}" lang="fr">FR</button>

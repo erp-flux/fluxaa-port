@@ -1,7 +1,10 @@
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from html import unescape
 
 from django import template
+from django.template.loader_tags import BLOCK_CONTEXT_KEY
+from django.urls import reverse
 from django.utils import formats, timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
@@ -177,23 +180,23 @@ def label_parts(label):
 # Line icons of the interface: drawn on a 24-unit grid, stroked with the colour of the text around them. They are
 # decoration beside a word (aria-hidden): no meaning is carried by an icon alone.
 ICONS = {
-    "grid": '<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="4.6" rx="1.6"/>'
-            '<rect x="13" y="11.6" width="7" height="8.4" rx="1.6"/><rect x="4" y="14" width="7" height="6" rx="1.6"/>',
-    "anchor": '<circle cx="12" cy="5.4" r="2.2"/><path d="M12 7.6V21M5 13.5c.5 4.3 3.3 7.5 7 7.5s6.5-3.2 7-7.5M8.5 11.4h7"/>',
-    "ship": '<path d="M3 14.5h18l-2.2 5.5H5.2zM7 14.5v-4h10v4M10 10.5V7h4v3.5M12 7V4"/>',
-    "port": '<path d="M3.5 20.5h17M6 20.5V9l6-4.5L18 9v11.5M10 20.5v-5h4v5"/>',
-    "report": '<path d="M7 3.5h7l4.5 4.5v12.5H7zM14 3.5V8h4.5M10 12.5h5M10 16h5"/>',
-    "shield": '<path d="M12 3l7 2.8v5.4c0 4.4-2.9 7.9-7 9.8-4.1-1.9-7-5.4-7-9.8V5.8z"/>',
-    "coins": '<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/>',
+    "mark": '<path d="M3 15c3 3 6 3 9 0s6-3 9 0M12 3v9M8 7h8"/>',
+    "grid": '<path d="M3 12l9-8 9 8M5 10v10h14V10"/>',
+    "anchor": '<path d="M3 15c3 3 6 3 9 0s6-3 9 0M12 3v9"/>',
+    "ship": '<path d="M3 15c3 3 6 3 9 0s6-3 9 0M5 13l1-5h12l1 5M10 8V5h4v3"/>',
+    "port": '<circle cx="12" cy="5" r="2"/><path d="M12 7v14M5 13c0 5 3 8 7 8s7-3 7-8M8 11h8"/>',
+    "report": '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    "shield": '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>',
+    "coins": '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
     "spark": '<path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8zM18.5 16v4M16.5 18h4"/>',
     "cog": '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2L18 18M6 18l1.8-1.8M16.2 7.8L18 6"/>',
-    "bell": '<path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.6 2.2H4.4zM10 21.2h4"/>',
+    "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
     "check": '<path d="M5 12.8l4.4 4.4L19 7.4"/>',
     "lock": '<rect x="5.5" y="11" width="13" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
     "clock": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     "alert": '<path d="M12 4.5l8.5 15h-17zM12 10.5v4M12 17.3v.2"/>',
     "arrow": '<path d="M7.5 16.5l9-9M9.5 7.5h7v7"/>',
-    "logout": '<path d="M10 4.5H5.5v15H10M14.5 8.5L18 12l-3.5 3.5M18 12H9.5"/>',
+    "logout": '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>',
     "phone": '<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 17.8h2"/>',
     "sun": '<circle cx="12" cy="12" r="3.6"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6"/>',
     "moon": '<path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a7.8 7.8 0 1 0 9.7 9.7z"/>',
@@ -276,3 +279,50 @@ def initials(name):
              if len(w) > 2 or not w.islower()]
     letters = "".join(w[0] for w in words[:2]).upper()
     return letters or "?"
+
+
+# ---------------------------------------------------------------------------------------------- the trail of a page
+# Where a page stands under the main menu: its namespace, or its own name when the namespace holds several entries.
+# The words are those of the menu (templates/base.html), so that the trail and the menu never say two things.
+_TRAIL_PAGES = {
+    "registry:vessel_list": ("Vessels", "registry:vessel_list"), "registry:vessel_detail": ("Vessels", "registry:vessel_list"),
+    "registry:board": ("Port", None), "registry:board_occupation": ("Port", None), "registry:berth_occupation": ("Port", None),
+    "registry:statistics": ("Reports", "reporting:centre"), "registry:calibration": ("Reports", "reporting:centre"),
+    "registry:call_list": ("Calls", "registry:call_list"), "registry:call_create": ("Calls", "registry:call_list"),
+    "finance:tariff": ("Port", None),
+}
+_TRAIL_SPACES = {
+    "ais": ("Port", None), "planning": ("Port", None), "terminal": ("Port", None), "reporting": ("Reports", "reporting:centre"),
+    "safety": ("Safety", "safety:hub"), "secure": ("Safety", "safety:hub"), "compliance": ("Safety", "safety:hub"),
+    "finance": ("Finances", "finance:hub"),
+}
+_PORT_SIDE = {"CAP", "APO", "DIR", "SUR", "ADM"}
+
+
+@register.simple_tag(takes_context=True)
+def crumbs(context):
+    """The trail shown in the bar of a page: the port (or one's own organisation), the entry of the menu, the call when
+    the page belongs to one, then the title of the page itself — the one its <title> carries, read from its block."""
+    from apps.registry.models import PortCall
+
+    request, user, port = context.get("request"), context.get("user"), context.get("PORT")
+    match = getattr(request, "resolver_match", None)
+    if match is None or user is None:
+        return []
+    organization = getattr(user, "organization", None)
+    root = port.name if port and (organization is None or _PORT_SIDE & set(user.roles or [])) else getattr(organization, "name", "")
+    trail = [{"label": root, "url": reverse("registry:dashboard")}] if root else []
+    call = context.get("call")
+    call = call if isinstance(call, PortCall) and call.pk else None
+    entry = ("Calls", "registry:call_list") if call else _TRAIL_PAGES.get(match.view_name) or _TRAIL_SPACES.get(match.namespace)
+    if entry:
+        trail.append({"label": _(entry[0]), "url": reverse(entry[1]) if entry[1] else ""})
+    blocks = context.render_context.get(BLOCK_CONTEXT_KEY)
+    block = blocks.get_block("title") if blocks else None
+    title = unescape(" ".join(block.nodelist.render(context).split())) if block else ""
+    if call:
+        trail.append({"label": call.reference, "url": reverse("registry:call_detail", args=[call.pk])})
+        title = "" if match.view_name == "registry:call_detail" else title.replace(f" — {call.reference}", "").replace(f" ({call.reference})", "")
+    if title and title != trail[-1]["label"] if trail else title:
+        trail.append({"label": title, "url": ""})
+    return trail

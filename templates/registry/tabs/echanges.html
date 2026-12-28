@@ -1,9 +1,9 @@
 {% load i18n fluxaa assistant %}
 <div class="split">
   <section class="section">
-    <div class="section-head"><h2>{% trans "Correspondence" %}</h2></div>
+    <div class="section-head"><h2><span class="tile" aria-hidden="true">{% icon "bell" %}</span>{% trans "Correspondence" %}</h2></div>
     {% for t in threads %}
-    <article id="fil-{{ t.pk }}" style="border-top:1px solid var(--line);padding:12px 0">
+    <article class="fileitem" id="fil-{{ t.pk }}">
       <div class="section-head" style="margin:0"><b>{{ t.subject }}</b><span><span class="conf">{{ t.confidentiality }}</span> {% for r in t.participant_roles %}<span class="role">{{ r }}</span> {% endfor %}</span></div>
       {% if assistant %}{% with summary=assistant.summaries|get_item:t.pk %}{% if summary %}<div class="assistant-note"><span class="prefill-tag">{% trans "summary by the assistant — check against the messages" %}</span><p>{{ summary|linebreaksbr }}</p></div>{% endif %}{% endwith %}
       <form method="post" action="{% url 'ai:summarize' call.pk t.pk %}" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="next" value="{% url 'registry:call_detail' call.pk %}?tab=echanges#fil-{{ t.pk }}"><button class="btn small quiet">{% trans "Summarise with the assistant" %}</button></form>{% endif %}
@@ -14,7 +14,7 @@
     {% empty %}<p class="empty">{% trans "No exchange yet." %}</p>{% endfor %}
   </section>
   <aside>{% if can_write and not call.is_terminal_state %}
-    <section class="section"><h2>{% trans "New exchange" %}</h2>
+    <section class="section"><h2><span class="tile" aria-hidden="true">{% icon "bell" %}</span>{% trans "New exchange" %}</h2>
       <form method="post" action="{% url 'registry:call_action' call.pk 'thread_create' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=echanges">
         <div><label for="tsub">{% trans "Subject" %}</label><input id="tsub" name="subject" required></div>
         <fieldset><legend>{% trans "With" %}</legend><div class="checks">{% for code, label in all_roles %}<label title="{{ label }}"><input type="checkbox" name="participants" value="{{ code }}"> {{ code }}</label>{% endfor %}</div></fieldset>

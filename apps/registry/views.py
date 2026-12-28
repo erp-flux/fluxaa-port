@@ -244,21 +244,8 @@ def build_strip(call) -> dict | None:
     if now < end:
         segs.append({"kind": "future", "left": round(pct(max(now, start)), 2), "width": round(100 - pct(max(now, start)), 2),
                      "label": _("Estimated")})
-    marks = []
-    for label, moment in (("ATA", call.ata or call.eta), ("NOR", call.nor_at), ("ATB", call.atb or call.etb),
-                          ("T0", call.t0), ("T1", call.t1), ("ATD", call.atd or call.etd)):
-        if moment and start <= moment <= end:
-            actual = {"ATA": call.ata, "ATB": call.atb, "ATD": call.atd}.get(label, moment)
-            left = round(pct(moment), 2)
-            marks.append({"label": label, "left": left, "time": moment, "estimate": actual is None, "end": left > 86})
-    # avoid overlapping labels: keep marks at least 7 % apart
-    spaced, last = [], -100.0
-    for m in sorted(marks, key=lambda m: m["left"]):
-        if m["left"] - last >= 7:
-            spaced.append(m)
-            last = m["left"]
     now_pct = round(pct(now), 2) if start < now < end else None
-    return {"segments": [s for s in segs if s], "marks": spaced, "start": start, "end": end,
+    return {"segments": [s for s in segs if s], "start": start, "end": end,
             "now": now_pct, "now_end": now_pct is not None and now_pct > 86}
 
 
@@ -311,13 +298,12 @@ def build_plan(port, calls, now) -> dict:
     unassigned = []
     for call in calls:
         start = call.atb or call.etb
-        end = call.atd or call.etd
         area_based = call.requested_berth_kind in (Berth.Kind.ANCHORAGE, Berth.Kind.STS_AREA)
         if area_based:
             start = call.ata or call.eta
         if start is None:
             continue
-        end = end or start + timedelta(hours=36)
+        end = call.berth_held_until(start, now)
         if end < window_start or start > window_end:
             continue
         bar = {"call": call, "left": max(0, pct(start)), "right": min(100, pct(end)), "estimate": not (call.atb or call.ata),
@@ -351,6 +337,29 @@ def build_plan(port, calls, now) -> dict:
     return {"rows": rows, "scale": scale, "now": round(pct(now), 2)}
 
 
+# The eight hold points of a call, in its order (the overview of a call names them), and how many of them its status
+# says are behind it. Read from the status alone: the board of every call asks nothing more of the database.
+GATES_PASSED = {
+    CallStatus.DECLARED: 1, CallStatus.ACCEPTED: 2, CallStatus.PLANNED: 3, CallStatus.APPROACHING: 3, CallStatus.SHIFTING: 5,
+    CallStatus.AT_BERTH: 5, CallStatus.IN_OPERATION: 6, CallStatus.OPS_COMPLETE: 6, CallStatus.DEPARTED: 7,
+}
+
+
+def place_on_board(call) -> None:
+    """What the line of a call shows on the dashboard: its hold points, and the next time expected of it."""
+    call.gates_passed = GATES_PASSED.get(call.status, 0)
+    call.gates = ["passed" if i < call.gates_passed else "current" if i == call.gates_passed else "ahead" for i in range(8)]
+    call.next_estimate = call.atd is None
+    if call.atd:
+        call.next_label, call.next_at = "ATD", call.atd
+    elif call.atb or (call.ata and not call.etb):
+        call.next_label, call.next_at = "ETD", call.etd
+    elif call.ata:
+        call.next_label, call.next_at = "ETB", call.etb
+    else:
+        call.next_label, call.next_at = "ETA", call.eta
+
+
 @login_required
 def dashboard(request):
     user = request.user
@@ -375,6 +384,8 @@ def dashboard(request):
     ]
     for call in groups[2][2]:  # alongside: the card of the vessel shows its passage so far (1.11)
         call.strip = build_strip(call)
+    for call in calls:
+        place_on_board(call)
     my_roles = list(user.role_set)
     my_tasks = list(Task.objects.filter(call__in=[c.pk for c in calls], status=TaskStatus.PENDING, due_at__isnull=False)
                     .filter(Q(role__in=my_roles)).select_related("call", "call__vessel").order_by("due_at")[:12])
@@ -1020,6 +1031,24 @@ def _strip_acts(context: dict, depth: int = 0) -> None:
                 _strip_acts(value, depth + 1)
 
 
+def _transfer_so_far(call, actor) -> dict | None:
+    """What the pumping log says of the transfer, to the readers of that log: the shore's figure, else the ship's."""
+    if not (rights.can_see_full_call(actor) and (rights.can_read_report(actor, "PUMPING_LOG") or actor.has("NAV", "TER"))):
+        return None
+    summary = meas_svc.pumping_summary(call)
+    side = next((summary[k] for k in ("SHORE", "SHIP") if summary[k]["last"] is not None), None)
+    if side is None:
+        return None
+    in_tonnes = side["cumulative_mt"] is not None
+    done = side["cumulative_mt"] if in_tonnes else side["cumulative_m3"]
+    if done is None:
+        return None
+    total = call.quantity if call.quantity and call.quantity_unit == ("MT" if in_tonnes else "M3") else None
+    return {"done": done, "unit": "t" if in_tonnes else "m³", "total": total, "rate": side["last"].flow_rate_m3h,
+            "left": max(total - done, 0) if total else None, "at": side["last"].declared_at,
+            "percent": min(100, int(done / total * 100)) if total else None}
+
+
 def _tab_overview(request, call, actor):
     readiness = []
     for transition, label in (("DECLARE", _("Declaration")), ("GREEN_LIGHT", _("Green light")),
@@ -1039,7 +1068,12 @@ def _tab_overview(request, call, actor):
         light["can_give"] = (t.status == TaskStatus.PENDING and not t.request_type_code and not call.is_terminal_state
                              and (t.role in actor.roles or set(t.co_roles) & set(actor.roles)))
         light["can_withdraw"] = light["withdrawable"] and not call.is_terminal_state and (t.role in actor.roles or actor.has("CAP"))
+    _access, scopes = rights.access_of(actor, call)  # a partial access reads here only what its tabs give it
+    milestones = rights.visible_milestones(actor, call) if scopes is None or "jalons" in scopes else []
+    latest = sorted(milestones, key=lambda m: m.declared_at, reverse=True)[:5]
     return {
+        "latest_milestones": [{"m": m, "overall": ms_svc.overall_state(m)} for m in latest],
+        "transfer": _transfer_so_far(call, actor) if scopes is None or "mesures" in scopes else None,
         "readiness": readiness, "nor": nor, "nor_states": ms_svc.state_by_role(nor) if nor else {},
         "readiness_held": [gate for gate in readiness if not gate["ready"]],  # said under the line of the hold points (1.11)
         "green_lights": lights, "lights_given": sum(1 for light in lights if light["state"] == "GIVEN"),
@@ -2197,7 +2231,7 @@ def field_app(request, pk):
 def manifest(request):
     return JsonResponse({
         "name": "FLUXAA Port — terrain", "short_name": "FLUXAA", "start_url": "/escales/", "display": "standalone",
-        "background_color": "#F4F1EA", "theme_color": "#2A2A2A", "lang": get_language() or "fr",  # the paper of the light theme (1.11)
+        "background_color": "#EEF2F5", "theme_color": "#08121B", "lang": get_language() or "fr",  # the paper of the light theme, the frame
         "icons": [{"src": "/static/img/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}],
     }, content_type="application/manifest+json")
 

@@ -13,6 +13,7 @@ from django.template import Context, Template
 from django.utils import timezone, translation
 
 from apps.core.context_processors import THEME_COOKIE, THEMES
+from apps.planning import services as planning
 from apps.registry import views
 from apps.registry.models import Berth, PortCall
 from apps.registry.services import calls as call_svc
@@ -112,6 +113,30 @@ def test_the_plan_gives_each_row_its_height_and_a_transfer_its_share_already_liv
     assert all(r["lanes"] >= 1 and r["height"] >= 54 for r in plan["rows"])
 
 
+@pytest.mark.django_db(databases=["default", "secure"])
+def test_a_vessel_alongside_after_her_estimated_departure_still_holds_her_berth(world):
+    now = timezone.now()
+    berth = Berth.objects.filter(port=world.port, kind=Berth.Kind.JETTY).first()
+    call = make_call(world)
+    PortCall.objects.filter(pk=call.pk).update(status="IN_OPERATION", berth=berth, ata=now - timedelta(hours=50),
+                                               atb=now - timedelta(hours=48), etd=now - timedelta(hours=20))
+
+    def drawn():
+        """Her bar on the 72-hour plan, on the plan of the port, and whether an announcement is told of her."""
+        call.refresh_from_db()
+        board = next(r for r in views.build_plan(world.port, [call], now)["rows"] if r["berth"] == berth)["bars"]
+        plan = next(r for r in planning.berth_plan(world.port, now - timedelta(hours=2), now + timedelta(hours=48), world.users["CAP"])
+                    if r["berth"] == berth)["items"]
+        asked = call_svc.berth_occupation(world.port, berth, now - timedelta(minutes=30), now + timedelta(hours=12))
+        return board, plan, asked
+
+    board, plan, asked = drawn()
+    assert len(board) == 1 and board[0]["right"] == pytest.approx(16.67, abs=0.01) and board[0]["elapsed"] == 100.0  # up to now
+    assert len(plan) == 1 and plan[0]["end"] >= now and asked == [call]
+    PortCall.objects.filter(pk=call.pk).update(status="DEPARTED", atd=now - timedelta(hours=20))  # gone: the berth is free
+    assert drawn() == ([], [], [])
+
+
 # ---------------------------------------------------------------------------------------------------- words and marks
 def test_a_deadline_is_told_as_a_distance_from_now():
     now = timezone.now()
@@ -162,16 +187,20 @@ def test_the_dashboard_tells_the_port_on_one_panel_then_who_is_alongside_and_wha
                                                 t0=now - timedelta(hours=4), etd=now + timedelta(hours=30))  # half of the plan: room for its end
     login(client, world, "CAP")
     page = client.get("/").content.decode()
-    hero = page[page.index('<section class="hero on-dark"'):page.index("</section>")]
-    assert hero.count('<div class="stat">') == 1 and '<div class="stat"><b>1</b><span>Alongside / in operation</span>' in hero
-    assert hero.count('<div class="stat zero">') == 3 and 'class="plan-nowtag"' in hero and 'class="plan-fill"' in hero
+    hero = page[page.index('<section class="hero on-dark"'):page.index('aria-labelledby="g-alongside"')]
+    counted = page[page.index('<div class="statrow">'):page.index('<section class="hero on-dark"')]  # above the plan, on the head of the page
+    assert counted.count('<div class="stat ') == 4 and "<b>1</b><span>Alongside / in operation</span>" in counted
+    assert counted.count('<div class="stat zero ') == 3 and 'class="plan-nowtag"' in hero and 'class="plan-fill"' in hero
     assert f'<b>{berth.code}</b>' in hero and "estimated departure" in hero
-    card = page[page.index('aria-labelledby="g-alongside"'):page.index('aria-labelledby="g-expected"')]
+    card = page[page.index('aria-labelledby="g-alongside"'):page.index('aria-labelledby="mytasks"')]
     for expected in (call.vessel.name, call.reference, "Product tanker — Liberia", "Gasoil", "Test Agency", "Passage so far", "Open the file",
                      'class="seg wait"', 'class="seg transfer"'):
         assert expected in card, expected
     assert 'aria-labelledby="g-roads"' not in page and 'aria-labelledby="g-departed"' not in page  # empty groups are counted, not listed
     assert 'id="mytasks"' in page and 'id="kpi-title"' in page and page.count('<div class="kpi"') == 7
+    board = page[page.index('class="grid callboard"'):page.index("</table>")]  # every call on one line: hold points, next time
+    assert board.count('<tbody aria-labelledby="t-alongside"') == 1 and board.count('<i class="passed">') == 6 and "<b>ETD</b>" in board
+    assert "6 of 8 hold points passed" in board and "On time" in board
     fragment = client.get("/", headers={"HX-Request": "true"}).content.decode()
     assert "<html" not in fragment and 'class="hero on-dark"' in fragment  # the minute's refresh brings the body alone
 
@@ -181,17 +210,20 @@ def test_the_head_of_a_call_and_its_hold_points(client, world):
     call = make_call(world)
     login(client, world, "AGE")
     page = client.get(f"/escales/{call.pk}/").content.decode()
-    head = page[page.index('<div class="callhead on-dark">'):page.index('<nav class="tabs"')]
+    head = page[page.index('<div class="callhead">'):page.index('<nav class="tabs"')]
     for expected in (f'<div class="ref">{call.reference}', f'<h1 class="vessel">{call.vessel.name}</h1>', 'class="chip status st-DRAFT"',
-                     '<dl class="callfacts">', '<dt>Cargo</dt>', "Gasoil", '<dl class="anchors">'):
+                     '<dl class="callfacts">', '<dt>Cargo</dt>', "Gasoil"):
         assert expected in head, expected
+    passage = page[page.index('<section class="passage on-dark"'):page.index('<ol class="gates">')]  # its times, on their own dark panel
+    assert 'class="strip-track"' in passage and '<dl class="anchors">' in passage and passage.count("<dt>") == 6
+    assert 'class="passage' not in client.get(f"/escales/{call.pk}/?tab=taches").content.decode()  # the overview alone draws it
     gates = page[page.index('<ol class="gates">'):page.index("</ol>")]
     assert gates.count("<li ") == 8 and 'class="hold"' in gates and gates.count('class="node"') == 8
     blocked = page[page.index('<ul class="blocked">'):page.index("</ul>", page.index('<ul class="blocked">'))]
     assert blocked.count("<h3>") == gates.count('class="hold"') and "M0:02" in blocked  # what holds each gate that is held
     assert re.search(r'<span class="chip (done|pending)">\d of \d given</span>', page)
-    for path in (f"/escales/{call.pk}/formulaires/", f"/escales/{call.pk}/terrain/"):
-        assert "on-dark" in client.get(path).content.decode(), path  # the same dark head on the forms and on the field app
+    assert '<div class="callhead">' in client.get(f"/escales/{call.pk}/formulaires/").content.decode()  # the same head on the forms
+    assert "on-dark" in client.get(f"/escales/{call.pk}/terrain/").content.decode()  # the field app keeps its dark one
 
 
 @pytest.mark.django_db(databases=["default", "secure"])

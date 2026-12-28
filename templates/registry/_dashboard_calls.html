@@ -1,18 +1,24 @@
 {% load i18n fluxaa %}
-{# One group of calls of the dashboard as a card (1.11). With dated=True the day of the ETA is set in a tile and the hour beside it. #}
-<section class="card" aria-labelledby="g-{{ key }}">
-  <header><h2 id="g-{{ key }}">{{ label }} <span class="tally">{{ calls|length }}</span></h2>{% if key == "expected" %}<a class="more" href="{% url 'registry:board' %}">{% trans "Placement conference" %}{% icon "arrow" %}</a>{% endif %}</header>
-  {% if calls %}
-  <ul class="rows">
-    {% for c in calls %}
-    <li>
-      {% if dated %}<span class="datetile" aria-hidden="true"><b>{{ c.eta|date:"d" }}</b>{{ c.eta|date:"b" }}</span>{% endif %}
-      <div class="grow"><p class="name"><a href="{% url 'registry:call_detail' c.pk %}">{{ c.vessel.name }}</a></p><p class="s"><span class="code">{{ c.reference }}</span><span class="only-narrow"> — {{ c.get_requested_berth_kind_display }}{% if c.berth %} — {{ c.berth.code }}{% endif %}</span></p></div>
-      <span class="zone">{{ c.get_requested_berth_kind_display }}{% if c.berth %} — {{ c.berth.code }}{% endif %}</span>
-      <span class="state"><span class="chip status st-{{ c.status }}">{{ c.get_status_display }}</span>{% if c.escalated %} <span class="chip escalated">{% trans "Escalated" %}</span>{% endif %}</span>
-      <div class="when">{% if c.atd %}<time>{{ c.atd|date:"d/m H:i" }}</time><span>ATD</span>{% elif c.atb %}<time>{{ c.atb|date:"d/m H:i" }}</time><span>ATB</span>{% elif c.ata %}<time>{{ c.ata|date:"d/m H:i" }}</time><span>ATA</span>{% elif dated %}<time datetime="{{ c.eta|date:'c' }}">{{ c.eta|date:"H:i" }}</time><span{% if c.eta|is_past:now %} class="overdue"{% endif %}>{{ c.eta|until:now }}</span>{% else %}<time>{{ c.eta|date:"d/m H:i" }}</time><span>ETA</span>{% endif %}</div>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}<p class="empty">{% trans "None." %}</p>{% endif %}
+{# Every call of the moment, one line each: where it stands on its eight hold points, its next time and how that time is kept. A group without a call is counted in the head of the page, not listed here. #}
+<section class="card" aria-labelledby="g-current">
+  <header><h2 id="g-current"><span class="tile" aria-hidden="true">{% icon "anchor" %}</span>{% trans "Current calls" %}</h2><a class="more" href="{% url 'registry:board' %}">{% trans "Placement conference" %}{% icon "arrow" %}</a></header>
+  <div class="tablewrap">
+  <table class="grid callboard">
+    <thead><tr><th scope="col">{% trans "Vessel" %}</th><th scope="col">{% trans "Berth" %}</th><th scope="col">{% trans "Hold points" %}</th><th scope="col">{% trans "Next time" %}</th><th scope="col">{% trans "Situation" %}</th></tr></thead>
+    {% for key, label, calls in groups %}{% if calls %}
+    <tbody aria-labelledby="{% if key == 'alongside' %}t{% else %}g{% endif %}-{{ key }}">
+      <tr class="group"><th scope="rowgroup" colspan="5" id="{% if key == 'alongside' %}t{% else %}g{% endif %}-{{ key }}">{{ label }} <span class="tally">{{ calls|length }}</span></th></tr>
+      {% for c in calls %}
+      <tr>
+        <td><a class="name" href="{% url 'registry:call_detail' c.pk %}">{{ c.vessel.name }}</a><span class="code">{{ c.reference }}</span></td>
+        <td>{% if c.berth %}<span class="num">{{ c.berth.code }}</span>{% else %}{{ c.get_requested_berth_kind_display }}{% endif %}</td>
+        <td><span class="steps" role="img" aria-label="{% blocktrans with n=c.gates_passed %}{{ n }} of 8 hold points passed{% endblocktrans %}">{% for step in c.gates %}<i class="{{ step }}"></i>{% endfor %}</span><span class="small">{{ c.get_status_display }}</span></td>
+        <td>{% if c.next_at %}<span class="nexttime"><b>{{ c.next_label }}</b> <time datetime="{{ c.next_at|date:'c' }}">{{ c.next_at|date:"d/m H:i" }}</time></span>{% if c.next_estimate %}<span class="small">{{ c.next_at|until:now }}</span>{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if c.escalated %}<span class="chip escalated">{% trans "Escalated" %}</span>{% elif c.next_estimate and c.next_at|is_past:now %}<span class="chip late">{% trans "Late" %}</span>{% elif c.next_estimate %}<span class="chip done">{% trans "On time" %}</span>{% else %}<span class="chip status st-{{ c.status }}">{{ c.get_status_display }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endif %}{% endfor %}
+  </table>
+  </div>
 </section>

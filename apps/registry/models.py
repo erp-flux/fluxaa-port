@@ -970,6 +970,17 @@ class PortCall(NoDeleteModel):
                 raise ImmutableRecordError("A call reference is immutable.")
         super().save(*args, **kwargs)
 
+    def berth_held_until(self, start, now=None):
+        """When the berth is free again: the departure, or its estimate. A vessel still alongside after her estimated
+        departure holds the berth at least until now — the estimate is wrong, not the vessel. The planning of the port,
+        the 72-hour plan and the check of an announcement all read this one rule."""
+        if self.atd:
+            return self.atd
+        end = self.etd or (start + timedelta(hours=36) if start else None)
+        if end and self.status in (CallStatus.AT_BERTH, CallStatus.IN_OPERATION, CallStatus.OPS_COMPLETE):
+            end = max(end, now or timezone.now())
+        return end
+
     def anchor_time(self, anchor: str):
         """Actual time when known, otherwise the best estimate."""
         if anchor == Anchor.NOM:

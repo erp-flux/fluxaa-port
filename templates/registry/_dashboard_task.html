@@ -1,0 +1,5 @@
+{% load i18n fluxaa %}{% with parts=t.title|title_parts late=t.due_at|is_past:now %}<li>
+  <span class="urg{% if late %} overdue{% endif %}" aria-hidden="true">{% if late %}{% icon "alert" %}{% else %}{% icon "clock" %}{% endif %}</span>
+  <div class="grow"><p class="t"><a href="{% url 'registry:call_detail' t.call.pk %}?tab=taches" title="{{ t.title }}">{{ parts.0 }}</a></p><p class="s"><span class="code">{{ t.code }}</span> {{ t.call.vessel.name }} <span class="role" title="{{ t.role|role_name }}">{{ t.role }}</span>{% if t.is_blocking %} <span class="chip blocking">{% trans "Blocking" %}</span>{% endif %}{% if t.alert_level != "NONE" %} <span class="chip {{ t.alert_level|alert_class }}">{{ t.alert_level|alert_label }}</span>{% endif %}</p></div>
+  <div class="when"><time>{{ t.due_at|date:"d/m H:i" }}</time><span{% if late %} class="overdue"{% endif %}>{{ t.due_at|until:now }}</span></div>
+</li>{% endwith %}

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{% static 'css/fluxaa.css' %}">
 <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="{% if THEME == 'dark' %}#151515{% else %}#F4F1EA{% endif %}">
+<meta name="theme-color" content="#08121B">
 <script src="{% static 'vendor/htmx-2.0.11.min.js' %}" defer></script>
 <script src="{% static 'js/app.js' %}" defer></script>
 {% block head %}{% endblock %}
@@ -17,7 +17,7 @@
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="{% if user.is_authenticated %}{% url 'registry:dashboard' %}{% else %}/{% endif %}">
-      <span class="brand-mark" aria-hidden="true"></span>FLUXAA <small>Port</small>
+      <span class="brand-mark">{% icon "mark" %}</span><span class="brand-name">FLUXAA <small>Port</small></span>
     </a>
     {% if user.is_authenticated %}
     {# on a narrow screen the menu folds behind one button (CSS only): the bar keeps one line instead of six #}
@@ -98,8 +98,14 @@
 <div class="page">
 {% if user.is_authenticated %}
 <div class="toolbar">
+  {% crumbs as trail %}<ul class="crumbs" aria-label="{% trans 'You are here' %}">{% for step in trail %}<li>{% if step.url and not forloop.last %}<a href="{{ step.url }}">{{ step.label }}</a>{% else %}<span{% if forloop.last %} aria-current="location"{% endif %}>{{ step.label }}</span>{% endif %}</li>{% endfor %}</ul>
+  <form method="post" action="{% url 'core:language' %}" class="langswitch" aria-label="{% trans 'Language' %}">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button name="language" value="fr" aria-pressed="{% if LANGUAGE_CODE == 'fr' %}true{% else %}false{% endif %}" lang="fr">FR</button>
+    <button name="language" value="en" aria-pressed="{% if LANGUAGE_CODE == 'en' %}true{% else %}false{% endif %}" lang="en">EN</button>
+  </form>
   <a class="toolbell" href="{% url 'registry:notifications' %}" aria-label="{% trans 'Notifications' %}{% if UNREAD_NOTIFICATIONS %} ({{ UNREAD_NOTIFICATIONS }}){% endif %}">{% icon "bell" %}{% if UNREAD_NOTIFICATIONS %}<b>{{ UNREAD_NOTIFICATIONS }}</b>{% endif %}</a>
-  <a class="userchip" href="{% url 'core:profile' %}" title="{{ user.full_name }} — {{ user.email }}"><span class="avatar" aria-hidden="true">{{ user.full_name|default:user.email|initials }}</span><span class="userchip-text"><b>{{ user.full_name|default:user.email }}</b>{% if user.organization_id %}<small>{{ user.organization.name }}</small>{% endif %}</span>{% for r in USER_ROLES %}<span class="role" title="{{ r|role_name }}">{{ r }}</span>{% endfor %}</a>
+  <a class="userchip" href="{% url 'core:profile' %}" title="{{ user.full_name }} — {{ user.email }}"><span class="avatar" aria-hidden="true">{{ user.full_name|default:user.email|initials }}</span><span class="userchip-text"><b>{{ user.full_name|default:user.email }}</b><small>{% for r in USER_ROLES %}<span class="role" title="{{ r|role_name }}">{{ r }}</span> {% endfor %}{% if user.organization_id %}· {{ user.organization.name }}{% endif %}</small></span></a>
 </div>
 {% endif %}
 <main id="main">

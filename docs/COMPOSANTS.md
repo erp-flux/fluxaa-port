@@ -17,7 +17,7 @@ Déclaration exigée par FLX-CDC-001 §9 : composants libres utilisés et leurs 
 | pyais | décodage des trames AIS (NMEA) d'un récepteur local, commande `ais_listen` | MIT |
 | websockets | abonnement au flux aisstream.io, commande `ais_listen` | BSD-3-Clause |
 | HTMX 2.0.11 (`static/vendor`) | rafraîchissement partiel des écrans | Zero-Clause BSD (0BSD, fichier de licence joint) |
-| Poppins, IBM Plex Mono (`static/fonts`) | polices de l'interface, auto-hébergées | SIL Open Font License 1.1 (fichiers de licence joints) |
+| Inter, Space Grotesk, IBM Plex Mono (`static/fonts`) | polices de l'interface, auto-hébergées | SIL Open Font License 1.1 (fichiers de licence joints) |
 | PostgreSQL 16 | base de données (image Docker) | PostgreSQL License |
 | Caddy | frontal HTTPS (image Docker) | Apache-2.0 |
 | pytest, pytest-django | tests (développement uniquement) | MIT, BSD-3-Clause |

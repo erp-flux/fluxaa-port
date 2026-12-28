@@ -1,16 +1,26 @@
 {% load l10n i18n tz fluxaa %}
-{# 1.11 — the situation of the port on a dark panel (clock, counters, 72-hour plan), then the cards: who is alongside, who is expected, what waits for the reader, the indicators. #}
-<section class="hero on-dark" aria-labelledby="plan-title">
-  {% include "registry/_chartbg.html" %}
-  <div class="hero-in">
-    <div class="statrow" aria-label="{% trans 'Situation of the port' %}">
-      <div class="nowbox"><time datetime="{{ now|date:'c' }}">{{ now|date:"H:i" }}</time>
-        <span>{% blocktrans with day=now|date:"l j F Y" port=PORT.name %}{{ day }}, port time ({{ port }}){% endblocktrans %}</span></div>
-      {% for key, label, calls in groups %}<div class="stat{% if not calls %} zero{% endif %}"><b>{{ calls|length }}</b><span>{{ label }}</span></div>{% endfor %}
+{# The design of December 2026: the head of the page (port time, counters), the 72-hour plan on its dark panel, then the cards — who is alongside and what waits for the reader, every call with its next time, the indicators. #}
+<section class="card dashhead" aria-label="{% trans 'Situation of the port' %}">
+  <div class="dashtop">
+    <h1>{% trans "Dashboard" %}</h1>
+    <div class="nowbox"><div><b>{{ PORT.name }}</b><span class="num">{{ PORT.timezone }}</span></div>
+      <div><time datetime="{{ now|date:'c' }}">{{ now|date:"H:i" }}</time><span>{{ now|date:"D j b Y" }}</span></div></div>
+    <div class="actions">
+      {% if IS_WATCH %}<a class="btn secondary" href="{% url 'planning:watch' %}">{% trans "Watch log" %}</a>{% endif %}
+      <a class="btn{% if "AGE" in USER_ROLES %} secondary{% endif %}" href="{% url 'registry:call_list' %}">{% trans "All calls" %}</a>
+      {% if "AGE" in USER_ROLES %}<a class="btn cta" href="{% url 'registry:call_create' %}">{% trans "Announce a call" %}</a>{% endif %}
     </div>
+  </div>
+  <div class="statrow">
+    {% for key, label, calls in groups %}<div class="stat{% if not calls %} zero{% endif %} is-{{ key }}"><span class="tile" aria-hidden="true">{% if key == "expected" %}{% icon "clock" %}{% elif key == "roads" %}{% icon "port" %}{% elif key == "alongside" %}{% icon "ship" %}{% else %}{% icon "check" %}{% endif %}</span><div><b>{{ calls|length }}</b><span>{{ label }}</span></div></div>{% endfor %}
+  </div>
+</section>
+
+<section class="hero on-dark" aria-labelledby="plan-title">
+  <div class="hero-in">
     <div class="planhead">
       <h2 id="plan-title">{% trans "Berth plan — 72 hours" %}</h2>
-      <p class="plankey"><span><i class="lg-real"></i>{% trans "Actual" %}</span><span><i class="lg-est"></i>{% trans "Estimated" %}</span><span><i class="lg-live"></i>{% trans "Transfer under way" %}</span><span><span class="livedot"></span>{% trans "Refreshed every minute" %}</span></p>
+      <p class="plankey"><span><i class="lg-real"></i>{% trans "Actual" %}</span><span><i class="lg-est"></i>{% trans "Estimated" %}</span><span><i class="lg-live"></i>{% trans "Transfer under way" %}</span><span><i class="lg-wait"></i>{% trans "waiting in the roads" %}</span></p>
     </div>
     <div class="plan" role="table" aria-label="{% trans 'Berth plan' %}">
       <div class="plan-head" role="row"><div class="plan-label" role="columnheader">{% trans "Berth / area" %}</div>
@@ -21,8 +31,8 @@
         <div class="plan-lane" role="cell">
           <span class="plan-now" style="left:{{ plan.now|unlocalize }}%" aria-hidden="true"></span>
           {% for bar in row.bars %}
-          <a class="plan-bar {% if bar.op %}op{% elif not bar.estimate %}actual{% endif %}{% if bar.late %} late{% endif %}{% if bar.note %} short{% endif %}"
-             style="left:{{ bar.left|unlocalize }}%;width:{{ bar.width|unlocalize }}%;top:{{ bar.top }}px{% if bar.waiting %};border-style:dashed{% endif %}"
+          <a class="plan-bar {% if bar.waiting %}waiting{% elif bar.op %}op{% elif not bar.estimate %}actual{% endif %}{% if bar.late %} late{% endif %}{% if bar.note %} short{% endif %}"
+             style="left:{{ bar.left|unlocalize }}%;width:{{ bar.width|unlocalize }}%;top:{{ bar.top }}px"
              href="{% url 'registry:call_detail' bar.call.pk %}"{% if bar.note %} aria-label="{{ bar.call.vessel.name }}"{% endif %}
              title="{{ bar.call.vessel.name }} — {{ bar.call.get_status_display }}{% if bar.waiting %} ({% trans 'waiting in the roads' %}){% endif %}">
             {% if bar.op %}<i class="plan-fill" style="width:{{ bar.elapsed|unlocalize }}%"></i>{% endif %}{% if not bar.note %}<span>{{ bar.call.vessel.name }}{% if bar.late %} ▲{% endif %}</span>{% if bar.op and bar.call.etd and bar.width >= 34 %}<span class="plan-end">{% trans "estimated departure" %} <time>{{ bar.call.etd|date:"d/m H:i" }}</time></span>{% endif %}{% endif %}</a>
@@ -35,70 +45,64 @@
   </div>
 </section>
 
-{% for key, label, calls in groups %}{% if key == "alongside" %}
 <div class="dash-cols">
-  <div>
-    <section class="card" aria-labelledby="g-{{ key }}">
-      <header><h2 id="g-{{ key }}">{{ label }} <span class="tally">{{ calls|length }}</span></h2></header>
-      {% for c in calls %}
-      <div class="card-body vcard">
-        <div class="vhead">
-          <span class="vglyph" aria-hidden="true">{% icon "vessel" %}</span>
-          <div><a href="{% url 'registry:call_detail' c.pk %}">{{ c.vessel.name }}</a><span class="code">{{ c.reference }}</span></div>
-          <span class="chip status st-{{ c.status }}">{{ c.get_status_display }}</span>{% if c.escalated %} <span class="chip escalated">{% trans "Escalated" %}</span>{% endif %}
-        </div>
-        <dl class="kvs">
-          <div><dt>{% trans "Vessel" %}</dt><dd>{{ c.vessel.vessel_type|default:c.vessel.get_vessel_kind_display }}{% if c.vessel.flag %} — {{ c.vessel.flag }}{% endif %}</dd></div>
-          <div><dt>{% trans "Cargo" %}</dt><dd>{% if c.product %}{{ c.product }}{% if c.quantity %} — <span class="num">{{ c.quantity|floatformat:"-3g" }}</span> {{ c.get_quantity_unit_display }}{% endif %}{% else %}{{ c.get_cargo_kind_display }}{% endif %}</dd></div>
-          <div><dt>{% trans "Berth" %}</dt><dd>{% if c.berth %}<b>{{ c.berth.code }}</b> {{ c.berth.name }}{% else %}{{ c.get_requested_berth_kind_display }}{% endif %}</dd></div>
-          <div><dt>{% trans "Agency" %}</dt><dd>{{ c.agency }}</dd></div>
-          <div><dt>{% trans "Arrival" %} (ATA)</dt><dd>{% if c.ata %}<time>{{ c.ata|date:"d/m H:i" }}</time>{% else %}—{% endif %}</dd></div>
-          <div><dt>{% trans "All fast" %} (ATB)</dt><dd>{% if c.atb %}<time>{{ c.atb|date:"d/m H:i" }}</time>{% else %}—{% endif %}</dd></div>
-          <div><dt>{% trans "Start of transfer" %} (T0)</dt><dd>{% if c.t0 %}<time>{{ c.t0|date:"d/m H:i" }}</time>{% else %}—{% endif %}</dd></div>
-          <div><dt>{% if c.t1 %}{% trans "End of transfer" %} (T1){% else %}{% trans "Estimated departure" %} (ETD){% endif %}</dt><dd>{% if c.t1 %}<time>{{ c.t1|date:"d/m H:i" }}</time>{% elif c.etd %}<time>{{ c.etd|date:"d/m H:i" }}</time> <span class="small muted">{{ c.etd|until:now }}</span>{% else %}—{% endif %}</dd></div>
-        </dl>
-        {% if c.strip %}
-        <div>
-          <div class="phase-head"><span>{% trans "Passage so far" %}</span><span><time>{{ c.strip.start|date:"d/m H:i" }}</time> → <time>{{ c.strip.end|date:"d/m H:i" }}</time></span></div>
-          <div class="phase" role="img" aria-label="{% for s in c.strip.segments %}{% if s.kind != 'future' %}{{ s.label }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}">{% for s in c.strip.segments %}<i class="seg {{ s.kind }}" style="left:{{ s.left|unlocalize }}%;width:{{ s.width|unlocalize }}%" title="{{ s.label }}"></i>{% endfor %}</div>
-          <p class="strip-legend" aria-hidden="true"><span><i class="seg wait"></i>{% trans "waiting" %}</span><span><i class="seg alongside"></i>{% trans "alongside" %}</span><span><i class="seg transfer"></i>{% trans "transfer" %}</span><span><i class="seg stop"></i>{% trans "interruption" %}</span></p>
-        </div>
-        {% endif %}
-        <p class="vfoot"><a class="more" href="{% url 'registry:call_detail' c.pk %}">{% trans "Open the file" %}{% icon "arrow" %}</a></p>
+<div>
+{% for key, label, calls in groups %}{% if key == "alongside" %}
+  <section class="card" aria-labelledby="g-{{ key }}">
+    <header><h2 id="g-{{ key }}"><span class="tile" aria-hidden="true">{% icon "ship" %}</span>{{ label }}</h2><span class="tally">{{ calls|length }}</span></header>
+    {% for c in calls %}
+    <div class="card-body vcard">
+      <div class="vhead">
+        <div><a href="{% url 'registry:call_detail' c.pk %}">{{ c.vessel.name }}</a><span class="code">{{ c.reference }}</span></div>
+        <span class="chip status st-{{ c.status }}">{{ c.get_status_display }}</span>{% if c.escalated %} <span class="chip escalated">{% trans "Escalated" %}</span>{% endif %}
       </div>
-      {% empty %}<p class="empty">{% trans "No vessel alongside." %}</p>{% endfor %}
-    </section>
-    {% for key2, label2, calls2 in groups %}{% if key2 == "roads" and calls2 %}{% include "registry/_dashboard_calls.html" with key=key2 label=label2 calls=calls2 %}{% endif %}{% endfor %}
-  </div>
-  <div>
-    {% for key2, label2, calls2 in groups %}{% if key2 == "expected" %}{% include "registry/_dashboard_calls.html" with key=key2 label=label2 calls=calls2 dated=True %}{% endif %}{% endfor %}
-    {% for key2, label2, calls2 in groups %}{% if key2 == "departed" and calls2 %}{% include "registry/_dashboard_calls.html" with key=key2 label=label2 calls=calls2 %}{% endif %}{% endfor %}
-  </div>
-</div>
-{% endif %}{% endfor %}
-
-<div class="dash-cols wide-first">
-  <section class="card" aria-labelledby="mytasks">
-    <header><h2 id="mytasks">{% trans "Your next tasks" %}{% if tasks_late %} <span class="chip late">{% blocktrans count n=tasks_late %}{{ n }} overdue{% plural %}{{ n }} overdue{% endblocktrans %}</span>{% endif %}</h2>
-      {% if draft_count %}<a class="more" href="{% url 'registry:call_list' %}">{% blocktrans count n=draft_count %}{{ n }} draft call not yet declared{% plural %}{{ n }} draft calls not yet declared{% endblocktrans %}{% icon "arrow" %}</a>{% endif %}</header>
-    {% if my_tasks %}
-    <ul class="rows tasks">
-      {% for t in my_tasks %}{% with parts=t.title|title_parts late=t.due_at|is_past:now %}
-      <li>
-        <span class="urg{% if late %} overdue{% endif %}" aria-hidden="true">{% if late %}{% icon "alert" %}{% else %}{% icon "clock" %}{% endif %}</span>
-        <div class="vcol"><a href="{% url 'registry:call_detail' t.call.pk %}?tab=taches">{{ t.call.vessel.name }}</a><span class="code">{{ t.code }}</span> <span class="role">{{ t.role }}</span></div>
-        <div class="grow"><p class="t">{{ parts.0 }}{% if t.is_blocking %} <span class="chip blocking">{% trans "Blocking" %}</span>{% endif %}{% if t.alert_level != "NONE" %} <span class="chip {{ t.alert_level|alert_class }}">{{ t.alert_level|alert_label }}</span>{% endif %}</p>{% if parts.1 %}<p class="s">{{ parts.1 }}</p>{% endif %}</div>
-        <div class="when"><time>{{ t.due_at|date:"d/m H:i" }}</time><span{% if late %} class="overdue"{% endif %}>{{ t.due_at|until:now }}</span></div>
-      </li>
-      {% endwith %}{% endfor %}
-    </ul>
-    {% else %}<p class="empty">{% trans "Nothing is waiting for your roles." %}</p>{% endif %}
+      <dl class="kvs">
+        <div><dt>{% trans "Vessel" %}</dt><dd>{{ c.vessel.vessel_type|default:c.vessel.get_vessel_kind_display }}{% if c.vessel.flag %} — {{ c.vessel.flag }}{% endif %}</dd></div>
+        <div><dt>{% trans "Cargo" %}</dt><dd>{% if c.product %}{{ c.product }}{% if c.quantity %} — <span class="num">{{ c.quantity|floatformat:"-3g" }}</span> {{ c.get_quantity_unit_display }}{% endif %}{% else %}{{ c.get_cargo_kind_display }}{% endif %}</dd></div>
+        <div><dt>{% trans "Berth" %}</dt><dd>{% if c.berth %}<b>{{ c.berth.code }}</b> {{ c.berth.name }}{% else %}{{ c.get_requested_berth_kind_display }}{% endif %}</dd></div>
+        <div><dt>{% trans "Agency" %}</dt><dd>{{ c.agency }}</dd></div>
+        <div><dt>{% trans "Arrival" %} (ATA)</dt><dd>{% if c.ata %}<time>{{ c.ata|date:"d/m H:i" }}</time>{% else %}—{% endif %}</dd></div>
+        <div><dt>{% trans "All fast" %} (ATB)</dt><dd>{% if c.atb %}<time>{{ c.atb|date:"d/m H:i" }}</time>{% else %}—{% endif %}</dd></div>
+        <div><dt>{% trans "Start of transfer" %} (T0)</dt><dd>{% if c.t0 %}<time>{{ c.t0|date:"d/m H:i" }}</time>{% else %}—{% endif %}</dd></div>
+        <div><dt>{% if c.t1 %}{% trans "End of transfer" %} (T1){% else %}{% trans "Estimated departure" %} (ETD){% endif %}</dt><dd>{% if c.t1 %}<time>{{ c.t1|date:"d/m H:i" }}</time>{% elif c.etd %}<time>{{ c.etd|date:"d/m H:i" }}</time> <span class="small muted">{{ c.etd|until:now }}</span>{% else %}—{% endif %}</dd></div>
+      </dl>
+      {% if c.strip %}
+      <div>
+        <div class="phase-head"><span>{% trans "Passage so far" %}</span><span><time>{{ c.strip.start|date:"d/m H:i" }}</time> → <time>{{ c.strip.end|date:"d/m H:i" }}</time></span></div>
+        <div class="phase" role="img" aria-label="{% for s in c.strip.segments %}{% if s.kind != 'future' %}{{ s.label }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}">{% for s in c.strip.segments %}<i class="seg {{ s.kind }}" style="left:{{ s.left|unlocalize }}%;width:{{ s.width|unlocalize }}%" title="{{ s.label }}"></i>{% endfor %}</div>
+        <p class="strip-legend" aria-hidden="true"><span><i class="seg wait"></i>{% trans "waiting" %}</span><span><i class="seg alongside"></i>{% trans "alongside" %}</span><span><i class="seg transfer"></i>{% trans "transfer" %}</span><span><i class="seg stop"></i>{% trans "interruption" %}</span></p>
+      </div>
+      {% endif %}
+      <p class="vfoot"><a class="more" href="{% url 'registry:call_detail' c.pk %}">{% trans "Open the file" %}{% icon "arrow" %}</a></p>
+    </div>
+    {% empty %}<p class="empty">{% trans "No vessel alongside." %}</p>{% endfor %}
   </section>
-
+{% endif %}{% endfor %}
   <section class="card" aria-labelledby="kpi-title">
-    <header><h2 id="kpi-title">{% trans "Indicators" %}</h2><p>{% blocktrans with d=kpis.period_days %}last {{ d }} days{% endblocktrans %}</p></header>
+    <header><h2 id="kpi-title"><span class="tile" aria-hidden="true">{% icon "report" %}</span>{% trans "Indicators" %}</h2><p>{% blocktrans with d=kpis.period_days %}last {{ d }} days{% endblocktrans %}</p></header>
     <div class="kpis">
       {% for k in kpis.kpis %}{% if LANGUAGE_CODE == 'en' %}{% include "registry/_dashboard_kpi.html" with parts=k.label_en|unit_parts %}{% else %}{% include "registry/_dashboard_kpi.html" with parts=k.label_fr|unit_parts %}{% endif %}{% endfor %}
     </div>
   </section>
 </div>
+
+  <section class="card" aria-labelledby="mytasks">
+    <header><h2 id="mytasks"><span class="tile" aria-hidden="true">{% icon "check" %}</span>{% trans "Your next tasks" %}</h2>{% if tasks_late %}<span class="chip late">{% blocktrans count n=tasks_late %}{{ n }} overdue{% plural %}{{ n }} overdue{% endblocktrans %}</span>{% elif my_tasks %}<span class="tally">{{ my_tasks|length }}</span>{% endif %}</header>
+    {% if my_tasks %}
+    {% with first=my_tasks.0 %}{% if first.due_at|is_past:now %}
+    <div class="duty">
+      <p class="duty-top"><span class="chip {% if first.alert_level == "ESCALATED" %}escalated{% else %}late{% endif %}">{{ first.code }} — {{ first.due_at|until:now }}</span><span class="code">{{ first.call.reference }}</span></p>
+      <h3>{{ first.title }}</h3>
+      <p>{{ first.call.vessel.name }} — <time>{{ first.due_at|date:"d/m H:i" }}</time> <span class="role" title="{{ first.role|role_name }}">{{ first.role }}</span>{% if first.is_blocking %} <span class="chip blocking">{% trans "Blocking" %}</span>{% endif %}</p>
+      <div class="actions"><a class="btn" href="{% url 'registry:call_detail' first.call.pk %}?tab=taches">{% trans "Open the task" %}</a><a class="btn secondary" href="{% url 'registry:call_detail' first.call.pk %}">{% trans "Open the call" %}</a></div>
+    </div>
+    {% endif %}{% endwith %}
+    <ul class="rows tasks">{% for t in my_tasks|slice:":6" %}{% if not forloop.first or not t.due_at|is_past:now %}{% include "registry/_dashboard_task.html" %}{% endif %}{% endfor %}</ul>
+    {% if my_tasks|length > 6 %}<details class="rows-more"><summary>{% blocktrans count n=my_tasks|slice:"6:"|length %}{{ n }} more task{% plural %}{{ n }} more tasks{% endblocktrans %}</summary>
+      <ul class="rows tasks">{% for t in my_tasks|slice:"6:" %}{% include "registry/_dashboard_task.html" %}{% endfor %}</ul></details>{% endif %}
+    {% else %}<p class="empty">{% trans "Nothing is waiting for your roles." %}</p>{% endif %}
+    {% if draft_count %}<p class="card-foot"><a class="more" href="{% url 'registry:call_list' %}">{% blocktrans count n=draft_count %}{{ n }} draft call not yet declared{% plural %}{{ n }} draft calls not yet declared{% endblocktrans %}{% icon "arrow" %}</a></p>{% endif %}
+  </section>
+</div>
+
+{% include "registry/_dashboard_calls.html" %}

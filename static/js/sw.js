@@ -8,20 +8,23 @@
  * Bump CACHE to publish a new shell; activate deletes the caches of previous versions. */
 "use strict";
 
-var CACHE = "fluxaa-field-v2";  // v2 with the 1.11 interface: the shell of 1.10 and its stylesheet are dropped at activation
+var CACHE = "fluxaa-field-v3";  // v3 with the design of December 2026: the previous shell is dropped at activation
 var CACHE_PREFIX = "fluxaa-field-";
 var SHELL = [
   "/static/css/fluxaa.css",
   "/static/js/app.js",
   "/static/js/field.js",
   "/static/vendor/htmx-2.0.11.min.js",
-  "/static/fonts/poppins-latin-400-normal.woff2",
-  "/static/fonts/poppins-latin-500-normal.woff2",
-  "/static/fonts/poppins-latin-600-normal.woff2",
-  "/static/fonts/poppins-latin-700-normal.woff2",
-  "/static/fonts/poppins-latin-ext-400-normal.woff2",
-  "/static/fonts/poppins-latin-ext-500-normal.woff2",
-  "/static/fonts/poppins-latin-ext-600-normal.woff2",
+  "/static/fonts/inter-latin-400-normal.woff2",
+  "/static/fonts/inter-latin-500-normal.woff2",
+  "/static/fonts/inter-latin-600-normal.woff2",
+  "/static/fonts/inter-latin-700-normal.woff2",
+  "/static/fonts/inter-latin-ext-400-normal.woff2",
+  "/static/fonts/inter-latin-ext-500-normal.woff2",
+  "/static/fonts/inter-latin-ext-600-normal.woff2",
+  "/static/fonts/inter-latin-ext-700-normal.woff2",
+  "/static/fonts/space-grotesk-latin-variable.woff2",
+  "/static/fonts/space-grotesk-latin-ext-variable.woff2",
   "/static/fonts/ibm-plex-mono-latin-400-normal.woff2",
   "/static/fonts/ibm-plex-mono-latin-500-normal.woff2",
   "/static/img/favicon.svg"

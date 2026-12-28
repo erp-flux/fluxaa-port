@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load i18n fluxaa %}
 {% block title %}{% trans "Forms" %} — {{ call.reference }}{% endblock %}
 {% block content %}
-<div class="callhead on-dark">
+<div class="callhead">
   <div class="top">
     <div>
       <div class="ref"><a href="{% url 'registry:call_detail' call.pk %}">{{ call.reference }}</a>{% if call.voyage_number %} — voy. {{ call.voyage_number }}{% endif %}</div>

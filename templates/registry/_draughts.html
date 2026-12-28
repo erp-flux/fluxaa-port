@@ -1,9 +1,9 @@
-{% load i18n %}{% comment %}
+{% load i18n fluxaa %}{% comment %}
 Draughts of the three phases (v1.7, EXG-R-12). Context: draughts (summary_for), draught_conditions, call, can_act_here.
 The displacement and the cargo cross-check are given only to the readers who see the quantity of the call.
 {% endcomment %}
 <section class="section" aria-labelledby="draught-title" id="tirants-d-eau">
-  <div class="section-head"><h2 id="draught-title">{% trans "Draughts" %}</h2></div>
+  <div class="section-head"><h2 id="draught-title"><span class="tile" aria-hidden="true">{% icon "anchor" %}</span>{% trans "Draughts" %}</h2></div>
   {% if draughts.current %}
   <div class="tablewrap"><table class="grid">
     <thead><tr><th>{% trans "Phase" %}</th><th>{% trans "Fwd" %} (m)</th><th>{% trans "Aft" %} (m)</th>{% if draughts.full %}<th>{% trans "Midship" %} (m)</th>{% endif %}<th>{% trans "Mean" %} (m)</th><th>{% trans "Trim" %} (m)</th>{% if draughts.full %}<th>{% trans "Displacement" %} (t)</th>{% endif %}<th>{% trans "Water" %}</th><th>{% trans "Source" %}</th></tr></thead>
