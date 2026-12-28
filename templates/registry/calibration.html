@@ -2,7 +2,7 @@
 {% block title %}{% trans "Calibration" %}{% endblock %}
 {% block content %}
 <div class="section-head"><div><h1>{% trans "Calibration of alerts and deadlines" %}</h1>
-  <p class="muted" style="max-width:76ch">{% blocktrans with n=data.calls d=days %}{{ n }} declared calls over the last {{ d }} days. These figures tell the port administrator which templates, delays and thresholds generate noise or delays — they judge the settings, never the people.{% endblocktrans %}</p></div>
+  <p class="muted" style="max-width:76ch">{% blocktrans with n=data.calls d=days %}{{ n }} declared calls over the last {{ d }} days.{% endblocktrans %}</p></div>
   <form method="get" class="actions"><label for="days" class="sr-only">{% trans "Period" %}</label>
     <select id="days" name="days" data-autosubmit>
       <option value="30" {% if days == 30 %}selected{% endif %}>{% trans "30 days" %}</option><option value="90" {% if days == 90 %}selected{% endif %}>{% trans "90 days" %}</option>

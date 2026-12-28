@@ -36,7 +36,7 @@
   </form>
   {% if assistant %}<details class="action" style="margin-top:12px"><summary>{% trans "Read my clauses with the assistant" %}</summary><div><form method="post" class="form" style="max-width:none">{% csrf_token %}<input type="hidden" name="do" value="clauses">
     <label for="cl">{% trans "Laytime and demurrage clauses of the charter-party" %}</label><textarea id="cl" name="clauses" rows="6" required maxlength="6000"></textarea>
-    <p class="small muted">{% trans "Only the text you paste is sent to the assistant, to fill the form above. You check every figure." %}</p>
+    <p class="small muted">{% trans "Only the text you paste is sent to the assistant." %}</p>
     <button class="btn secondary">{% trans "Read the clauses" %}</button></form></div></details>{% endif %}
 </section>
 
@@ -56,8 +56,8 @@
 </section>{% endif %}
 
 {% if result or proposals %}<section class="section"><h2>{% trans "Propose the statement to the other party" %}</h2>
-  {% if result %}{% if frozen %}<p class="small muted">{% trans "This call is closed: it receives no more documents. The statement can still be printed, above; it is then exchanged outside the platform." %}</p>
-  {% elif result.running %}<p class="small muted">{% trans "A statement is proposed once the transfer is ended: until then the laytime is still running." %}</p>
+  {% if result %}{% if frozen %}<p class="small muted">{% trans "This call is closed: it receives no more documents." %}</p>
+  {% elif result.running %}<p class="small muted">{% trans "The laytime is still running." %}</p>
   {% else %}<form method="post" class="inline-form" data-confirm="{% blocktrans with other=other_party %}Propose this statement to {{ other }}? It is filed under the documents of the call.{% endblocktrans %}">{% csrf_token %}
     {% for key, value in params.items %}{% if value is True %}<input type="hidden" name="{{ key }}" value="1">{% elif value is not False and value is not None %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
     <input type="hidden" name="counts" value="1"><button class="btn" name="do" value="propose">{% blocktrans with other=other_party %}Propose this statement to {{ other }}{% endblocktrans %}</button></form>{% endif %}{% endif %}

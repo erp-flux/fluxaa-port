@@ -14,7 +14,7 @@
   {% endfor %}
 </ul>
 {% else %}
-<section class="section"><p class="muted">{% trans "The port has not opened a report to your role yet. The port administrator decides who reads each report (Settings › Report access)." %}</p></section>
+<section class="section"><p class="muted">{% trans "The port has not opened a report to your role yet." %}</p></section>
 {% endif %}
 
 <section class="section">
@@ -23,6 +23,6 @@
   <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Reference" %}</th><th>{% trans "Report" context "paper" %}</th><th>{% trans "Selection" %}</th><th>{% trans "Kept on" %}</th><th>{% trans "By" %}</th></tr></thead>
   {% for r in runs %}<tr><td><a class="code" href="{% url 'reporting:run' r.reference %}">{{ r.reference }}</a></td><td>{{ r.title }}{% if r.scheduled %} <span class="chip pending">{% trans "scheduled" %}</span>{% endif %}</td><td>{{ r.subtitle }}</td><td><time>{{ r.generated_at|date:"d/m/Y H:i" }}</time></td><td>{{ r.author_label }}</td></tr>{% endfor %}
   </table></div>
-  {% else %}<p class="muted">{% trans "Nothing kept yet. Open a report and choose “Keep this report” to read it again later exactly as it is today." %}</p>{% endif %}
+  {% else %}<p class="muted">{% trans "Nothing kept yet." %}</p>{% endif %}
 </section>
 {% endblock %}

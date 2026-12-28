@@ -30,7 +30,7 @@
     </figcaption>
   </figure>
   {% else %}
-  <p class="hint">{% trans "The map of the port waters is not configured yet: the port administrator enters the four limits of the box (and, if wished, a chart excerpt) in the settings of the port. Until then the board is a list." %}</p>
+  <p class="hint">{% trans "The map of the port waters is not configured yet." %}</p>
   {% endif %}
   {% if data.discrepancies %}
   <div class="notice warn">
@@ -50,7 +50,7 @@
       <td>{{ v.destination|default:"—" }}</td>
       <td><time datetime="{{ v.observed_at|date:'c' }}">{{ v.observed_at|date:"d/m H:i" }}</time> <span class="small muted">({{ v.age_minutes }} min)</span></td>
     </tr>
-    {% empty %}<tr><td colspan="7" class="empty">{% trans "No position received over the period. Connect a receiver or a stream (deployment guide, §15)." %}</td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="7" class="empty">{% trans "No position received over the period." %}</td></tr>{% endfor %}
   </table></div>
 </section>
 {% endwith %}

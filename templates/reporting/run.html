@@ -5,7 +5,7 @@
 <div class="report-tools noprint">
   <p class="crumb"><a href="{% url 'reporting:centre' %}">{% trans "Reports" %}</a> › <a href="{% url 'reporting:runs' %}">{% trans "Kept reports" %}</a> › {{ run.reference }}</p>
   <p class="report-kept {% if intact %}ok{% else %}bad{% endif %}" role="status">
-    {% if intact %}<span class="chip done">{% trans "intact" %}</span> {% blocktrans with d=run.generated_at|date:"d/m/Y H:i" %}Kept on {{ d }}: this is the report as it was read that day — its fingerprint was computed again just now and matches. The registry may have changed since.{% endblocktrans %}
+    {% if intact %}<span class="chip done">{% trans "intact" %}</span> {% blocktrans with d=run.generated_at|date:"d/m/Y H:i" %}Kept on {{ d }}.{% endblocktrans %}
     {% else %}<span class="chip contested">{% trans "altered" %}</span> {% trans "The fingerprint of this kept report no longer matches its content: do not rely on it and tell the port administrator." %}{% endif %}</p>
   <div class="report-actions">
     <button type="button" class="btn secondary" data-print>{% trans "Print" %}</button>

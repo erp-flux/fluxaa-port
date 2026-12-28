@@ -3,7 +3,7 @@
 {% block content %}
 <p class="small"><a href="{% url 'registry:call_detail' call.pk %}?tab=documents">← {{ call.vessel.name }} — {{ call.reference }}</a></p>
 <div class="section-head"><h1>{% trans "Check the values read by the assistant" %}</h1></div>
-<p class="muted" style="max-width:72ch">{% blocktrans with doc=review.document.display_title v=review.document.version %}The assistant has read “{{ doc }}” (v{{ v }}). Nothing has been recorded: each value below is pre-filled and stays a proposal until you validate it. Correct a value or untick it to leave it out.{% endblocktrans %}</p>
+<p class="muted" style="max-width:72ch">{% blocktrans with doc=review.document.display_title v=review.document.version %}Read in “{{ doc }}” (v{{ v }}). Nothing is recorded until you validate.{% endblocktrans %}</p>
 
 {% if imo_mismatch %}<div class="refusal" role="alert"><b>{% trans "The IMO number read in the document differs from the vessel of this call." %}</b> {% trans "Check that the right document was provided before validating anything." %}</div>{% endif %}
 
@@ -43,5 +43,5 @@
   </div>
   {% endif %}
 </form>
-<p class="small muted">{% blocktrans with model=review.run.model at=review.run.created_at|date:"d/m/Y H:i" %}Read by {{ model }} on {{ at }}. The assistant never decides, signs or records anything by itself (EF-17).{% endblocktrans %}</p>
+<p class="small muted">{% blocktrans with model=review.run.model at=review.run.created_at|date:"d/m/Y H:i" %}Read by {{ model }} on {{ at }}.{% endblocktrans %}</p>
 {% endblock %}

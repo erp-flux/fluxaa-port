@@ -68,7 +68,7 @@
     </div>
     <div hx-get="{% url 'registry:berth_occupation' %}" hx-trigger="change from:#requested_berth, change from:#eta, change from:#etb, change from:#etd, change from:#vessel, change from:#new_dwt, change from:[name=cargo_kind]" hx-include="#requested_berth, #eta, #etb, #etd, #vessel, #new_imo, #new_name, #new_dwt, [name=cargo_kind]" hx-swap="innerHTML" data-occupation style="margin-top:8px"></div>
     <div class="label" style="margin-top:10px">{% trans "Operations" %}</div>
-    <div class="checks">{% for t in operations %}<label title="{% if LANGUAGE_CODE == 'en' %}{{ t.description_en|default:t.description_fr }}{% else %}{{ t.description_fr|default:t.description_en }}{% endif %}" data-operation data-cargo="{{ t.cargo_kinds|join:' ' }}"><input type="checkbox" name="operations" value="{{ t.code }}" data-template="{{ t.code }}" {% if t.code in data.operations_list %}checked{% endif %}> <span class="code">{{ t.code }}</span> {{ t.name }}</label>{% endfor %}</div>
+    <div class="checks">{% for t in operations %}<label data-operation data-cargo="{{ t.cargo_kinds|join:' ' }}"><input type="checkbox" name="operations" value="{{ t.code }}" data-template="{{ t.code }}" {% if t.code in data.operations_list %}checked{% endif %}> <span class="code">{{ t.code }}</span> {{ t.name }}</label>{% endfor %}</div>
     <div class="label" style="margin-top:10px">{% trans "Additional modules" %}</div>
     <div class="checks">{% for t in modules %}<label data-cargo="{{ t.cargo_kinds|join:' ' }}"><input type="checkbox" name="modules" value="{{ t.code }}" data-template="{{ t.code }}" {% if t.code in data.modules_list %}checked{% endif %}> <span class="code">{{ t.code }}</span> {{ t.name }}</label>{% endfor %}</div>
   </fieldset>
@@ -135,7 +135,7 @@
 
   {% for t in intake %}
   <fieldset data-intake="{{ t.code }}" hidden>
-    <legend><span class="code">{{ t.code }}</span> {{ t.name }} — {% trans "what the port asks for this operation" %}</legend>
+    <legend><span class="code">{{ t.code }}</span> {{ t.name }}</legend>
     <div class="row">{% include "registry/_schema_fields.html" with fields=t.fields prefix="op_"|add:t.code|add:"_" idprefix="op_"|add:t.code|add:"_" deferred="1" %}</div>
   </fieldset>
   {% endfor %}

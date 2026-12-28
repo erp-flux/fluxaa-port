@@ -9,7 +9,7 @@
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="brief">
       <button class="btn small">{% if brief %}{% trans "Refresh the brief" %}{% else %}{% trans "Prepare the brief" %}{% endif %}</button></form></div>
   {% if brief %}
-    <p class="small muted">{% blocktrans with t=brief.created_at|date:"d/m H:i" %}Written at {{ t }} from the registry at that moment; a later change in a call is not in it.{% endblocktrans %}</p>
+    <p class="small muted">{% blocktrans with t=brief.created_at|date:"d/m H:i" %}Written at {{ t }}.{% endblocktrans %}</p>
     <div class="assistant-answer">{{ brief.output.text }}</div>
   {% elif management %}
   {% endif %}
@@ -47,7 +47,6 @@
 {% if inventory %}
 <section class="section">
   <details><summary class="small">{% trans "What the assistant was given" %}</summary>
-    <p class="small muted">{% trans "Each request is recorded with the fingerprint of the data sent and the list of the objects it was built from (roles only, never a person; nothing from the security domain)." %}</p>
     <p class="small">{% for item in inventory %}<span class="code">{{ item }}</span> {% endfor %}</p>
   </details>
 </section>

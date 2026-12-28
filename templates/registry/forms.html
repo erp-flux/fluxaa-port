@@ -22,8 +22,7 @@
     <tr class="section-row"><td colspan="6"><span class="role" title="{{ code|role_name }}">{{ code }}</span> {% if LANGUAGE_CODE == 'en' %}{{ label.1 }}{% else %}{{ label.0 }}{% endif %}</td></tr>
     {% for row in rows %}{% with f=row.form %}
     <tr>
-      <td><b>{% if LANGUAGE_CODE == 'en' %}{{ f.title.1 }}{% else %}{{ f.title.0 }}{% endif %}</b><div class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ f.title.0 }}{% else %}{{ f.title.1 }}{% endif %} — <span class="code">{{ f.code }}</span></div>
-        {% if f.purpose %}<div class="small">{% if LANGUAGE_CODE == 'en' %}{{ f.purpose.1 }}{% else %}{{ f.purpose.0 }}{% endif %}</div>{% endif %}</td>
+      <td><b>{% if LANGUAGE_CODE == 'en' %}{{ f.title.1 }}{% else %}{{ f.title.0 }}{% endif %}</b><div class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ f.title.0 }}{% else %}{{ f.title.1 }}{% endif %} — <span class="code">{{ f.code }}</span></div></td>
       <td class="small">{% for a in f.answers %}<span class="code">{{ a }}</span> {% empty %}—{% endfor %}</td>
       <td class="small">{% if LANGUAGE_CODE == 'en' %}{{ f.standard.1 }}{% else %}{{ f.standard.0 }}{% endif %}</td>
       <td class="small">{% if f.signers_from %}<div>{% trans "its issuer, then the party it is addressed to" %}</div>{% else %}{% for role, label in f.signers %}<div>{% if role %}<span class="role" title="{{ role|role_name }}">{{ role }}</span> {% endif %}{% if LANGUAGE_CODE == 'en' %}{{ label.1 }}{% else %}{{ label.0 }}{% endif %}</div>{% endfor %}{% endif %}</td>
@@ -32,7 +31,7 @@
         {% if can_issue %}<a class="btn small" href="{% url 'registry:form_fill' call.pk f.code %}">{% if row.mine %}{% trans "Edit (new version)" %}{% else %}{% trans "Fill in and submit" %}{% endif %}</a>{% endif %}
         <a class="btn small secondary" href="{% url 'registry:form_preview' call.pk f.code %}" target="_blank" rel="noopener">{% trans "Preview / print" %}</a>
         {% if can_issue %}<form method="post" action="{% url 'registry:call_action' call.pk 'form_issue' %}">{% csrf_token %}<input type="hidden" name="code" value="{{ f.code }}"><input type="hidden" name="back" value="{% url 'registry:form_list' call.pk %}">
-          <button class="btn small" title="{% trans 'Generates the form from the registry and files it in the documents of the call, fingerprinted, under your role.' %}">{% trans "File as it stands" %}</button></form>{% endif %}
+          <button class="btn small">{% trans "File as it stands" %}</button></form>{% endif %}
       </td>
     </tr>
     {% endwith %}{% endfor %}

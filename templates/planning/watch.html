@@ -7,7 +7,7 @@
   <div class="row"><div><label for="wc">{% trans "Kind of entry" %}</label><select id="wc" name="category">{% for value, label in categories %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
     <div><label for="wr">{% trans "Call (optional)" %}</label><input id="wr" name="call" maxlength="30" placeholder="{{ PORT.code }}-…"></div></div>
   <label for="wt">{% trans "Entry" %}</label><textarea id="wt" name="text" rows="3" required></textarea>
-  {% if situation %}<p class="small muted">{% blocktrans with a=situation.alongside r=situation.roads e=situation.expected m=situation.movements_12h c=situation.closures s=situation.security_level %}A handover keeps the situation of the moment with it: {{ a }} alongside, {{ r }} in the roads, {{ e }} expected, {{ m }} movement(s) within 12 h, {{ c }} berth(s) closed, security level {{ s }}.{% endblocktrans %}</p>{% endif %}
+  {% if situation %}<p class="small muted">{% blocktrans with a=situation.alongside r=situation.roads e=situation.expected m=situation.movements_12h c=situation.closures s=situation.security_level %}Now: {{ a }} alongside, {{ r }} in the roads, {{ e }} expected, {{ m }} movement(s) within 12 h, {{ c }} berth(s) closed, security level {{ s }}.{% endblocktrans %}</p>{% endif %}
   <div><button class="btn">{% trans "Write in the log" %}</button></div></form></section>{% endif %}
 <form method="get" class="listfilter" role="search">
   <div class="grow"><label for="q">{% trans "Search" %}</label><input id="q" type="search" name="q" value="{{ f.q }}" placeholder="{% trans 'Text, author, call' %}"></div>

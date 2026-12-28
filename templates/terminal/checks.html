@@ -13,7 +13,7 @@
     <label class="check"><input type="checkbox" name="repetitive" value="1" {% if c.repetitive %}checked{% endif %}> {% trans "repeated during the transfer" %}</label>
     <label>{% trans "State" %}</label><select name="is_active"><option value="1" {% if c.is_active %}selected{% endif %}>{% trans "in force" %}</option><option value="0" {% if not c.is_active %}selected{% endif %}>{% trans "not in force" %}</option></select>
     <button class="btn small">{% trans "Save" %}</button></form></div></details></td></tr>
-{% empty %}<tr><td colspan="6" class="muted">{% trans "No check of your own yet: the calls at your berths use the standard checklist." %}</td></tr>{% endfor %}</table></div>
+{% empty %}<tr><td colspan="6" class="muted">{% trans "No check of your own yet." %}</td></tr>{% endfor %}</table></div>
 <section class="section" style="margin-top:16px"><h2>{% trans "Add a check" %}</h2><form method="post" class="form" style="max-width:none">{% csrf_token %}
   <div class="row"><div><label for="tf">{% trans "In French" %}</label><input id="tf" name="text_fr" maxlength="300"></div><div><label for="te">{% trans "In English" %}</label><input id="te" name="text_en" maxlength="300"></div></div>
   <div class="row"><div><label for="ts">{% trans "Answered by" %}</label><select id="ts" name="side">{% for value, label in sides %}<option value="{{ value }}" {% if value == "BOTH" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>

@@ -15116,3 +15116,160 @@ msgstr "Citernes, cales, baies"
 
 msgid "Add the parcel"
 msgstr "Ajouter la parcelle"
+
+#, python-format
+msgid "Read in “%(doc)s” (v%(v)s). Nothing is recorded until you validate."
+msgstr ""
+"Lu dans « %(doc)s » (v%(v)s). Rien n'est enregistré avant votre validation."
+
+#, python-format
+msgid "Read by %(model)s on %(at)s."
+msgstr "Lu par %(model)s le %(at)s."
+
+#, python-format
+msgid "Written at %(t)s."
+msgstr "Rédigé à %(t)s."
+
+msgid "The map of the port waters is not configured yet."
+msgstr "La carte des eaux du port n'est pas encore configurée."
+
+msgid "No position received over the period."
+msgstr "Aucune position reçue sur la période."
+
+#, python-format
+msgid "Port time zone: %(tz)s"
+msgstr "Fuseau horaire du port : %(tz)s"
+
+msgid "No owner or charterer is party to this call yet."
+msgstr "Aucun armateur ni affréteur n'est encore partie à cette escale."
+
+msgid "An estimate, never an invoice."
+msgstr "Une estimation, jamais une facture."
+
+msgid "Only the text you paste is sent to the assistant."
+msgstr "Seul le texte collé est transmis à l'assistant."
+
+msgid "This call is closed: it receives no more documents."
+msgstr "Cette escale est close : elle ne reçoit plus de document."
+
+msgid "The laytime is still running."
+msgstr "Les staries courent encore."
+
+msgid "The port has not published its tariff yet."
+msgstr "Le port n'a pas encore publié son barème."
+
+#, python-format
+msgid "The order stands for the movement authorization until %(t)s."
+msgstr "L'ordre vaut autorisation de mouvement jusqu'au %(t)s."
+
+msgid "Decimal degrees, south and west negative."
+msgstr "Degrés décimaux, sud et ouest négatifs."
+
+msgid "The order stands for the movement authorization for twelve hours."
+msgstr "L'ordre vaut autorisation de mouvement pendant douze heures."
+
+#, python-format
+msgid ""
+"Now: %(a)s alongside, %(r)s in the roads, %(e)s expected, %(m)s movement(s) "
+"within 12 h, %(c)s berth(s) closed, security level %(s)s."
+msgstr ""
+"En ce moment : %(a)s à quai, %(r)s en rade, %(e)s attendu(s), %(m)s "
+"mouvement(s) sous 12 h, %(c)s poste(s) fermé(s), niveau de sûreté %(s)s."
+
+#, python-format
+msgid "%(n)s call(s) on the board"
+msgstr "%(n)s escale(s) au tableau"
+
+#, python-format
+msgid "%(n)s declared calls over the last %(d)s days."
+msgstr "%(n)s escales déclarées sur les %(d)s derniers jours."
+
+msgid "No call yet."
+msgstr "Aucune escale pour l'instant."
+
+#, python-format
+msgid "The port is at security level %(port_level)s."
+msgstr "Le port est au niveau de sûreté %(port_level)s."
+
+msgid "The signature is nominative and sealed."
+msgstr "La signature est nominative et scellée."
+
+msgid "No sheet is open for your side."
+msgstr "Aucune feuille n'est ouverte pour votre bord."
+
+msgid "The standard English text is left out of the document: rewrite it too."
+msgstr "Le texte anglais standard est omis du document : réécrivez-le aussi."
+
+msgid "The standard French text is left out of the document: rewrite it too."
+msgstr "Le texte français standard est omis du document : réécrivez-le aussi."
+
+msgid "Your signature is attached to the exact version filed."
+msgstr "Votre signature est attachée à la version exacte déposée."
+
+#, python-format
+msgid ""
+"This access was issued to %(org)s as %(role)s on call %(ref)s. Enter your "
+"full name."
+msgstr ""
+"Cet accès a été délivré à %(org)s en qualité de %(role)s sur l'escale "
+"%(ref)s. Indiquez votre nom complet."
+
+#, python-format
+msgid "Review of %(at)s by %(model)s — a proposal"
+msgstr "Relecture du %(at)s par %(model)s — une proposition"
+
+msgid "No validity was fixed for this announcement."
+msgstr "Aucune validité n'a été fixée pour cette annonce."
+
+msgid "Filed in the security space, encrypted: nothing appears in this call."
+msgstr ""
+"Déposé dans l'espace sûreté, chiffré : rien n'apparaît dans cette escale."
+
+msgid ""
+"Your signature, and any reservation, are attached to this exact version and "
+"shown to its readers."
+msgstr ""
+"Votre signature, et toute réserve, sont attachées à cette version exacte et "
+"visibles de ses lecteurs."
+
+msgid ""
+"The bill of lading requires the principal's written instructions and an "
+"agreed quantity."
+msgstr ""
+"Le connaissement exige les instructions écrites du mandant et une quantité "
+"convenue."
+
+msgid "Open your sheet first."
+msgstr "Ouvrez d'abord votre feuille."
+
+msgid "No certificate in the register yet."
+msgstr "Aucun certificat au registre pour l'instant."
+
+msgid "No vessel registered yet."
+msgstr "Aucun navire enregistré pour l'instant."
+
+msgid "The port has not opened a report to your role yet."
+msgstr "Le port n'a pas encore ouvert de rapport à votre rôle."
+
+msgid "Nothing kept yet."
+msgstr "Rien de conservé pour l'instant."
+
+#, python-format
+msgid "Kept on %(d)s."
+msgstr "Conservé le %(d)s."
+
+#, python-format
+msgid "Kept until %(retention_until)s."
+msgstr "Conservée jusqu'au %(retention_until)s."
+
+msgid "No check of your own yet."
+msgstr "Aucun contrôle propre pour l'instant."
+
+msgid "No parcel declared."
+msgstr "Aucune parcelle déclarée."
+
+msgid "Written at %(t)s. It is not part of the report."
+msgstr "Rédigé à %(t)s. Ne fait pas partie du rapport."
+
+msgid "Double banking: module M9."
+msgstr "Double accostage : module M9."

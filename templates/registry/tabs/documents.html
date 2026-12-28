@@ -22,14 +22,14 @@
           {% if d.required_signers %}<div class="small muted">{% trans "required:" %} {{ d.required_signers|join:", " }}</div>{% endif %}</td>
         <td class="actions">
           <a class="btn small secondary" href="{% url 'registry:document_download' call.pk d.pk %}">{% trans "Download" %}</a>
-          {% if assistant and d|extractable:actor %}{% with pending=assistant.reviews|get_item:d.pk %}{% if pending %}<a class="btn small" href="{% url 'ai:extraction' call.pk pending.pk %}">{% trans "Check the values read" %}</a>{% else %}<form method="post" action="{% url 'ai:extract' call.pk d.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'registry:call_detail' call.pk %}?tab=documents"><button class="btn small quiet" title="{% trans 'The assistant proposes values; nothing is recorded until you validate them.' %}">{% trans "Read with the assistant" %}</button></form>{% endif %}{% endwith %}{% endif %}
+          {% if assistant and d|extractable:actor %}{% with pending=assistant.reviews|get_item:d.pk %}{% if pending %}<a class="btn small" href="{% url 'ai:extraction' call.pk pending.pk %}">{% trans "Check the values read" %}</a>{% else %}<form method="post" action="{% url 'ai:extract' call.pk d.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'registry:call_detail' call.pk %}?tab=documents"><button class="btn small quiet">{% trans "Read with the assistant" %}</button></form>{% endif %}{% endwith %}{% endif %}
           {% if d.can_sign %}<details class="action"><summary>{% trans "Sign" %}</summary><div>
             <form method="post" action="{% url 'registry:call_action' call.pk 'document_sign' %}" class="form">{% csrf_token %}<input type="hidden" name="document_id" value="{{ d.pk }}"><input type="hidden" name="back" value="?tab=documents#d{{ d.pk }}">
               <input type="hidden" name="signature_image" id="sigval{{ d.pk }}">
               <label for="sig{{ d.pk }}">{% trans "Hand-drawn signature (optional)" %}</label><canvas class="sigpad" id="sig{{ d.pk }}" data-target="sigval{{ d.pk }}"></canvas>
               <label for="res{{ d.pk }}">{% trans "Sign under reserve — your reservation (optional)" %}</label><textarea id="res{{ d.pk }}" name="reservation" rows="2" maxlength="500" placeholder="{% trans 'e.g. received under protest; signed for receipt only, the times are disputed' %}"></textarea>
               <div class="actions"><button type="button" class="btn quiet small" data-clear="sig{{ d.pk }}">{% trans "Clear" %}</button><button class="btn small">{% trans "Sign the document" %}</button></div>
-              <p class="hint">{% trans "Your signature is attached to this exact version (its SHA-256 fingerprint). A reservation is sealed with your signature, written in the journal and shown to every reader of the document; it does not change the document." %}</p></form></div></details>{% endif %}
+              <p class="hint">{% trans "Your signature, and any reservation, are attached to this exact version and shown to its readers." %}</p></form></div></details>{% endif %}
           {% if d.edit_form %}<a class="btn small" href="{% url 'registry:form_fill' call.pk d.edit_form %}">{% trans "Edit (new version)" %}</a>{% endif %}
           {% if d.can_cancel %}<details class="action"><summary>{% trans "Cancel" %}</summary><div>
             <form method="post" action="{% url 'registry:call_action' call.pk 'document_cancel' %}" class="form" data-confirm="{% trans 'Cancel this document? It stays readable, marked cancelled, with your reason.' %}">{% csrf_token %}<input type="hidden" name="document_id" value="{{ d.pk }}"><input type="hidden" name="back" value="?tab=documents#d{{ d.pk }}">
@@ -55,7 +55,7 @@
     {% endif %}
     {% if call.is_terminal_state %}
     <section class="section"><h2>{% trans "Provide a document" %}</h2>
-      <p class="small muted">{% trans "This call is closed: it receives no more documents. Those it holds stay readable and can be downloaded." %}</p></section>
+      <p class="small muted">{% trans "This call is closed: it receives no more documents." %}</p></section>
     {% elif doc_types %}
     <section class="section">
       <h2>{% trans "Provide a document" %}</h2>
@@ -68,7 +68,7 @@
           <div><label for="dcp">{% trans "Counterpart (N3)" %}</label><select id="dcp" name="counterpart_role"><option value="">—</option><option>AGE</option><option>NAV</option><option>TER</option><option>COM</option><option>INS</option><option>CAP</option></select></div></div>
         <div><label for="dfile">{% trans "File" %}</label><input type="file" id="dfile" name="file" required></div>
         <button class="btn">{% trans "Issue the document" %}</button>
-        <p class="hint">{% trans "The bill of lading cannot be issued before the principal's written documentary instructions and an agreed quantity — no role can lift this lock." %}</p>
+        <p class="hint">{% trans "The bill of lading requires the principal's written instructions and an agreed quantity." %}</p>
       </form>
     </section>
     {% endif %}

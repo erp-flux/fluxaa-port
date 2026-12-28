@@ -78,7 +78,7 @@
       {% if checklist %}
       <p>{% if checklist.status == "SIGNED" %}<span class="chip done">{% trans "signed by both sides" %}</span> <time>{{ checklist.signed_at|date:"d/m H:i" }}</time>{% elif checklist.status == "OPEN" %}<span class="chip pending">{% trans "being completed" %}</span>{% else %}<span class="chip na">{{ checklist.get_status_display }}</span>{% endif %}
         {% if checklist_progress %} — {% trans "ship" %} {{ checklist_progress.SHIP.answered }}/{{ checklist_progress.SHIP.total }}{% if checklist_progress.SHIP.signed %} ✓{% endif %} · {% trans "shore" %} {{ checklist_progress.SHORE.answered }}/{{ checklist_progress.SHORE.total }}{% if checklist_progress.SHORE.signed %} ✓{% endif %} · {% trans "agreements" %} {{ checklist_progress.agreements.written }}/{{ checklist_progress.agreements.total }}{% if checklist_progress.due %} — {% trans "next repetitive check" %} <time>{{ checklist_progress.due|date:"d/m H:i" }}</time>{% endif %}{% endif %}</p>
-      {% else %}<p class="small muted">{% trans "Not opened yet: the ship or the terminal opens it from the checklist page; both complete it on line and sign it before the transfer." %}</p>{% endif %}
+      {% else %}<p class="small muted">{% trans "Not opened yet by the ship or the terminal." %}</p>{% endif %}
     </section>
     {% endif %}
 
@@ -92,7 +92,7 @@
           <div>{% if f.raised %}<span class="chip done">{% trans "alert raised" %}</span>{% else %}<form method="post" action="{% url 'ai:raise_alert' call.pk assistant.review.run.pk f.index %}" data-confirm="{% trans 'Raise this finding as an alert to the agency and the harbour master, under your name?' %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'registry:call_detail' call.pk %}#assistant"><button class="btn small quiet">{% trans "Raise as an alert" %}</button></form>{% endif %}</div></li>
         {% empty %}{% if assistant.review %}<li><div class="small muted">{% trans "The assistant found nothing to point out." %}</div><div></div></li>{% endif %}{% endfor %}
       </ul>
-      {% if assistant.review %}<p class="small muted">{% blocktrans with at=assistant.review.run.created_at|date:"d/m H:i" model=assistant.review.run.model %}Review of {{ at }} by {{ model }} — a proposal, not a record of the call.{% endblocktrans %}</p>{% endif %}
+      {% if assistant.review %}<p class="small muted">{% blocktrans with at=assistant.review.run.created_at|date:"d/m H:i" model=assistant.review.run.model %}Review of {{ at }} by {{ model }} — a proposal{% endblocktrans %}</p>{% endif %}
     </section>
     {% endif %}
 
@@ -166,7 +166,7 @@
         {% if renewal %}<div><dt>{% trans "Announced again as" %}</dt><dd><a href="{% url 'registry:call_detail' renewal.pk %}" class="code">{{ renewal.reference }}</a></dd></div>{% endif %}
       </dl>
       {% if can_renew %}<form method="post" action="{% url 'registry:call_action' call.pk 'renew' %}" data-confirm="{% trans 'Announce the call again? A new draft call is created with the same vessel, operations, cargo and parties.' %}">{% csrf_token %}<button class="btn">{% trans "Announce the call again" %}</button></form>{% endif %}
-      {% else %}<p class="small muted">{% trans "No validity was fixed for this announcement (created before version 1.5)." %}</p>{% endif %}
+      {% else %}<p class="small muted">{% trans "No validity was fixed for this announcement." %}</p>{% endif %}
     </section>
     {% if call.linked_call and call.link_kind == "OUTER" or call.linked_call and call.link_kind == "INNER" %}
     <section class="section" id="accostage-a-couple">
@@ -202,7 +202,6 @@
     <section class="section">
       <h2>{% trans "Agency" %}{% if not is_principal %} <span class="small muted">— {% trans "co-nominated" %}</span>{% endif %}</h2>
       {% if call.status == "DRAFT" and is_principal %}
-      <p class="small">{% trans "Declaring notifies every party and requests the green light. It requires the vessel dataset (M0:02), the certificates from the master (M0:03) and the sanctions screening (M0:05)." %}</p>
       <form method="post" action="{% url 'registry:call_action' call.pk 'declare' %}" data-confirm="{% trans 'Declare the call and notify every party?' %}">{% csrf_token %}<button class="btn">{% trans "Declare the call" %}</button></form>
       {% elif not is_principal %}<p class="small muted">{% trans "The principal agent declares, revises, cancels and closes the call; you act within the access it gave you." %}</p>
       {% endif %}
@@ -259,7 +258,7 @@
     {% if not call.is_terminal_state %}
     <section class="section">
       <h2>{% trans "Confidential security filing" %}</h2>
-      <p class="small">{% trans "Armed guards, escorts, security incidents: filed straight into the security space, encrypted. Nothing about it will appear in this call, its journal or any export." %}</p>
+      <p class="small">{% trans "Filed in the security space, encrypted: nothing appears in this call." %}</p>
       {% if can_dos %}<p><a class="btn small" href="{% url 'registry:call_security' call.pk %}">{% trans "Declaration of security (ISPS)" %}</a></p>{% endif %}
       <details class="action"><summary>{% trans "File a security request" %}</summary><div>
         <form method="post" action="{% url 'registry:call_action' call.pk 'secure_deposit' %}" class="form" data-confirm="{% trans 'File this request in the security space?' %}">{% csrf_token %}

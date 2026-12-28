@@ -20,6 +20,5 @@
   <div><button class="btn">{% trans "Add" %}</button></div></form></div></details>
 <details class="action"><summary>{% trans "Paste several entries" %}</summary><div><form method="post" class="form" style="max-width:none">{% csrf_token %}<input type="hidden" name="do" value="import">
   <label for="il">{% trans "One entry per line: IMO ; vessel ; company ; reason ; reference ; date" %}</label><textarea id="il" name="lines" rows="8" required placeholder="9123456;MT EXAMPLE;Example Shipping Ltd;Listed by …;REF-2026-014;2026-03-01"></textarea>
-  <p class="small muted">{% trans "Separated by semicolons, commas or tabs, as copied from a spreadsheet; a heading line is recognised. Entries already on the list are not added twice. The calls under way are screened again at once." %}</p>
   <div><button class="btn">{% trans "Add the entries" %}</button></div></form></div></details></div></section>{% endif %}
 {% endblock %}

@@ -33,6 +33,6 @@
     {% endfor %}
   </table></div>
   {% elif filtered or q %}<p class="empty">{% trans "No call matches these filters." %}</p>
-  {% else %}<p class="empty">{% if can_create %}{% trans "No call yet. Announce the first one: the platform creates every task of the call for each party." %}{% else %}{% trans "No call involves your organisation for the moment." %}{% endif %}</p>{% endif %}
+  {% else %}<p class="empty">{% if can_create %}{% trans "No call yet." %}{% else %}{% trans "No call involves your organisation for the moment." %}{% endif %}</p>{% endif %}
 </section>
 {% endblock %}

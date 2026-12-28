@@ -110,8 +110,7 @@
   </div>
 </main>
 <footer class="wrap small muted pagefoot">
-  {% trans "FLUXAA Port — operational registry of ship calls." %}
-  {% if PORT %}{% blocktrans with tz=PORT.timezone %}Times are shown in the port time zone ({{ tz }}) and stored in UTC.{% endblocktrans %}{% endif %}
+  {% if PORT %}{% blocktrans with tz=PORT.timezone %}Port time zone: {{ tz }}{% endblocktrans %}{% endif %}
 </footer>
 </div>
 {% block scripts %}{% endblock %}

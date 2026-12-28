@@ -29,5 +29,5 @@
   {% else %}<p class="empty">{% trans "No call in this state." %}</p>{% endif %}
 </section>
 {% endfor %}
-<p class="small muted">{% blocktrans with n=total %}{{ n }} call(s) on the board — the times are in the port's time zone; "est." marks an estimate.{% endblocktrans %}{% if not show_cargo %} {% trans "The port does not show the nature of the cargo nor the tonnage on this board." %}{% endif %}</p>
+<p class="small muted">{% blocktrans with n=total %}{{ n }} call(s) on the board{% endblocktrans %}</p>
 {% endblock %}

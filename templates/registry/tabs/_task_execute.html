@@ -29,7 +29,6 @@
       <div><label for="xd{{ r.pk }}">{% trans "Decision" %}</label><select id="xd{{ r.pk }}" name="decision"><option value="APPROVED">{% trans "Approve" %}</option><option value="APPROVED_COND">{% trans "Approve with conditions" %}</option><option value="INFO_REQUIRED">{% trans "Ask for more information" %}</option><option value="REFUSED">{% trans "Refuse" %}</option></select></div>
       <div><label for="xc{{ r.pk }}">{% trans "Conditions" %}</label><input id="xc{{ r.pk }}" name="conditions"></div>
       <div><label for="xre{{ r.pk }}">{% trans "Reason (mandatory for a refusal or a request for information)" %}</label><textarea id="xre{{ r.pk }}" name="reason"></textarea></div>
-      <p class="small muted">{% trans "Berth, validity and other details: on the requests tab." %}</p>
       <button class="btn small">{% trans "Record the decision" %}</button></form></div></details>
   {% endfor %}{% else %}<span class="small muted">{% trans "no request to decide yet" %}</span>{% endif %}
 {% elif x.kind == "green" %}

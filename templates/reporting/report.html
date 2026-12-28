@@ -26,9 +26,9 @@
     <a class="btn secondary" href="?{{ query }}{% if query %}&amp;{% endif %}format=pdf">{% trans "PDF" %}</a>
     <a class="btn secondary" href="?{{ query }}{% if query %}&amp;{% endif %}format=xlsx">{% trans "Workbook (.xlsx)" %}</a>
     <form method="post" class="inline">{% csrf_token %}{% for k, v in params.raw.items %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
-      <button class="btn secondary" name="action" value="archive" title="{% trans 'Numbered, fingerprinted and read again later exactly as it is today' %}">{% trans "Keep this report" %}</button></form>
+      <button class="btn secondary" name="action" value="archive">{% trans "Keep this report" %}</button></form>
     {% if assistant %}<form method="post" class="inline">{% csrf_token %}{% for k, v in params.raw.items %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
-      <button class="btn secondary" name="action" value="comment" title="{% trans 'What stands out in these figures, in a few lines' %}">{% trans "Commentary by the assistant" %}</button></form>{% endif %}
+      <button class="btn secondary" name="action" value="comment">{% trans "Commentary by the assistant" %}</button></form>{% endif %}
     {% if spec.frequency %}
     <details class="action report-schedule"><summary>{% if sub %}{% trans "Sent to you" %}: {{ sub.get_frequency_display }}, {{ sub.hour_local }} h{% else %}{% trans "Have it sent to me" %}{% endif %}</summary>
       <div><form method="post" class="form">{% csrf_token %}{% for k, v in params.raw.items %}{% if v and k != "from" and k != "to" %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
@@ -43,7 +43,7 @@
 {% if comment %}<aside class="report-comment noprint" aria-label="{% trans 'Commentary by the assistant' %}">
   <h2>{% trans "Commentary by the assistant" %}</h2>
   <div class="assistant-answer">{{ comment.output.text }}</div>
-  <p class="small muted">{% blocktrans with t=comment.created_at|date:"d/m H:i" %}Written at {{ t }} from the figures of this report. It is not part of the report: it is neither printed, nor exported, nor kept.{% endblocktrans %}</p>
+  <p class="small muted">{% blocktrans with t=comment.created_at|date:"d/m H:i" %}Written at {{ t }}. It is not part of the report.{% endblocktrans %}</p>
 </aside>{% endif %}
 {% include "reporting/_report.html" %}
 {% endblock %}

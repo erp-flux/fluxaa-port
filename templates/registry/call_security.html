@@ -6,7 +6,7 @@
 
 <section class="section" aria-labelledby="hints-title">
   <h2 id="hints-title">{% trans "Does this call call for one?" %}</h2>
-  <p class="small">{% blocktrans %}The port is at security level {{ port_level }}. The Code provides for a declaration when the ship is at a higher level than the facility, after a threat or an incident, at a facility with no approved plan, for a ship-to-ship activity with a ship with no approved plan, or when the port facility security officer asks for one. The security authority decides.{% endblocktrans %}</p>
+  <p class="small">{% blocktrans %}The port is at security level {{ port_level }}.{% endblocktrans %}</p>
   {% for h in hints %}<p class="small"><span class="chip pending">{% trans "to consider" %}</span> {% if LANGUAGE_CODE == "en" %}{{ h.en }}{% else %}{{ h.fr }}{% endif %}</p>{% empty %}<p class="small muted">{% trans "Nothing in this call's data points to one." %}</p>{% endfor %}
 </section>
 

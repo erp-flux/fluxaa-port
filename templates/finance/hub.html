@@ -25,7 +25,7 @@
 </section>{% endif %}
 
 {% if calls %}<section class="section"><h2>{% trans "Pro forma of port dues" %}{% if simulator %} · {% trans "Laytime simulator" %}{% endif %}</h2>
-<p class="small muted">{% trans "Computed from the tariff of the port for each of your calls: an estimate, never an invoice." %}</p>
+<p class="small muted">{% trans "An estimate, never an invoice." %}</p>
 <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#proforma-list" role="search" aria-label="{% trans 'Search among your calls' %}">
   <div class="grow"><label for="fpq">{% trans "Search" %}</label><input id="fpq" type="search" data-filter-text placeholder="{% trans 'Call reference, vessel, state' %}"></div>
   <div class="go"><span class="small muted" data-filter-count aria-live="polite"></span> <button type="button" class="btn small secondary" data-filter-reset>{% trans "Clear" %}</button></div>

@@ -106,7 +106,7 @@
       <details class="action"><summary>{% if my_side == "SHIP" %}{% trans "Ship pumping reading" %}{% else %}{% trans "Shore pumping reading" %}{% endif %}</summary><div>
         <form method="post" action="{% url 'registry:call_action' call.pk 'pumping' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=mesures#pompage">
           {% if my_sheets %}<div><label for="psheet">{% trans "Sheet (tank)" %}</label><select id="psheet" name="sheet_id">{% for sh in my_sheets %}<option value="{{ sh.pk }}">{{ sh.tank|default:"—" }} — {{ sh.product }}</option>{% endfor %}<option value="">{% trans "without sheet" %}</option></select></div>
-          {% else %}<p class="hint">{% trans "Open your sheet first: the levels are then converted into quantities with its calibration, density and VCF." %}</p>{% endif %}
+          {% else %}<p class="hint">{% trans "Open your sheet first." %}</p>{% endif %}
           <div><label for="pt">{% trans "Time" %}</label><input type="datetime-local" id="pt" name="declared_at" data-default-now></div>
           <div class="row"><div><label for="pp">bar</label><input id="pp" name="pressure_bar" inputmode="decimal"></div><div><label for="pl">{% trans "Level (mm)" %}</label><input id="pl" name="level_mm" inputmode="decimal"></div><div><label for="ptc">°C</label><input id="ptc" name="temperature_c" inputmode="decimal"></div></div>
           <div class="row"><div><label for="ph">{% trans "Moved since previous (m³)" %}</label><input id="ph" name="hourly_m3" inputmode="decimal"></div><div><label for="pc">{% trans "Cumulated (m³)" %}</label><input id="pc" name="cumulative_m3" inputmode="decimal"></div><div><label for="pr">m³/h</label><input id="pr" name="rate_m3h" inputmode="decimal"></div></div>

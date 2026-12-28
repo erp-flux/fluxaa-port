@@ -53,7 +53,7 @@
   </div></details>{% endif %}
   {% if registry.pumping %}<details class="action"><summary>{% if registry.pumping.side == "SHIP" %}{% trans "Ship pumping reading" %}{% else %}{% trans "Shore pumping reading" %}{% endif %}</summary><div>
     {% if registry.pumping.sheets %}<div><label for="reg_sheet">{% trans "Sheet (tank)" %}</label><select id="reg_sheet" name="reg_sheet">{% for sh in registry.pumping.sheets %}<option value="{{ sh.pk }}">{{ sh.tank|default:"—" }} — {{ sh.product }}</option>{% endfor %}<option value="">{% trans "without sheet" %}</option></select></div>
-    {% else %}<p class="hint">{% trans "No sheet is open for your side: the reading is kept as typed. Open a sheet from the Measurements tab to have the levels converted into quantities." %}</p>{% endif %}
+    {% else %}<p class="hint">{% trans "No sheet is open for your side." %}</p>{% endif %}
     <div><label for="reg_at_p">{% trans "Time" %}</label><input type="datetime-local" id="reg_at_p" name="reg_at" data-default-now></div>
     <div class="row"><div><label for="reg_pressure_bar">bar</label><input id="reg_pressure_bar" name="reg_pressure_bar" inputmode="decimal"></div><div><label for="reg_level_mm">{% trans "Level (mm)" %}</label><input id="reg_level_mm" name="reg_level_mm" inputmode="decimal"></div><div><label for="reg_temperature_c">°C</label><input id="reg_temperature_c" name="reg_temperature_c" inputmode="decimal"></div></div>
     <div class="row"><div><label for="reg_hourly_m3">{% trans "Moved since previous (m³)" %}</label><input id="reg_hourly_m3" name="reg_hourly_m3" inputmode="decimal"></div><div><label for="reg_cumulative_m3">{% trans "Cumulated (m³)" %}</label><input id="reg_cumulative_m3" name="reg_cumulative_m3" inputmode="decimal"></div><div><label for="reg_rate_m3h">m³/h</label><input id="reg_rate_m3h" name="reg_rate_m3h" inputmode="decimal"></div></div>
@@ -108,21 +108,20 @@
       {% if b.own or b.removed %}{% if not b.extra %}<button class="btn quiet small" name="do" value="restore:{{ s.skey }}:{{ forloop.counter0 }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "restore:{{ s.skey }}:{{ forloop.counter0 }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">{% trans "Put the standard wording back" %}</button>{% endif %}{% endif %}</div>
     <div class="parpair"><div><label class="small" for="v_{{ b.fr_key }}">Français</label><textarea id="v_{{ b.fr_key }}" name="v_{{ b.fr_key }}" rows="3" maxlength="2000" lang="fr">{{ b.fr }}</textarea></div>
       <div><label class="small" for="v_{{ b.en_key }}">English</label><textarea id="v_{{ b.en_key }}" name="v_{{ b.en_key }}" rows="3" maxlength="2000" lang="en">{{ b.en }}</textarea></div></div>
-    {% if b.stale == "en" %}<p class="hint">{% trans "You rewrote the French text only: the standard English text no longer says the same thing and is left out of the document. Rewrite it too for a document in both languages." %}</p>{% elif b.stale == "fr" %}<p class="hint">{% trans "You rewrote the English text only: the standard French text no longer says the same thing and is left out of the document. Rewrite it too for a document in both languages." %}</p>{% endif %}
+    {% if b.stale == "en" %}<p class="hint">{% trans "The standard English text is left out of the document: rewrite it too." %}</p>{% elif b.stale == "fr" %}<p class="hint">{% trans "The standard French text is left out of the document: rewrite it too." %}</p>{% endif %}
   </div>{% endfor %}
   <div class="addbar"><input type="hidden" name="n_pars_{{ s.skey }}" value="{{ s.extra_count }}"><button class="btn quiet small" name="do" value="more:pars:{{ s.skey }}" formnovalidate hx-post="{{ request.path }}" hx-vals='{"do": "more:pars:{{ s.skey }}"}' hx-target="#s-{{ s.skey }}" hx-select="#s-{{ s.skey }}" hx-swap="outerHTML">＋ {% trans "Add a paragraph" %}</button></div>
   {% else %}{% for p in s.printed %}<p>{% if LANGUAGE_CODE == 'en' %}{{ p.en|default:p.fr|linebreaksbr }}{% else %}{{ p.fr|default:p.en|linebreaksbr }}{% endif %}</p>{% endfor %}{% endif %}
 {% elif s.kind == "qr" %}
   <p class="small muted">{% if LANGUAGE_CODE == 'en' %}{{ s.caption.1 }}{% else %}{{ s.caption.0 }}{% endif %} — <span class="code">{{ s.url }}</span></p>
 {% endif %}
-{% if s.note %}<p class="hint">{% if LANGUAGE_CODE == 'en' %}{{ s.note.1 }}{% else %}{{ s.note.0 }}{% endif %}</p>{% endif %}
 </section>
 {% endfor %}
 
 <section class="section"><h2>{% trans "Signatures" %}</h2>
   <p class="small">{% for role, label, fr, en in signers %}{% if role %}<span class="role" title="{{ label }}">{{ role }}</span> {% endif %}{% if LANGUAGE_CODE == 'en' %}{{ en }}{% else %}{{ fr }}{% endif %}{% if not role %} <span class="muted">({% trans "signs on paper" %})</span>{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
   {% if absent_signers %}<p class="hint">{% blocktrans with roles=absent_signers|join:", " %}Not taking part in the call: {{ roles }} — not asked to sign.{% endblocktrans %}</p>{% endif %}
-  {% if made.any %}<p class="small">{% trans "Your document differs from the standard form:" %} {% if LANGUAGE_CODE == 'en' %}{{ made.en }}{% else %}{{ made.fr }}{% endif %}. {% trans "The readers and the signatories see it on the document." %}</p>{% endif %}
+  {% if made.any %}<p class="small">{% trans "Your document differs from the standard form:" %} {% if LANGUAGE_CODE == 'en' %}{{ made.en }}{% else %}{{ made.fr }}{% endif %}.</p>{% endif %}
   {% if can_file %}
   {% if my_roles|length > 1 %}<div><label for="as_role">{% trans "Act as" %}</label><select id="as_role" name="as_role">{% for r in my_roles %}<option value="{{ r }}">{{ r|role_name }}</option>{% endfor %}</select></div>{% endif %}
   {% if can_sign_roles %}
@@ -136,7 +135,7 @@
     {% if can_sign_roles %}<button class="btn" name="do" value="submit_sign" data-confirm="{% trans 'File this form and sign it with your role?' %}">{% trans "Submit and sign" %}</button>{% endif %}
     {% if entry %}<button class="btn quiet" name="do" value="discard" formnovalidate data-confirm="{% trans 'Discard this draft?' %}">{% trans "Discard the draft" %}</button>{% endif %}
   </div>
-  <p class="hint">{% trans "Your signature is attached to the exact version filed (its SHA-256 fingerprint). To change a signed form, complete it again: it becomes a new version and the earlier one stays readable." %}</p>
+  <p class="hint">{% trans "Your signature is attached to the exact version filed." %}</p>
   {% endif %}
 </section>
 </form>

@@ -29,7 +29,7 @@
     </ul>
     {% if decision.modalities and item.status == "REFUSED" %}<p><b>{% trans "Refused" %}</b> — {{ decision.modalities|linebreaksbr }}</p>{% endif %}
     {% if payload.revisions %}<details class="action"><summary>{% trans "Changes made" %} ({{ payload.revisions|length }})</summary><div><ul>{% for r in payload.revisions %}<li class="small">{{ r.at|slice:":16" }} — {{ r.by }} : {{ r.changed|join:", " }}</li>{% endfor %}</ul></div></details>{% endif %}
-    <p class="small muted">{% blocktrans with years=port.retention_years %}Kept {{ years }} years after its end — until {{ retention_until }} — as the port's retention period requires (ISPS Code part A §5.6, SOLAS XI-2/9.2.3).{% endblocktrans %}</p>
+    <p class="small muted">{% blocktrans with years=port.retention_years %}Kept until {{ retention_until }}.{% endblocktrans %}</p>
     <h3 style="margin-top:12px">{% trans "Attachments" %}</h3>
     <ul>{% for a in attachments %}<li><a href="{% url 'secure:attachment' a.pk %}">{{ a.name }}</a> <span class="hashline">{{ a.sha256 }}</span></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
     <form method="post" enctype="multipart/form-data" class="actions">{% csrf_token %}<input type="hidden" name="action" value="attach"><input type="file" name="file" required aria-label="{% trans 'File' %}"><button class="btn secondary small">{% trans "Add (encrypted)" %}</button></form>

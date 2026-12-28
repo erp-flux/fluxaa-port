@@ -1023,13 +1023,14 @@ fieldset[data-intake] .q > label[for] { min-height: 2.9em; display: flex; align-
 .report-table td { font-size: 13.5px; }
 .report-table tfoot td { font-weight: 600; border-top: 2px solid var(--strong); border-bottom: 0; }
 .report-text { max-width: 96ch; margin: 0 0 6px; }
-.report-note { margin: 6px 0 0; max-width: 110ch; }
+.report-note { display: none; margin: 6px 0 0; max-width: 110ch; }  /* how a figure is computed: on paper and in the exports only */
 .report-empty { margin: 0; }
 .report-foot { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 2px; font-size: 11.5px; color: var(--ink-3); }
 .report-foot .code { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
 @page { size: A4; margin: 12mm 11mm 13mm; }
 @media print {
   .noprint, .skip, body > footer, .flash { display: none !important; }
+  .report-note { display: block; }
   main .wrap { max-width: none; padding: 0; }
   .report { border: 0; padding: 0; border-radius: 0; }
   .report-head h1 { font-size: 18pt; }
