@@ -336,8 +336,8 @@ def build_draft_survey(call: PortCall) -> list[dict]:
         table(("Quantité de cargaison", "Cargo quantity"),
               [("Mesure", "Measurement"), ("Navire", "Ship"), ("Terre", "Shore"), ("Inspecteur", "Surveyor")], rows,
               source="Measurement DRAFT_I / DRAFT_F : valeurs SHIP, SHORE, SURVEYOR",
-              note=("La quantité de cargaison est la différence des déplacements nets ; aucune des trois valeurs n'est la référence (EF-8.1).",
-                    "The cargo quantity is the difference of the net displacements; none of the three figures is the reference (EF-8.1).")),
+              note=("La quantité de cargaison est la différence des déplacements nets ; aucune des trois valeurs n'est la référence.",
+                    "The cargo quantity is the difference of the net displacements; none of the three figures is the reference.")),
         fields(("Conditions et remarques", "Conditions and remarks"), [F("État de la mer, houle, visibilité des marques", "Sea state, swell, visibility of the marks", wide=True),
                                                                     F("Réserves", "Remarks", wide=True)]),
     ]

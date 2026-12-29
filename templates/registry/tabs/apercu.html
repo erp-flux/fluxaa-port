@@ -183,7 +183,6 @@
       <h2><span class="tile" aria-hidden="true">{% icon "ship" %}</span>{% trans "Agency" %}{% if not is_principal %} <span class="small muted">— {% trans "co-nominated" %}</span>{% endif %}</h2>
       {% if call.status == "DRAFT" and is_principal %}
       <form method="post" action="{% url 'registry:call_action' call.pk 'declare' %}" data-confirm="{% trans 'Declare the call and notify every party?' %}">{% csrf_token %}<button class="btn">{% trans "Declare the call" %}</button></form>
-      {% elif not is_principal %}<p class="small muted">{% trans "The principal agent declares, revises, cancels and closes the call; you act within the access it gave you." %}</p>
       {% endif %}
       {% if not call.is_terminal_state and is_principal %}
       <details class="action" style="margin-top:10px"><summary>{% trans "Revise the times" %}</summary><div>
@@ -283,7 +282,6 @@
     {% if not call.is_terminal_state %}
     <section class="section">
       <h2><span class="tile" aria-hidden="true">{% icon "shield" %}</span>{% trans "Confidential security filing" %}</h2>
-      <p class="small">{% trans "Filed in the security space, encrypted: nothing appears in this call." %}</p>
       {% if can_dos %}<p><a class="btn small" href="{% url 'registry:call_security' call.pk %}">{% trans "Declaration of security (ISPS)" %}</a></p>{% endif %}
       <details class="action"><summary>{% trans "File a security request" %}</summary><div>
         <form method="post" action="{% url 'registry:call_action' call.pk 'secure_deposit' %}" class="form" data-confirm="{% trans 'File this request in the security space?' %}">{% csrf_token %}

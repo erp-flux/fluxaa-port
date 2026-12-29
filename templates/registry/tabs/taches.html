@@ -45,7 +45,7 @@
               <div><label for="note{{ t.pk }}">{% trans "Note (optional)" %}</label><input id="note{{ t.pk }}" name="note"></div><button class="btn small">{% trans "Confirm" %}</button></form></div></details>
           {% endif %}
         {% endif %}
-        {% if t.follows %}<span class="small muted">{% blocktrans with by=t.role %}Carried out by {{ by }} — you countersign the task once it is done.{% endblocktrans %}</span>{% endif %}
+        {% if t.follows %}<span class="small muted">{% blocktrans with by=t.role %}Carried out by {{ by }}.{% endblocktrans %}</span>{% endif %}
         {% if t.can_countersign %}
         <details class="action"><summary>{% trans "Countersign" %}</summary><div>
           <form method="post" action="{% url 'registry:call_action' call.pk 'task_countersign' %}" class="form">{% csrf_token %}<input type="hidden" name="task_id" value="{{ t.pk }}"><input type="hidden" name="back" value="?tab=taches#t{{ t.pk }}">

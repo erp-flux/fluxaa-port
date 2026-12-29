@@ -1,33 +1,32 @@
-{% extends "base.html" %}{% load i18n %}
+{% extends "base.html" %}{% load i18n fluxaa %}
 {% block title %}{% trans "Placement conference" %}{% endblock %}
 {% block content %}
-<div class="pagehead">
-  <div><h1>{% trans "Placement conference" %} — {{ port.name }} <span class="small muted">{{ now|date:"d/m/Y" }}</span></h1></div>
-  <div class="actions"><a class="btn secondary" href="{% url 'registry:board_occupation' %}">{% trans "Berth occupation plan" %}</a> <a class="btn secondary" href="{% url 'registry:board' %}?format=csv">{% trans "Download (CSV)" %}</a> <a class="btn quiet" href="{% url 'registry:call_list' %}">{% trans "My calls" %}</a></div>
-</div>
-{% for key, label, rows in groups %}
-<section class="section" aria-labelledby="board-{{ key }}">
-  <div class="section-head"><h2 id="board-{{ key }}">{{ label }}</h2><span class="small muted">{{ rows|length }}</span></div>
-  {% if rows %}
-  <div class="tablewrap"><table class="grid conference">
-    <tr><th>{% trans "Berth" %}</th><th>{% trans "Vessel" %}</th><th>{% trans "Call no." %}</th><th>{% trans "Agent" %}</th>{% if show_cargo %}<th>{% trans "Nature of the cargo" %}</th><th>{% trans "Tonnage" %}</th>{% endif %}<th>ETA</th><th>FAL</th><th>{% trans "Manifest" %}</th><th>{% trans "Arrived" %}</th><th>ETB</th><th>ETD</th><th>{% trans "State" %}</th></tr>
-    {% for r in rows %}
-    <tr><td><b>{{ r.area }}</b>{% if r.berth_kind != r.area %}<div class="small muted">{{ r.berth_kind }}</div>{% endif %}</td>
-      <td>{% if r.link %}<a href="{% url 'registry:call_detail' r.call.pk %}"><b>{{ r.vessel }}</b></a>{% else %}<b>{{ r.vessel }}</b>{% endif %}<div class="small muted">IMO {{ r.imo }}{% if r.flag %} — {{ r.flag }}{% endif %} — {{ r.vessel_kind }}</div>{% if r.sts_partner %}<div class="small">STS ↔ {{ r.sts_partner }}</div>{% endif %}</td>
-      <td><span class="code">{{ r.call.reference }}</span></td>
-      <td>{{ r.agency }}</td>
-      {% if show_cargo %}<td>{{ r.cargo|default:"—" }}<div class="small muted">{% for code in r.operations %}<span class="code">{{ code }}</span> {% endfor %}</div></td><td class="num">{{ r.quantity|default:"—" }}</td>{% endif %}
-      <td><time>{{ r.eta|date:"d/m H:i" }}</time></td>
-      <td>{% if r.fal %}<span class="chip done">{% trans "yes" %}</span>{% else %}<span class="chip na">{% trans "no" %}</span>{% endif %}</td>
-      <td>{% if r.manifest %}<span class="chip done">{% trans "yes" %}</span>{% else %}<span class="chip na">{% trans "no" %}</span>{% endif %}</td>
-      <td><time>{% if r.ata %}{{ r.ata|date:"d/m H:i" }}{% else %}—{% endif %}</time></td>
-      <td><time>{% if r.atb %}{{ r.atb|date:"d/m H:i" }}{% elif r.etb %}{{ r.etb|date:"d/m H:i" }} <span class="muted">est.</span>{% else %}—{% endif %}</time></td>
-      <td><time>{% if r.atd %}{{ r.atd|date:"d/m H:i" }}{% elif r.etd %}{{ r.etd|date:"d/m H:i" }} <span class="muted">est.</span>{% else %}—{% endif %}</time></td>
-      <td><span class="chip status st-{{ r.status_code }}">{{ r.status }}</span>{% if not r.link %}<div class="small muted">{% trans "consultation only" %}</div>{% endif %}</td></tr>
-    {% endfor %}
-  </table></div>
-  {% else %}<p class="empty">{% trans "No call in this state." %}</p>{% endif %}
+<section class="card headcard"><div class="dashtop">
+  <div class="grow"><div class="vhead"><h1>{% trans "Placement conference" %}</h1><span class="num muted">{{ now|date:"d/m/Y H:i" }}</span></div></div>
+  <div class="actions"><a class="btn secondary" href="{% url 'registry:board_occupation' %}">{% trans "Berth occupation plan" %}</a> <a class="btn secondary" href="{% url 'registry:board' %}?format=csv">{% trans "Download (CSV)" %}</a></div>
+</div></section>
+<section class="card" aria-labelledby="board-title">
+<header><h2 id="board-title"><span class="tile" aria-hidden="true">{% icon "port" %}</span>{% trans "Calls by state" %}</h2><span class="tally">{{ total }}</span></header>
+<div class="tablewrap"><table class="grid callboard conftable">
+  <thead><tr><th scope="col">{% trans "Berth" %}</th><th scope="col">{% trans "Vessel" %}</th><th scope="col">{% trans "Agent" %}</th>{% if show_cargo %}<th scope="col">{% trans "Cargo" %}</th>{% endif %}<th scope="col">ETA</th><th scope="col">{% trans "Arrived" %}</th><th scope="col">ETB</th><th scope="col">ETD</th><th scope="col">FAL</th><th scope="col">{% trans "Manifest" %}</th><th scope="col">{% trans "State" %}</th></tr></thead>
+  {% for key, label, rows in groups %}
+  <tbody>
+  <tr class="group"><th colspan="{% if show_cargo %}11{% else %}10{% endif %}" scope="colgroup" id="board-{{ key }}">{{ label }} <span class="tally">{{ rows|length }}</span></th></tr>
+  {% for r in rows %}
+  <tr><td>{% if r.berth_kind != r.area %}<b class="num">{{ r.area }}</b><span class="small">{{ r.berth_kind }}</span>{% else %}{{ r.area }}{% endif %}</td>
+    <td>{% if r.link %}<a class="name" href="{% url 'registry:call_detail' r.call.pk %}">{{ r.vessel }}</a>{% else %}<span class="name">{{ r.vessel }}</span>{% endif %}<span class="code">{{ r.call.reference }}</span><span class="small">IMO {{ r.imo }}{% if r.flag %} — {{ r.flag }}{% endif %} — {{ r.vessel_kind }}</span>{% if r.sts_partner %}<span class="small">STS ↔ {{ r.sts_partner }}</span>{% endif %}</td>
+    <td>{{ r.agency }}</td>
+    {% if show_cargo %}<td>{{ r.cargo|default:"—" }}{% if r.quantity %}<span class="num qty">{{ r.quantity }}</span>{% endif %}<span class="ops">{% for code in r.operations %}<span class="role">{{ code }}</span> {% endfor %}</span></td>{% endif %}
+    <td><time>{{ r.eta|date:"d/m H:i" }}</time></td>
+    <td><time>{{ r.ata|date:"d/m H:i"|default:"—" }}</time></td>
+    <td>{% if r.atb %}<time>{{ r.atb|date:"d/m H:i" }}</time>{% elif r.etb %}<time>{{ r.etb|date:"d/m H:i" }}</time><span class="small">est.</span>{% else %}—{% endif %}</td>
+    <td>{% if r.atd %}<time>{{ r.atd|date:"d/m H:i" }}</time>{% elif r.etd %}<time>{{ r.etd|date:"d/m H:i" }}</time><span class="small">est.</span>{% else %}—{% endif %}</td>
+    <td>{% if r.fal %}<span class="chip done">{% trans "yes" %}</span>{% else %}<span class="chip na">{% trans "no" %}</span>{% endif %}</td>
+    <td>{% if r.manifest %}<span class="chip done">{% trans "yes" %}</span>{% else %}<span class="chip na">{% trans "no" %}</span>{% endif %}</td>
+    <td><span class="chip status st-{{ r.status_code }}">{{ r.status }}</span>{% if not r.link %}<span class="small">{% trans "consultation only" %}</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+  {% endfor %}
+</table></div>
 </section>
-{% endfor %}
-<p class="small muted">{% blocktrans with n=total %}{{ n }} call(s) on the board{% endblocktrans %}</p>
 {% endblock %}

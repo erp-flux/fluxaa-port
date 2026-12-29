@@ -1,23 +1,29 @@
-{% extends "base.html" %}{% load i18n %}
+{% extends "base.html" %}{% load i18n fluxaa %}
 {% block title %}{% trans "Vessels" %}{% endblock %}
 {% block content %}
-<div class="pagehead"><div><h1>{% trans "Vessels of the port" %}</h1></div></div>
+<section class="card headcard"><div class="dashtop"><h1>{% trans "Vessels" %}</h1></div></section>
+<section class="card" aria-labelledby="vessels-title">
+<header><h2 id="vessels-title"><span class="tile" aria-hidden="true">{% icon "ship" %}</span>{% trans "Vessels of the port" %}</h2><span class="small muted">{{ vessels|length }} {% trans "result(s)" %}</span></header>
 <form method="get" class="listfilter" role="search" aria-label="{% trans 'Search among the vessels' %}">
   <div class="grow"><label for="q">{% trans "Search" %}</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="{% trans 'Name, IMO, call sign, MMSI, owner, manager' %}"></div>
   <div><label for="vk">{% trans "Kind" %}</label><select id="vk" name="kind"><option value="">{% trans "all" %}</option>{% for value, label in kinds %}<option value="{{ value }}" {% if f.kind == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
   <div><label for="vf">{% trans "Flag" %}</label><input id="vf" name="flag" value="{{ f.flag }}"></div>
   <div><label for="vs">{% trans "Show" %}</label><select id="vs" name="state"><option value="">{% trans "every vessel" %}</option><option value="calling" {% if f.state == "calling" %}selected{% endif %}>{% trans "with a call under way" %}</option><option value="incomplete" {% if f.state == "incomplete" %}selected{% endif %}>{% trans "with particulars missing" %}</option></select></div>
-  <div class="go"><button class="btn secondary">{% trans "Filter" %}</button> <a class="btn secondary" href="{% url 'registry:vessel_list' %}">{% trans "Clear" %}</a></div>
+  <div class="go"><button class="btn secondary">{% trans "Filter" %}</button>{% if filtered %} <a class="btn secondary" href="{% url 'registry:vessel_list' %}">{% trans "Clear" %}</a>{% endif %}</div>
 </form>
-<p class="small muted">{{ vessels|length }} {% trans "result(s)" %}</p>
-<div class="tablewrap"><table class="grid">
-  <thead><tr><th>{% trans "Vessel" %}</th><th>IMO</th><th>{% trans "Kind" %}</th><th>LOA × {% trans "beam" %} (m)</th><th>{% trans "Summer draught" %} (m)</th><th>{% trans "Displacement" %} (t)</th><th>DWT</th><th>GT</th><th>{% trans "Particulars" %}</th></tr></thead>
+{% if vessels %}
+<div class="tablewrap"><table class="grid callboard vesseltable">
+  <thead><tr><th scope="col">{% trans "Vessel" %}</th><th scope="col">IMO</th><th scope="col">{% trans "Kind" %}</th><th scope="col" class="num">LOA × {% trans "beam" %} (m)</th><th scope="col" class="num">{% trans "Summer draught" %} (m)</th><th scope="col" class="num">{% trans "Displacement" %} (t)</th><th scope="col" class="num">DWT</th><th scope="col" class="num">GT</th><th scope="col">{% trans "Particulars" %}</th></tr></thead>
+  <tbody>
   {% for v in vessels %}<tr>
-    <td><a href="{% url 'registry:vessel_detail' v.pk %}"><b>{{ v.name }}</b></a> <span class="small muted">{{ v.flag }}</span></td>
-    <td class="code">{{ v.imo }}</td><td class="small">{{ v.get_vessel_kind_display }}</td>
-    <td>{{ v.loa_m|default_if_none:"—" }} × {{ v.beam_m|default_if_none:"—" }}</td><td>{{ v.draft_m|default_if_none:"—" }}</td>
-    <td>{{ v.displacement_t|default_if_none:"—" }}</td><td>{{ v.dwt|default_if_none:"—" }}</td><td>{{ v.gt|default_if_none:"—" }}</td>
-    <td>{% if v.missing_particulars %}<span class="chip pending" title="{% trans 'Some of the figures the berth grid reads are missing.' %}">{{ v.missing_particulars|length }} {% trans "missing" %}</span>{% else %}<span class="chip done">{% trans "complete" %}</span>{% endif %}</td>
-  </tr>{% empty %}<tr><td colspan="9" class="muted">{% trans "No vessel registered yet." %}</td></tr>{% endfor %}
+    <td><a class="name" href="{% url 'registry:vessel_detail' v.pk %}">{{ v.name }}</a>{% if v.flag %}<span class="small">{{ v.flag }}</span>{% endif %}{% if v.current_call %}<a class="code" href="{% url 'registry:call_detail' v.current_call.pk %}">{{ v.current_call.reference }}</a>{% endif %}</td>
+    <td class="code">{{ v.imo }}</td><td>{{ v.get_vessel_kind_display }}</td>
+    <td class="num">{% if v.loa_m or v.beam_m %}{{ v.loa_m|floatformat:"-2"|default:"—" }} × {{ v.beam_m|floatformat:"-2"|default:"—" }}{% else %}—{% endif %}</td><td class="num">{{ v.draft_m|floatformat:"-2"|default:"—" }}</td>
+    <td class="num">{{ v.displacement_t|floatformat:"0g"|default:"—" }}</td><td class="num">{{ v.dwt|floatformat:"0g"|default:"—" }}</td><td class="num">{{ v.gt|floatformat:"0g"|default:"—" }}</td>
+    <td>{% if v.missing_particulars %}<span class="chip pending" title="{{ v.missing_particulars|join:', ' }}">{{ v.missing_particulars|length }} {% trans "missing" context "particulars" %}</span>{% else %}<span class="chip done">{% trans "complete" context "particulars" %}</span>{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody>
 </table></div>
+{% else %}<p class="empty">{% if filtered %}{% trans "No vessel matches these filters." %}{% else %}{% trans "No vessel registered yet." %}{% endif %}</p>{% endif %}
+</section>
 {% endblock %}

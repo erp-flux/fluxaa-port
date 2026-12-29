@@ -47,7 +47,7 @@
         <div id="reasonbox" hidden><label for="cause_reason">{% trans "Reason (mandatory for “Other”)" %}</label><input id="cause_reason" name="cause_reason"></div>
         {% if open_stops %}<div><label for="related">{% trans "Interruption that ends" %}</label><select id="related" name="related_id"><option value="">—</option>{% for s in open_stops %}<option value="{{ s.pk }}">{{ s.declared_at|date:"d/m H:i" }} — {{ s.cause.label }}</option>{% endfor %}</select></div>{% endif %}
         <div><label for="mnote">{% trans "Note" %}</label><input id="mnote" name="note"></div>
-        <label class="checks"><span><input type="checkbox" name="paper" value="1"> {% trans "Re-entry from the paper fallback procedure (marked as deferred)" %}</span></label>
+        <label class="checks"><span><input type="checkbox" name="paper" value="1"> {% trans "Re-entry from the paper fallback procedure" %}</span></label>
         <button class="btn">{% trans "Record" %}</button>
       </form>
     </section>

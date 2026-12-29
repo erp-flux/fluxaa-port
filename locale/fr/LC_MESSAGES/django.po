@@ -15313,3 +15313,41 @@ msgid "%(n)s held"
 msgid_plural "%(n)s held"
 msgstr[0] "%(n)s bloqué"
 msgstr[1] "%(n)s bloqués"
+
+msgid "Alert"
+msgstr "Alerte"
+
+msgid "Reserved for the two parties"
+msgstr "Réservé aux deux parties"
+
+msgid "Re-entry from the paper fallback procedure"
+msgstr "Ressaisie depuis la procédure papier de secours"
+
+msgid "Holder's name (optional)"
+msgstr "Nom du titulaire (facultatif)"
+
+msgid "The vessel's particulars or the berth's limits are not recorded."
+msgstr "Les caractéristiques du navire ou les limites du poste ne sont pas renseignées."
+
+msgid "This document is generated from the registry, never uploaded."
+msgstr "Ce document est généré à partir du registre, jamais téléversé."
+
+msgid "Edit the particulars"
+msgstr "Modifier les caractéristiques"
+
+msgid "Identity"
+msgstr "Identité"
+
+msgid "No vessel matches these filters."
+msgstr "Aucun navire ne correspond à ces filtres."
+
+msgctxt "particulars"
+msgid "complete"
+msgstr "complètes"
+
+msgctxt "particulars"
+msgid "missing"
+msgstr "manquante(s)"
+
+msgid "Calls by state"
+msgstr "Escales par état"

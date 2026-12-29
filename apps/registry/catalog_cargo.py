@@ -72,8 +72,8 @@ HOLD_POINT_ADDITIONS = {
 # Operation templates (EXG-R-08) — in addition to M0, like M1 and M2
 # --------------------------------------------------------------------------------------------
 def _interruptions(num):
-    return ("", _t(num, "ANY", "R", "NOW", "B", "Déclarer chaque interruption : début, fin et cause en liste fermée",
-                   "Declare every interruption: start, end and cause from the closed list", cont=True,
+    return ("", _t(num, "ANY", "R", "NOW", "B", "Déclarer chaque interruption : début, fin et cause",
+                   "Declare every interruption: start, end and cause", cont=True,
                    basis="FLX-SPEC-001 §7 — événement 18"))
 
 

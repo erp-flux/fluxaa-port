@@ -93,7 +93,7 @@ def upload_document(call, actor, type_code: str, uploaded, *, title: str = "", c
     if call.is_terminal_state and not generated:
         raise RuleViolation(_("The call is closed."))
     if dtype.generated and not generated:
-        raise RuleViolation(_("This document is generated from the registry, never uploaded (EF-7.3)."))
+        raise RuleViolation(_("This document is generated from the registry, never uploaded."))
     if actor.is_system:
         role = "SYS"
     else:

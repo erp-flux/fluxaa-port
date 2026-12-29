@@ -45,7 +45,7 @@ def test_a_co_role_is_told_who_carries_the_task_out_then_countersigns_it(world, 
     login(client, world, "INS")
     html = row(client, call, task)
     assert "task_complete" not in html  # the service refuses a co-role's completion of an entry task: no button
-    assert "you countersign the task once it is done" in html
+    assert "Carried out by TER" in html and "you countersign" not in html  # who does it, without an explanation
     login(client, world, "TER")
     assert "task_complete" in row(client, call, task)
     assert client.post(f"/escales/{call.pk}/action/task_complete/", {"task_id": task.pk, "note": "Gauges read"}).status_code == 302
@@ -81,7 +81,7 @@ def test_a_document_task_shows_the_way_to_each_of_its_roles(world, client):
     task = task_of(call, "M2:2.04")  # the cleanliness certificate: the surveyor, with the ship and the terminal
     login(client, world, "TER")
     html = row(client, call, task)
-    assert "Provided by INS" in html and "You sign it once it is filed." in html
+    assert "Provided by INS" in html
     assert "document_upload" not in html  # the terminal does not issue this certificate: no upload it could not make
     login(client, world, "INS")
     html = row(client, call, task)
@@ -105,7 +105,7 @@ def test_the_marine_services_carry_out_their_orders(world, client):
     task = task_of(call, "M0:18")
     login(client, world, "SVC")
     html = row(client, call, task)
-    assert "Carried out through the orders addressed to you" in html and "request_decide" not in html
+    assert "no order to carry out yet" in html and "request_decide" not in html
 
 
 @pytest.mark.django_db
@@ -130,7 +130,7 @@ def test_the_nor_is_acknowledged_by_countersigning_its_milestone(world, client):
     for role in ("TER", "COM"):
         login(client, world, role)
         html = row(client, call, task)
-        assert "task_sign" not in html and "countersign the milestone" in html
+        assert "task_sign" not in html and 'href="?tab=jalons"' in html
 
 
 @pytest.mark.django_db
@@ -198,3 +198,24 @@ def test_every_task_of_the_catalogue_can_be_completed_by_its_role(world):
             if not ok:
                 problems.append((ref, owner, t["title_en"][:60]))
     assert problems == []
+
+
+@pytest.mark.django_db
+def test_the_shorter_titles_reach_the_open_calls_and_spare_the_ports_own_wording(world):
+    from importlib import import_module
+
+    from django.apps import apps
+
+    migration = import_module("apps.registry.migrations.0028_shorter_task_titles")
+    long_title = "Clôturer l'escale — refusé si contestation ouverte non tracée"
+    current, over = declared(world), declared(world)
+    for call in (current, over):
+        Task.objects.filter(pk=task_of(call, "M0:39").pk).update(title_fr=long_title)
+    own = task_of(current, "M0:20")
+    Task.objects.filter(pk=own.pk).update(title_fr="Arrivée à la bouée — corroboration AIS")
+    type(over).objects.filter(pk=over.pk).update(status="CLOSED")
+    migration.shorten(apps, None)
+    assert task_of(current, "M0:39").title_fr == "Clôturer l'escale"
+    assert task_of(over, "M0:39").title_fr == long_title  # a call that is over keeps what it was worked with
+    own.refresh_from_db()
+    assert own.title_fr == "Arrivée à la bouée — corroboration AIS"

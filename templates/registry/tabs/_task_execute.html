@@ -1,7 +1,7 @@
 {% load i18n fluxaa %}{# In-line execution of a pending task (v1.5, EXG-R-01). Context: call, t (task), x (execution dict), strong #}
 {% if x.kind == "document" %}
 <details class="action"{% if x.forms %} open{% endif %}><summary>{% trans "Provide the document" %}</summary><div>
-  {% if x.forms %}<p class="small">{% trans "Fill it in here, then submit and sign:" %} {% for f in x.forms %}<a class="btn small" href="{% url 'registry:form_fill' call.pk f.code %}">{% if LANGUAGE_CODE == 'en' %}{{ f.title.1 }}{% else %}{{ f.title.0 }}{% endif %}</a> {% endfor %}</p>{% endif %}
+  {% if x.forms %}<p class="small">{% for f in x.forms %}<a class="btn small" href="{% url 'registry:form_fill' call.pk f.code %}">{% if LANGUAGE_CODE == 'en' %}{{ f.title.1 }}{% else %}{{ f.title.0 }}{% endif %}</a> {% endfor %}</p>{% endif %}
   {% if x.statement %}<p class="small"><a class="btn small" href="{% url 'registry:call_detail' call.pk %}#statement">{% trans "Generate the statement of facts" %}</a></p>{% endif %}
   {% if x.can_upload %}<form method="post" action="{% url 'registry:call_action' call.pk 'document_upload' %}" enctype="multipart/form-data" class="form">{% csrf_token %}
     <input type="hidden" name="task_id" value="{{ t.pk }}"><input type="hidden" name="type" value="{{ x.type.code }}"><input type="hidden" name="back" value="?tab=taches#t{{ t.pk }}">
@@ -9,10 +9,10 @@
     <div><label for="xt{{ t.pk }}">{% trans "Title (optional)" %}</label><input id="xt{{ t.pk }}" name="title"></div>
     <button class="btn small">{% trans "Upload and complete the task" %}</button></form>{% endif %}</div></details>
 {% elif x.kind == "document_follow" %}
-  <span class="small muted">{% blocktrans with by=x.by|join:", " %}Provided by {{ by }}.{% endblocktrans %} {% if x.signs %}{% trans "You sign it once it is filed." %}{% elif x.cosigns %}{% trans "You countersign the task once it is done." %}{% endif %}</span>
+  <span class="small muted">{% blocktrans with by=x.by|join:", " %}Provided by {{ by }}.{% endblocktrans %}</span>
   {% for d in x.to_sign %}<a class="btn small" href="?tab=documents#d{{ d.pk }}">{% blocktrans with v=d.version %}Sign version {{ v }}{% endblocktrans %}</a> {% endfor %}
 {% elif x.kind == "follow" %}
-  <span class="small muted">{% if x.cosigns %}{% blocktrans with by=x.by|join:", " %}Carried out by {{ by }} — you countersign the task once it is done.{% endblocktrans %}{% else %}{% blocktrans with by=x.by|join:", " %}Carried out by {{ by }}.{% endblocktrans %}{% endif %}</span>
+  <span class="small muted">{% blocktrans with by=x.by|join:", " %}Carried out by {{ by }}.{% endblocktrans %}</span>
 {% elif x.kind == "request" %}
 <details class="action"><summary>{% trans "File the request" %}</summary><div>
   <form method="post" action="{% url 'registry:call_action' call.pk 'request_create' %}" class="form">{% csrf_token %}
@@ -34,7 +34,6 @@
 {% elif x.kind == "green" %}
   <a class="btn small" href="{% url 'registry:call_detail' call.pk %}#feux-verts">{% trans "Give the green light" %}</a>
 {% elif x.kind == "order" %}
-  <span class="small muted">{% trans "Carried out through the orders addressed to you:" %}</span>
   {% for r in x.orders %}<a class="btn small" href="?tab=demandes#r{{ r.pk }}">{{ r.reference }}</a> {% empty %}<span class="small muted">{% trans "no order to carry out yet" %}</span>{% endfor %}
 {% elif x.kind == "milestone" %}
   {% if x.can_record %}<details class="action"><summary>{% trans "Record the milestone" %}</summary><div>
@@ -43,5 +42,5 @@
       <div><label for="xa{{ t.pk }}">{% trans "Declared time (port time)" %}</label><input type="datetime-local" id="xa{{ t.pk }}" name="declared_at"></div>
       <div><label for="xn{{ t.pk }}">{% trans "Note (optional)" %}</label><input id="xn{{ t.pk }}" name="note"></div>
       <button class="btn small">{% trans "Record" %}</button></form></div></details>
-  {% elif x.by %}<span class="small muted">{% if x.countersigns %}{% blocktrans with by=x.by|join:", " %}Recorded by {{ by }} — you countersign the milestone on the milestones tab.{% endblocktrans %}{% elif x.cosigns %}{% blocktrans with by=x.by|join:", " %}Recorded by {{ by }} — you countersign the task once it is done.{% endblocktrans %}{% else %}{% blocktrans with by=x.by|join:", " %}Recorded by {{ by }}.{% endblocktrans %}{% endif %}</span>{% endif %}
+  {% elif x.by %}<span class="small muted">{% blocktrans with by=x.by|join:", " %}Recorded by {{ by }}.{% endblocktrans %}</span>{% if x.countersigns %} <a class="btn small secondary" href="?tab=jalons">{% trans "Milestones" %}</a>{% endif %}{% endif %}
 {% endif %}

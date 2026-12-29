@@ -20,5 +20,5 @@
     {% if LANGUAGE_CODE == "en" %}{{ r.en }}{% else %}{{ r.fr }}{% endif %} : {{ r.actual }} / {% trans "limit" %} {{ r.limit }}</li>{% endfor %}</ul>
 </div>
 {% elif berth and vessel %}
-<p class="small muted" data-berth-fit>{% trans "The vessel's particulars or the berth's limits are not recorded: the vetting grid will say." %}</p>
+<p class="small muted" data-berth-fit>{% trans "The vessel's particulars or the berth's limits are not recorded." %}</p>
 {% endif %}

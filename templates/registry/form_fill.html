@@ -135,7 +135,6 @@
     {% if can_sign_roles %}<button class="btn" name="do" value="submit_sign" data-confirm="{% trans 'File this form and sign it with your role?' %}">{% trans "Submit and sign" %}</button>{% endif %}
     {% if entry %}<button class="btn quiet" name="do" value="discard" formnovalidate data-confirm="{% trans 'Discard this draft?' %}">{% trans "Discard the draft" %}</button>{% endif %}
   </div>
-  <p class="hint">{% trans "Your signature is attached to the exact version filed." %}</p>
   {% endif %}
 </section>
 </form>

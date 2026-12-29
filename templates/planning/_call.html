@@ -42,7 +42,6 @@
       <p class="small muted">{% trans "Decimal degrees, south and west negative." %}</p>
       <button class="btn small">{% trans "Give the position" %}</button></form></div></details>{% endif %}
     {% if planning.can_order_emergency and not planning.emergency_in_force %}<details class="action danger"><summary>{% trans "Order an emergency movement" %}</summary><div><form method="post" action="{% url 'planning:call_action' call.pk %}" class="form" data-confirm="{% trans 'Order this emergency movement? Every party of the call is told at once.' %}">{% csrf_token %}<input type="hidden" name="do" value="emergency">
-      <p class="small">{% trans "The order stands for the movement authorization for twelve hours." %}</p>
       <div class="row"><div><label for="emk">{% trans "Movement" %}</label><select id="emk" name="kind" required>{% for value, label in planning.emergency_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
       <div><label for="emt">{% trans "Towards" %}</label><input id="emt" name="place_to" maxlength="80" placeholder="{% trans 'Anchorage A, berth 2…' %}"></div>
       <div><label for="emo">{% trans "Order given at (port time) — empty: now" %}</label><input id="emo" type="datetime-local" name="ordered_at"></div></div>

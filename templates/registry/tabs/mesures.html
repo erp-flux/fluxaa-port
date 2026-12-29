@@ -29,10 +29,10 @@
           <button class="btn small">{% trans "Enter my value" %}</button></form>{% endif %}
 
         {# ------------------------------------------------------------ tanks: the ship's, read by the ship; the terminal's, read by the terminal; validated by the surveyor #}
-        {% for side, side_label, side_hint in tank_sides %}
+        {% for side, side_label in tank_sides %}
         {% with t=row.tanks|get:side %}
         <details class="action" style="margin-top:8px" {% if t.readings or my_side == side %}open{% endif %}>
-          <summary>{{ side_label }} <span class="small muted">({{ side_hint }})</span>
+          <summary>{{ side_label }}
             {% if t.count %}<span class="chip done">{{ t.count }} {% trans "validated" %} — <span class="num">{{ t.validated|floatformat:"-3g" }}</span></span>{% endif %}
             {% if t.pending %}<span class="chip pending">{{ t.pending }} {% trans "awaiting the surveyor" %}</span>{% endif %}
             {% if t.rejected %}<span class="chip contested">{{ t.rejected }} {% trans "rejected" %}</span>{% endif %}</summary>
@@ -86,12 +86,11 @@
         {% endwith %}{% endfor %}
 
         {% if can_contest %}<details class="action" style="margin-top:8px"><summary>{% trans "Contest this quantity" %}</summary><div>
-          <form method="post" action="{% url 'registry:call_action' call.pk 'dispute_open' %}" class="form">{% csrf_token %}
+          <form method="post" action="{% url 'registry:call_action' call.pk 'dispute_open' %}" class="form" data-confirm="{% trans 'While this dispute is not closed, the bill of lading cannot be issued.' %}">{% csrf_token %}
             <input type="hidden" name="back" value="?tab=contestations"><input type="hidden" name="target_kind" value="MEASUREMENT"><input type="hidden" name="target_id" value="{{ m.pk }}">
             <input type="hidden" name="subject" value="{{ m.get_kind_display }} — {{ m.product }}">
             <div><label for="qcp{{ m.pk }}">{% trans "Counterpart" %}</label><select id="qcp{{ m.pk }}" name="counterpart_role"><option value="">—</option>{% for r in contest_counterparts %}<option>{{ r }}</option>{% endfor %}</select></div>
             <div><label for="qst{{ m.pk }}">{% trans "Statement" %}</label><textarea id="qst{{ m.pk }}" name="statement" required></textarea></div>
-            <p class="small muted">{% trans "While this dispute is not closed, the bill of lading cannot be issued." %}</p>
             <button class="btn small secondary">{% trans "Open the dispute" %}</button></form></div></details>{% endif %}
       </article>
       {% endwith %}{% empty %}<p class="empty">{% trans "No measurement opened." %}</p>{% endfor %}

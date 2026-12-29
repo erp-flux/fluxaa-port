@@ -15,7 +15,7 @@ from rest_framework.authtoken.models import Token
 
 from apps.core import dates
 from apps.core.models import Berth
-from apps.registry.models import AlertLevel, CallStatus, Notification, Vessel
+from apps.registry.models import AlertLevel, CallStatus, Notification, PortCall, Vessel
 from apps.registry.services import documents as doc_svc
 from apps.registry.services import milestones as ms_svc
 from apps.registry.services import requests as req_svc
@@ -83,6 +83,28 @@ def test_call_list_filters_narrow_the_list_and_never_widen_it(client, world):
     assert "No call matches these filters." in page
 
 
+def test_call_list_shows_the_steps_the_operations_and_the_alert_of_each_call(client, world):
+    call = make_call(world)
+    login(client, world, "AGE")
+    url = reverse("registry:call_list")
+
+    def line():
+        return client.get(url, {"scope": "all"}).context["calls"][0]
+
+    assert line().alert == "" and line().operation_codes == ["M1"] and line().gates[0] == "current"  # a draft: no alert yet
+    PortCall.objects.filter(pk=call.pk).update(status=CallStatus.DECLARED)
+    call.tasks.update(due_at=timezone.now() + timedelta(days=30), alert_level=AlertLevel.NONE)
+    assert line().alert == AlertLevel.NONE and line().gates_passed == 1
+    # the alert is the one of the moment, even before the scheduled check has written it on the task
+    task = call.tasks.filter(criticality="B", status="PENDING", continuous=False).first()
+    call.tasks.filter(pk=task.pk).update(due_at=timezone.now() - timedelta(minutes=5))
+    assert line().alert == AlertLevel.ESCALATED
+    PortCall.objects.filter(pk=call.pk).update(status=CallStatus.CLOSED)
+    assert line().alert == "" and line().gates_passed == 8
+    PortCall.objects.filter(pk=call.pk).update(status=CallStatus.CANCELLED)
+    assert line().stopped
+
+
 def test_call_list_late_blocking_filter_and_berth(client, world):
     late = make_call(world)
     on_time = make_call(world, eta=timezone.now() + timedelta(days=9))
@@ -142,6 +164,23 @@ def test_vessel_list_filters(client, world):
     call.status = CallStatus.ACCEPTED
     call.save(update_fields=["status"])
     assert names({"state": "calling"}) == {"MT TEST SPIRIT"}
+
+
+@pytest.mark.django_db
+def test_the_vessel_pages_lead_to_the_call_under_way_and_name_what_is_missing(client, world):
+    call = make_call(world)
+    call.status = CallStatus.ACCEPTED
+    call.save(update_fields=["status"])
+    link = reverse("registry:call_detail", args=[call.pk])
+    detail = reverse("registry:vessel_detail", args=[world.vessel.pk])
+    login(client, world, "CAP")
+    for url in (reverse("registry:vessel_list"), detail):
+        html = client.get(url).content.decode()
+        assert link in html and "gross tonnage (GT)" in html
+    assert 'id="modifier"' in client.get(detail).content.decode()
+    # a surveyor reads the particulars and does not change them
+    login(client, world, "INS")
+    assert 'id="modifier"' not in client.get(detail).content.decode()
 
 
 # ================================================================================================ the notifications

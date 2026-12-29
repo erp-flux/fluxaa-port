@@ -14,8 +14,10 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.defaultfilters import floatformat
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import get_language, gettext_lazy, gettext_noop
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
@@ -31,6 +33,7 @@ from .models import (
     ACTIVE_STATUSES,
     QUANTITY_UNITS,
     UNITS_BY_CARGO,
+    AlertLevel,
     CallParty,
     CallStatus,
     CallTemplate,
@@ -342,6 +345,7 @@ def build_plan(port, calls, now) -> dict:
 GATES_PASSED = {
     CallStatus.DECLARED: 1, CallStatus.ACCEPTED: 2, CallStatus.PLANNED: 3, CallStatus.APPROACHING: 3, CallStatus.SHIFTING: 5,
     CallStatus.AT_BERTH: 5, CallStatus.IN_OPERATION: 6, CallStatus.OPS_COMPLETE: 6, CallStatus.DEPARTED: 7,
+    CallStatus.CLOSED: 8, CallStatus.ARCHIVED: 8,
 }
 
 
@@ -494,7 +498,22 @@ def call_list(request):
     if f["late"]:
         qs = qs.filter(tasks__status=TaskStatus.PENDING, tasks__criticality="B", tasks__alert_level__in=("LATE", "ESCALATED"))
     port = user.port
-    calls = list(qs.distinct().order_by("-eta")[:300])
+    calls = list(qs.distinct().order_by("-eta").prefetch_related("template_uses__template_version__template")[:300])
+    # the most serious alert among the tasks still to be done of each call, by the rule of the alerts, at this moment
+    now, worst = timezone.now(), {}
+    live = {c.pk: c for c in calls if c.status in ACTIVE_STATUSES}
+    if live:
+        horizon = now + timedelta(hours=port.reminder_lead_hours)
+        for task in Task.objects.filter(call__in=live, status=TaskStatus.PENDING, continuous=False, due_at__lte=horizon).only(
+                "call_id", "status", "due_at", "criticality", "continuous"):
+            level = call_svc.alert_level_for(task, port, now)
+            if call_svc.LEVEL_RANK[level] > call_svc.LEVEL_RANK[worst.get(task.call_id, AlertLevel.NONE)]:
+                worst[task.call_id] = level
+    for call in calls:
+        place_on_board(call)
+        call.stopped = call.status in (CallStatus.REJECTED, CallStatus.CANCELLED, CallStatus.EXPIRED)
+        call.alert = worst.get(call.pk, AlertLevel.NONE) if call.pk in live else ""
+        call.operation_codes = sorted(code for use in call.template_uses.all() if (code := use.template_version.template.code) != "M0")
     filtered = any(f[k] for k in ("status", "berth", "cargo", "agency", "operation", "eta_from", "eta_to", "late"))
     return render(request, "registry/call_list.html", {
         "calls": calls, "scope": scope, "q": f["q"], "f": f, "filtered": filtered, "can_create": "AGE" in user.role_set,
@@ -692,7 +711,7 @@ def _announce_draughts(call, user, data) -> None:
 
 # ============================================================================ the vessel's particulars (v1.7)
 def _vessel_groups(vessel, posted=None):
-    """The blocks of the particulars form: (title, [field views]) with the values shown as stored or as posted."""
+    """The blocks of the particulars: key, title and field views — the value as the form takes it, and as it is read."""
     groups = []
     for key, title in vessel_svc.GROUPS:
         rows = []
@@ -704,9 +723,27 @@ def _vessel_groups(vessel, posted=None):
             if value is None:
                 value = ""
             rows.append({"name": name, "label": field.verbose_name, "help": field.help_text, "kind": kind,
-                         "value": value.isoformat() if hasattr(value, "isoformat") else value})
-        groups.append((title, rows))
+                         "value": value.isoformat() if hasattr(value, "isoformat") else value, "shown": _shown(name, kind, value)})
+        groups.append({"key": key, "title": title, "rows": rows})
     return groups
+
+
+def _shown(name, kind, value) -> str:
+    """A particular as it is read on the page: thousands grouped (never a year), no useless decimals."""
+    if value == "":
+        return ""
+    if kind == "date":
+        return date_format(value, "d/m/Y") if hasattr(value, "isoformat") else str(value)
+    if kind == "dec" or (kind == "int" and name != "built_year"):
+        return floatformat(value, "-2g")
+    return str(value)
+
+
+BERTH_PARTICULARS = ("loa_m", "beam_m", "draft_m", "displacement_t", "dwt", "gt")  # what the berth grid reads
+
+
+def _missing_particulars(vessel) -> list[str]:
+    return [str(Vessel._meta.get_field(name).verbose_name) for name in BERTH_PARTICULARS if getattr(vessel, name) in (None, "")]
 
 
 @login_required
@@ -725,13 +762,17 @@ def vessel_list(request):
     if f["state"] == "calling":
         vessels = vessels.filter(calls__status__in=ACTIVE_STATUSES).distinct()
     vessels = list(vessels.order_by("name")[:300])
-    complete = ("loa_m", "beam_m", "draft_m", "displacement_t", "dwt", "gt")
+    # the call under way, among those the reader may open
+    current = {}
+    for call in rights.call_queryset_for_user(request.user).filter(vessel__in=vessels, status__in=ACTIVE_STATUSES).order_by("-eta"):
+        current[call.vessel_id] = call
     for v in vessels:
-        v.missing_particulars = [name for name in complete if getattr(v, name) in (None, "")]
-        v.editable = vessel_svc.can_edit(actor, v)
+        v.missing_particulars = _missing_particulars(v)
+        v.current_call = current.get(v.pk)
     if f["state"] == "incomplete":
         vessels = [v for v in vessels if v.missing_particulars]
-    return render(request, "registry/vessel_list.html", {"vessels": vessels, "q": q, "f": f, "section": "vessels", "kinds": VesselKind.choices})
+    return render(request, "registry/vessel_list.html", {"vessels": vessels, "q": q, "f": f, "filtered": any(f.values()),
+                                                         "section": "vessels", "kinds": VesselKind.choices})
 
 
 @login_required
@@ -747,11 +788,12 @@ def vessel_detail(request, pk):
             messages.warning(request, remark)
         messages.success(request, _("Particulars of %(name)s recorded.") % {"name": vessel.name})
         return redirect("registry:vessel_detail", pk=vessel.pk)
-    calls = list(rights.call_queryset_for_user(request.user).filter(vessel=vessel).select_related("agency", "berth").order_by("-eta").distinct()[:10])
+    current_call = rights.call_queryset_for_user(request.user).filter(vessel=vessel, status__in=ACTIVE_STATUSES).order_by("eta").first()
     from apps.compliance.services import vessel_context  # certificates, history in the port, inspections (v1.9)
 
     return render(request, "registry/vessel_detail.html", {
-        "vessel": vessel, "groups": _vessel_groups(vessel, posted), "editable": editable, "calls": calls, "section": "vessels",
+        "vessel": vessel, "groups": _vessel_groups(vessel, posted), "editable": editable, "current_call": current_call, "section": "vessels",
+        "missing": _missing_particulars(vessel),
         "kind_label": vessel.get_vessel_kind_display(), "file": vessel_context(vessel, actor, request.user),
     })
 
@@ -1320,7 +1362,7 @@ def _tab_measurements(request, call, actor):
     summary = meas_svc.pumping_summary(call) if pumping_visible else None
     my_sheets = [sh for sh in call.pumping_sheets.filter(side=my_side, closed_at__isnull=True)] if my_side else []
     return {"measure_rows": rows, "my_parties": my_parties, "my_side": my_side,
-            "tank_sides": [("SHIP", _("Ship tanks"), _("read by the ship")), ("SHORE", _("Shore tanks"), _("read by the terminal"))],
+            "tank_sides": [("SHIP", _("Ship tanks")), ("SHORE", _("Shore tanks"))],
             "pumping": call.pumping_log.select_related("sheet") if pumping_visible else [],
             "pumping_rows": meas_svc.compare_sides(call) if pumping_visible else [], "pumping_summary": summary,
             "pumping_visible": pumping_visible, "quantities_visible": quantities, "my_sheets": my_sheets,

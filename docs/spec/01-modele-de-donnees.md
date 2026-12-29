@@ -571,7 +571,7 @@ Garde-fou : sans suppression (UPDATE autorisé, DELETE refusé en base). Base : 
 
 Contraintes et index : index (port, status) ; index (port, eta) ; tri par défaut : -eta.
 
-Propriétés et méthodes documentées : `anchor_time()` — Actual time when known, otherwise the best estimate ; `validity_remaining` — Time left before the announcement runs out (negative once overrun); None when no validity was fixed ; `billing_basis()` — What the port bills on (EXG-R-02): the validity fixed at the announcement, the time actually spent in the port and any overrun of the validity.
+Propriétés et méthodes documentées : `berth_held_until()` — When the berth is free again: the departure, or its estimate. A vessel still alongside after her estimated departure holds the berth at least until now — the estimate is wrong, not the vessel. The planning of the port, the 72-hour plan and the check of an announcement all read this one rule ; `anchor_time()` — Actual time when known, otherwise the best estimate ; `validity_remaining` — Time left before the announcement runs out (negative once overrun); None when no validity was fixed ; `billing_basis()` — What the port bills on (EXG-R-02): the validity fixed at the announcement, the time actually spent in the port and any overrun of the validity.
 
 ### `CallDraught` — table `registry_calldraught`
 The draughts of a call in each phase — on arrival, at the deepest point of the operation, on departure — forward and aft, with the displacement and the density of the water when known (v1.7). Every statement is a row: a revision adds one and the latest per phase is the one in force; the earlier ones stay as the record of what was declared when. The mean draught, the trim and the checks against the berth are computed, never typed

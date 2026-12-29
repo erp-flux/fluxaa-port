@@ -9,7 +9,7 @@
         <span class="chip {% if d.status == 'OPEN' %}contested{% elif d.status == 'ANSWERED' %}pending{% else %}done{% endif %}">{{ d.get_status_display }}</span></div>
       {% if d.content_visible %}
       <ul class="timeline" style="margin-top:10px">{% for e in d.entries.all %}<li><div class="small muted">{{ e.get_kind_display }} — {{ e.author_label }} ({{ e.role }}) — <time>{{ e.at|date:"d/m H:i" }}</time></div>{{ e.text|linebreaksbr }}</li>{% endfor %}</ul>
-      {% else %}<p class="small muted">{% trans "The statements are bilateral: they are visible to the two parties and to the harbour master." %}</p>{% endif %}
+      {% else %}<p class="small muted">{% trans "Reserved for the two parties" %}</p>{% endif %}
       <div class="actions">
         {% if d.can_respond %}<details class="action"><summary>{% trans "Respond" %}</summary><div><form method="post" action="{% url 'registry:call_action' call.pk 'dispute_respond' %}" class="form">{% csrf_token %}<input type="hidden" name="dispute_id" value="{{ d.pk }}"><input type="hidden" name="back" value="?tab=contestations#c{{ d.pk }}"><textarea name="text" required aria-label="{% trans 'Response' %}"></textarea><button class="btn small">{% trans "Send the response" %}</button></form></div></details>{% endif %}
         {% if d.can_close %}<details class="action"><summary>{% trans "Close" %}</summary><div><form method="post" action="{% url 'registry:call_action' call.pk 'dispute_close' %}" class="form">{% csrf_token %}<input type="hidden" name="dispute_id" value="{{ d.pk }}"><input type="hidden" name="back" value="?tab=contestations#c{{ d.pk }}">

@@ -243,8 +243,8 @@ for _rtype in REQUEST_TYPES:
     _register(Form(
         f"AUTH_{_code}", "AUTHORIZATION",
         (f"Autorisation — {_rtype['label_fr']}", f"Authorization — {_rtype['label_en']}"),
-        ("Acte écrit de la décision du port sur la demande (FLX-SPEC-002, EF-2.5) ; code de vérification publique",
-         "Written act of the port's decision on the request (FLX-SPEC-002, EF-2.5); public verification code"),
+        ("Acte écrit de la décision du port sur la demande ; code de vérification publique",
+         "Written act of the port's decision on the request; public verification code"),
         frozenset(_rtype["decision_roles"]), _signers(_rtype), partial(build_authorization, type_code=_code, rtype=_rtype),
         family=_family, templates=_MODULES.get(_code, frozenset()), needs_link=_code in ("STS_ZONE", "DOUBLE_BANKING"),
         on_request=_code if _code in _OCCASIONAL else "",

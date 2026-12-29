@@ -182,8 +182,8 @@ def evaluate(call, transition: str, at=None, *, stage=None, waived: list | None 
         ]
         if not valid:
             reasons.append((
-                "Aucune acceptation de navire (vetting) valide : le port n'attribue pas de poste à un navire non accepté ou dont l'acceptation est expirée.",
-                "No valid vessel acceptance (vetting): the port does not assign a berth to a vessel that is not accepted or whose acceptance has expired.",
+                "Aucune acceptation de navire (vetting) valide.",
+                "No valid vessel acceptance (vetting).",
             ))
 
     # v1.9: a vessel detained after an inspection on board does not get her departure clearance, nor leave
@@ -198,10 +198,8 @@ def evaluate(call, transition: str, at=None, *, stage=None, waived: list | None 
         open_disputes = call.disputes.filter(status__in=UNRESOLVED_DISPUTES).count()
         if open_disputes:
             reasons.append((
-                f"{open_disputes} contestation(s) non close(s) : la clôture est refusée tant que les parties ne les "
-                f"ont pas closes, avec ou sans accord.",
-                f"{open_disputes} dispute(s) not closed: closure is refused until the parties close them, with or "
-                f"without agreement.",
+                f"{open_disputes} contestation(s) non close(s).",
+                f"{open_disputes} dispute(s) not closed.",
             ))
         from apps.planning.services import unregularised
 

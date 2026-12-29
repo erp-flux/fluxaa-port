@@ -57,7 +57,7 @@
       {% if linkable and not call.is_terminal_state %}
       <form method="post" action="{% url 'registry:call_action' call.pk 'party_link' %}" class="form">{% csrf_token %}<input type="hidden" name="back" value="?tab=parties">
         <div><label for="lparty">{% trans "Party" %}</label><select id="lparty" name="party_id">{% for p in linkable %}<option value="{{ p.pk }}">{{ p.organization.name }} — {{ p.role|role_name }}</option>{% endfor %}</select></div>
-        <div class="row"><div><label for="lname">{% trans "Holder's name (optional: asked at first use)" %}</label><input id="lname" name="holder_name" maxlength="160"></div>
+        <div class="row"><div><label for="lname">{% trans "Holder's name (optional)" %}</label><input id="lname" name="holder_name" maxlength="160"></div>
           <div><label for="lch">{% trans "Handed over by" %}</label><select id="lch" name="channel"><option value="EMAIL">{% trans "E-mail" %}</option><option value="QR">{% trans "QR code" %}</option><option value="PRINT">{% trans "Printed" %}</option><option value="SMS">SMS</option><option value="OTHER">{% trans "Other" %}</option></select></div></div>
         <button class="btn secondary">{% trans "Issue the access" %}</button></form>
       {% endif %}

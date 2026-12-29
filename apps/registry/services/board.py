@@ -34,7 +34,7 @@ MANIFEST_TYPES = ("CARGO_MANIFEST", "EXPORT_MANIFEST", "BAY_PLAN")
 
 
 def group_labels() -> dict[str, str]:
-    return {"alongside": _("Alongside"), "roads": _("In the roads (arrived, at anchorage, shifting)"),
+    return {"alongside": _("Alongside"), "roads": _("In the roads"),
             "expected": _("Expected"), "departed": _("Departed (24 h)")}
 
 
