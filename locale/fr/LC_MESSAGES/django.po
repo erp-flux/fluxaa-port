@@ -15352,9 +15352,6 @@ msgstr "manquante(s)"
 msgid "Calls by state"
 msgstr "Escales par état"
 
-msgid "Version of the interface"
-msgstr "Version de l'interface"
-
 msgid "No device is remembered."
 msgstr "Aucun appareil mémorisé."
 

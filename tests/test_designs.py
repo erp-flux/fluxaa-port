@@ -16,17 +16,27 @@ V1, V2 = "css/fluxaa-v1.css", "css/fluxaa.css"
 
 
 @pytest.mark.django_db
-def test_the_version_is_a_cookie_of_the_device_and_the_site_opens_on_the_default_one(client, settings):
+def test_the_link_opens_a_version_and_the_device_keeps_it(client, settings):
     settings.FLUXAA_DEFAULT_DESIGN = "1"
-    page = client.get("/compte/connexion/").content.decode()
-    assert V1 in page and V2 not in page and 'action="/compte/version/"' in page
-    response = client.post("/compte/version/", {"design": "2", "next": "/compte/connexion/"})
-    assert response["Location"] == "/compte/connexion/" and response.cookies[designs.DESIGN_COOKIE].value == "2"
-    page = client.get("/compte/connexion/").content.decode()
-    assert V2 in page and V1 not in page
-    assert client.get("/compte/version/").status_code == 405
-    response = client.post("/compte/version/", {"design": "9", "next": "https://elsewhere.example/"})
-    assert response["Location"] == "/" and response.cookies[designs.DESIGN_COOKIE].value == "1"
+    first = client.get("/compte/connexion/")
+    page = first.content.decode()
+    assert V1 in page and V2 not in page and "Version 2" not in page and designs.DESIGN_COOKIE not in first.cookies
+    response = client.get("/compte/connexion/?v=2")
+    cookie = response.cookies[designs.DESIGN_COOKIE]
+    assert V2 in response.content.decode() and cookie.value == "2" and cookie["httponly"] and cookie["samesite"] == "Lax"
+    page = client.get("/compte/connexion/").content.decode()  # the next pages stay on it
+    assert V2 in page and V1 not in page and "Version 1" not in page
+    assert V2 in client.get("/compte/connexion/?v=9").content.decode()  # an unknown value changes nothing
+    assert V1 in client.get("/compte/connexion/?v=1").content.decode()
+    assert V1 in client.get("/compte/connexion/").content.decode()
+
+
+@pytest.mark.django_db
+def test_the_link_holds_through_the_sign_in(client, settings):
+    settings.FLUXAA_DEFAULT_DESIGN = "1"
+    response = client.get("/?v=2")
+    assert response.status_code == 302 and response.cookies[designs.DESIGN_COOKIE].value == "2"
+    assert V2 in client.get(response["Location"]).content.decode()
 
 
 @pytest.mark.django_db(databases=["default", "secure"])
@@ -53,7 +63,7 @@ def test_the_field_app_keeps_one_design_for_offline_use(client, world):
     login(client, world, "AGE")
     client.cookies[designs.DESIGN_COOKIE] = "1"
     page = client.get(f"/escales/{call.pk}/terrain/").content.decode()
-    assert V2 in page and V1 not in page and "/compte/version/" not in page
+    assert V2 in page and V1 not in page
 
 
 def test_every_page_of_version_1_replaces_a_page_of_version_2():

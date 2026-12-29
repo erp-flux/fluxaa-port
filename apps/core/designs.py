@@ -2,8 +2,8 @@
 
 Version 1 is the interface as it was before the new design, version 2 the new design. Both run on the same code, the
 same database and the same rights: only the pages differ. `templates_v1/` holds the pages version 1 draws differently
-(any other page is shared), `static/css/fluxaa-v1.css` its stylesheet. The version is a preference of the device, kept in
-a cookie like the theme. Once the client has chosen, the other version and this module are to be removed."""
+(any other page is shared), `static/css/fluxaa-v1.css` its stylesheet. No button shows it: any address
+followed by `?v=2` (or `?v=1`) opens that version, which the device then keeps in a cookie like the theme. Once the client has chosen, the other version and this module are to be removed."""
 from __future__ import annotations
 
 from contextvars import ContextVar
@@ -12,6 +12,7 @@ from django.conf import settings
 from django.template.loaders import cached, filesystem
 
 DESIGN_COOKIE = "fluxaa_design"
+DESIGN_PARAM = "v"
 DESIGNS = ("1", "2")
 FIELD_VIEW = "registry:field_app"  # kept on the devices for offline use: one design, whatever the choice
 
@@ -26,6 +27,12 @@ def current() -> str:
     return _current.get() or default()
 
 
+def asked(request) -> str:
+    """The version the address asks for, or nothing."""
+    value = request.GET.get(DESIGN_PARAM, "") if request.method in ("GET", "HEAD") else ""
+    return value if value in DESIGNS else ""
+
+
 def design_of(request) -> str:
     value = getattr(request, "COOKIES", {}).get(DESIGN_COOKIE, "")
     return value if value in DESIGNS else default()
@@ -38,9 +45,14 @@ class DesignMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        token = _current.set(design_of(request))
+        wanted = asked(request)
+        token = _current.set(wanted or design_of(request))
         try:
-            return self.get_response(request)
+            response = self.get_response(request)
+            if wanted:  # on a redirect to the sign-in page as well: the version holds from the first page
+                response.set_cookie(DESIGN_COOKIE, wanted, max_age=365 * 24 * 3600, samesite="Lax", httponly=True,
+                                    secure=bool(getattr(settings, "SESSION_COOKIE_SECURE", False)))
+            return response
         finally:
             _current.reset(token)
 

@@ -218,8 +218,6 @@ p { margin: 0 0 10px; max-width: 78ch; }
 .page { min-width: 0; }
 .toolbar { display: flex; align-items: center; gap: 14px; height: 64px; padding: 0 28px; background: var(--nav); border-bottom: 1px solid var(--nav-line); color: var(--nav-ink); }
 .toolbar form { margin: 0; }
-.designswitch { flex: none; }
-.designswitch button { white-space: nowrap; }
 .crumbs { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--nav-ink-3); white-space: nowrap; }
 .crumbs li { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
 .crumbs li + li::before { content: ""; width: 5px; height: 5px; border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor; transform: rotate(45deg); color: var(--nav-ink-3); }

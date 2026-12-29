@@ -21,8 +21,6 @@ from apps.registry.services import journal
 
 from . import mfa, throttle
 from .context_processors import THEME_COOKIE, THEMES
-from .designs import DESIGN_COOKIE, DESIGNS
-from .designs import default as default_design
 from .models import Language
 
 
@@ -125,16 +123,6 @@ def theme(request):
     response = HttpResponseRedirect(_safe_next(request))
     response.set_cookie(THEME_COOKIE, value, max_age=365 * 24 * 3600, samesite="Lax", httponly=True,
                         secure=bool(getattr(settings, "SESSION_COOKIE_SECURE", False)))
-    return response
-
-
-@require_POST
-def design(request):
-    """Version 1 or 2 of the interface: a cookie of the device, like the theme; no account is needed."""
-    value = request.POST.get("design", "")
-    response = HttpResponseRedirect(_safe_next(request))
-    response.set_cookie(DESIGN_COOKIE, value if value in DESIGNS else default_design(), max_age=365 * 24 * 3600, samesite="Lax",
-                        httponly=True, secure=bool(getattr(settings, "SESSION_COOKIE_SECURE", False)))
     return response
 
 

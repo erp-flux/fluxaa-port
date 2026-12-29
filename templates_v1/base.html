@@ -84,7 +84,6 @@
         <button name="theme" value="light" aria-pressed="{% if THEME == 'dark' %}false{% else %}true{% endif %}">{% icon "sun" %}{% trans "Light" %}</button>
         <button name="theme" value="dark" aria-pressed="{% if THEME == 'dark' %}true{% else %}false{% endif %}">{% icon "moon" %}{% trans "Dark" %}</button>
       </form>
-      {% include "core/_design_switch.html" %}
       {% if user.is_authenticated %}
         <a class="bell" href="{% url 'registry:notifications' %}">{% trans "Notifications" %}{% if UNREAD_NOTIFICATIONS %}<b>{{ UNREAD_NOTIFICATIONS }}</b>{% endif %}</a>
         <a class="bell who" href="{% url 'core:profile' %}" title="{{ user.full_name }} — {{ user.email }}">{{ user.full_name|default:user.email }}</a>
@@ -99,7 +98,6 @@
 <div class="page">
 {% if user.is_authenticated %}
 <div class="toolbar">
-  {% include "core/_design_switch.html" %}
   <a class="toolbell" href="{% url 'registry:notifications' %}" aria-label="{% trans 'Notifications' %}{% if UNREAD_NOTIFICATIONS %} ({{ UNREAD_NOTIFICATIONS }}){% endif %}">{% icon "bell" %}{% if UNREAD_NOTIFICATIONS %}<b>{{ UNREAD_NOTIFICATIONS }}</b>{% endif %}</a>
   <a class="userchip" href="{% url 'core:profile' %}" title="{{ user.full_name }} — {{ user.email }}"><span class="avatar" aria-hidden="true">{{ user.full_name|default:user.email|initials }}</span><span class="userchip-text"><b>{{ user.full_name|default:user.email }}</b>{% if user.organization_id %}<small>{{ user.organization.name }}</small>{% endif %}</span>{% for r in USER_ROLES %}<span class="role" title="{{ r|role_name }}">{{ r }}</span>{% endfor %}</a>
 </div>
