@@ -20,7 +20,7 @@
       {% if r.data %}<dl class="facts">{% for label, value in r|request_fields %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
       {% if r.decision %}<p class="small">{% blocktrans with d=r.get_decision_display %}Decision: <b>{{ d }}</b>{% endblocktrans %} — <span class="role">{{ r.decision_role }}</span> <time>{{ r.decided_at|date:"d/m H:i" }}</time>
         {% if r.decision_conditions %}<br>{% blocktrans with c=r.decision_conditions %}Conditions: {{ c }}{% endblocktrans %}{% endif %}
-        {% if r.reason_visible %}<br>{% blocktrans with reason=r.decision_reason %}Reason: {{ reason }}{% endblocktrans %}{% elif r.decision_reason %}<br><span class="muted">{% trans "Reason restricted to the agency, the owner and the instructing service." %}</span>{% endif %}</p>{% endif %}
+        {% if r.reason_visible %}<br>{% blocktrans with reason=r.decision_reason %}Reason: {{ reason }}{% endblocktrans %}{% elif r.decision_reason %}<br><span class="muted">{% trans "Restricted reason" %}</span>{% endif %}</p>{% endif %}
       {% if r.auth %}{% with state=r.auth|auth_state %}<p class="small">{% trans "Authorization" %} <span class="code">{{ r.auth.number }}</span> <span class="chip {{ state|auth_state_class }}">{{ state|auth_state_label }}</span> — {% trans "valid until" %} <time>{{ r.auth.valid_until|date:"d/m/Y H:i" }}</time>{% if r.auth.berth %} — {{ r.auth.berth.code }}{% endif %}
         — {% trans "verification code" %} <a class="code" href="{% url 'registry:verify_code' r.auth.verification_code %}">{{ r.auth.verification_code }}</a></p>{% endwith %}{% endif %}
       <div class="actions">
@@ -67,7 +67,7 @@
       {% if selected_type %}
       <form method="post" action="{% url 'registry:call_action' call.pk 'request_create' %}" class="form" style="margin-top:12px">{% csrf_token %}
         <input type="hidden" name="type" value="{{ selected_type.code }}">
-        {% if prefilled %}<p class="small"><span class="prefill-tag">{% trans "pre-filled from the announcement — check before submitting" %}</span></p>{% endif %}
+        {% if prefilled %}<p class="small"><span class="prefill-tag">{% trans "pre-filled from the announcement" %}</span></p>{% endif %}
         {% include "registry/_schema_fields.html" with fields=form_fields prefix="" idprefix="f_" %}
         {% if providers %}<div><label for="f_provider">{% trans "Provider who carries out the service" %} *</label><select id="f_provider" name="provider" required><option value="">—</option>{% for o in providers %}<option value="{{ o.pk }}">{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
         <button class="btn">{% trans "Submit the request" %}</button>

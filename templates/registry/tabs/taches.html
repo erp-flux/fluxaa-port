@@ -6,7 +6,7 @@
       {% if only_mine %}<a href="?tab=taches">{% trans "Show every task I can see" %}</a>{% else %}<a href="?tab=taches&mine=1">{% trans "Only my tasks" %}</a>{% endif %}
     </div>
   </div>
-  {% if not can_act_tasks %}<p class="small"><span class="chip hold">{% trans "Your access to this call does not allow acting on the tasks: the principal agent gives that right." %}</span></p>{% endif %}
+  {% if not can_act_tasks %}<p class="small"><span class="chip hold">{% trans "Your access to this call does not allow acting on the tasks." %}</span></p>{% endif %}
   <div class="listfilter inpage" data-none="{% trans 'No line matches' %}" data-filter="#task-list" role="search" aria-label="{% trans 'Search among the tasks' %}">
     <div class="grow"><label for="tfq">{% trans "Search" %}</label><input id="tfq" type="search" data-filter-text placeholder="{% trans 'Number, wording of the task' %}"></div>
     <div><label for="tfr">{% trans "Role" %}</label><select id="tfr" data-filter-attr="role"><option value="">{% trans "all" %}</option>{% for r in task_roles %}<option value="{{ r }}">{{ r }} — {{ r|role_name }}</option>{% endfor %}</select></div>

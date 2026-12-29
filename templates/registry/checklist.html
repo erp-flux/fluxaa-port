@@ -42,7 +42,7 @@
 <section class="section cl-part" id="{{ part.code }}" aria-labelledby="part-{{ part.code }}">
   <form method="post" action="{% url 'registry:call_action' call.pk 'checklist_answer' %}">{% csrf_token %}<input type="hidden" name="part" value="{{ part.code }}">
   <div class="section-head"><h3 id="part-{{ part.code }}">{% if LANGUAGE_CODE == "en" %}{{ part.en }}{% else %}{{ part.fr }}{% endif %}</h3>
-    {% if part.code == "6" %}<span class="small muted">{% trans "ticked before the transfer, then again at the agreed interval (R)" %}</span>{% endif %}</div>
+    </div>
   {% for row in part.items %}{% with item=row.item %}
   <div class="cl-item">
     <div class="cl-text"><span class="cl-code">{{ item.code }}</span>{% if LANGUAGE_CODE == "en" %}{{ item.en }}<span class="en">{{ item.fr }}</span>{% else %}{{ item.fr }}<span class="en">{{ item.en }}</span>{% endif %}{% if item.repetitive %} <span class="code" title="{% trans 'repeated during the transfer' %}">R</span>{% endif %}
@@ -92,9 +92,9 @@
     <form method="post" action="{% url 'registry:call_action' call.pk 'checklist_sign' %}" class="form" data-confirm="{% trans 'Sign the checklist for your side? Every item must be checked and the agreements written.' %}">{% csrf_token %}
       <div><label for="sgc">{% trans "Comment (optional)" %}</label><input id="sgc" name="comment" maxlength="300"></div>
       <button class="btn">{% if my_side == "SHIP" %}{% trans "Sign for the ship" %}{% else %}{% trans "Sign for the terminal" %}{% endif %}</button>
-      <p class="hint">{% trans "The signature is nominative and sealed." %}</p></form>
+      </form>
     {% endif %}
-  {% elif checklist.status == "SIGNED" %}<p>{% trans "Signed by both sides; the repetitive checks continue during the transfer." %}</p>
+  {% elif checklist.status == "SIGNED" %}<p>{% trans "Signed by both sides." %}</p>
   {% endif %}
   {% if can_cancel %}<details class="action" style="margin-top:10px"><summary>{% trans "Cancel this checklist" %}</summary><div><form method="post" action="{% url 'registry:call_action' call.pk 'checklist_cancel' %}" class="form">{% csrf_token %}<input name="reason" required placeholder="{% trans 'Reason' %}" aria-label="{% trans 'Reason' %}"><button class="btn small danger">{% trans "Cancel" %}</button></form></div></details>{% endif %}
 </section>

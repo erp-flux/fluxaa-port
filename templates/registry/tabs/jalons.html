@@ -42,7 +42,7 @@
         <div><label for="mtype">{% trans "Milestone" %}</label>
           <select id="mtype" name="type" required>{% for t in recordable %}<option value="{{ t.code }}" {% if t.hold_point %}data-hold="1"{% endif %}>{{ t.label }}</option>{% endfor %}</select></div>
         <div><label for="declared_at">{% trans "Declared time (port time)" %}</label><input type="datetime-local" id="declared_at" name="declared_at" data-default-now required></div>
-        <div><label for="cause">{% trans "Cause — for an interruption (closed list)" %}</label>
+        <div><label for="cause">{% trans "Cause of the interruption" %}</label>
           <select id="cause" name="cause" data-reason-for="reasonbox"><option value="">—</option>{% for c in causes %}<option value="{{ c.code }}" data-requires-reason="{% if c.requires_reason %}1{% else %}0{% endif %}">{{ c.label }}</option>{% endfor %}</select></div>
         <div id="reasonbox" hidden><label for="cause_reason">{% trans "Reason (mandatory for “Other”)" %}</label><input id="cause_reason" name="cause_reason"></div>
         {% if open_stops %}<div><label for="related">{% trans "Interruption that ends" %}</label><select id="related" name="related_id"><option value="">—</option>{% for s in open_stops %}<option value="{{ s.pk }}">{{ s.declared_at|date:"d/m H:i" }} — {{ s.cause.label }}</option>{% endfor %}</select></div>{% endif %}

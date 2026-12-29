@@ -56,7 +56,7 @@
 </section>{% endif %}
 
 {% if result or proposals %}<section class="section"><h2>{% trans "Propose the statement to the other party" %}</h2>
-  {% if result %}{% if frozen %}<p class="small muted">{% trans "This call is closed: it receives no more documents." %}</p>
+  {% if result %}{% if frozen %}<p class="small muted">{% trans "This call is closed." %}</p>
   {% elif result.running %}<p class="small muted">{% trans "The laytime is still running." %}</p>
   {% else %}<form method="post" class="inline-form" data-confirm="{% blocktrans with other=other_party %}Propose this statement to {{ other }}? It is filed under the documents of the call.{% endblocktrans %}">{% csrf_token %}
     {% for key, value in params.items %}{% if value is True %}<input type="hidden" name="{{ key }}" value="1">{% elif value is not False and value is not None %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}

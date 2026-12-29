@@ -9,7 +9,7 @@
  <div><label for="ends_at">{% trans "End (optional)" %}</label><input type="datetime-local" id="ends_at" name="ends_at"></div>
  <div style="flex:1 1 260px"><label for="location">{% trans "Place" %}</label><input id="location" name="location" maxlength="200"></div>
  <div style="flex:1 1 100%"><label for="objectives">{% trans "Objectives" %}</label><textarea id="objectives" name="objectives" rows="2"></textarea></div>
- <div style="flex:1 1 100%"><label for="scenario">{% trans "Scenario (exercises; read by the organiser, the security officer and the harbour master only when the kind is confidential)" %}</label><textarea id="scenario" name="scenario" rows="3"></textarea></div>
- <div style="flex:1 1 100%"><label>{% trans "Guests (empty: the roles the kind calls for)" %}</label><div class="small">{% for o in orgs %}<label style="display:inline-flex;gap:4px;margin-right:12px"><input type="checkbox" name="invited" value="{{ o.pk }}"> {{ o }}</label>{% endfor %}</div></div>
+ <div style="flex:1 1 100%"><label for="scenario">{% trans "Scenario" %}</label><textarea id="scenario" name="scenario" rows="3"></textarea></div>
+ <div style="flex:1 1 100%"><label>{% trans "Guests" %}</label><div class="small">{% for o in orgs %}<label style="display:inline-flex;gap:4px;margin-right:12px"><input type="checkbox" name="invited" value="{{ o.pk }}"> {{ o }}</label>{% endfor %}</div></div>
 </div><button class="btn">{% trans "Prepare" %}</button></form>
 {% endblock %}

@@ -104,7 +104,7 @@ def test_a_port_may_require_the_authenticator_application(world, client):
     cap.mfa_enabled = True
     cap.save()
     html = client.get("/compte/mfa/verifier/?method=email").content.decode()
-    assert "authenticator application" in html and "by e-mail instead" not in html and not mail.outbox
+    assert "Authenticator application" in html and "by e-mail instead" not in html and not mail.outbox
     assert client.post("/compte/mfa/verifier/", {"method": "email", "code": pyotp.TOTP(secret).now()}).status_code == 302
 
 
@@ -117,7 +117,7 @@ def test_the_person_chooses_between_the_application_and_the_e_mail(world, client
     cap.save()
     sign_in(client, cap)
     html = client.get("/compte/mfa/verifier/").content.decode()
-    assert "Open your authenticator application" in html and "Receive a code by e-mail instead" in html and not mail.outbox
+    assert "Authenticator application" in html and "Receive a code by e-mail instead" in html and not mail.outbox
     html = client.get("/compte/mfa/verifier/?method=email").content.decode()
     assert "Use your authenticator application instead" in html and len(mail.outbox) == 1
     # a code of one method is not accepted for the other

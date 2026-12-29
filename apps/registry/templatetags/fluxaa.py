@@ -10,6 +10,7 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 
+from apps.core import designs
 from apps.core.dates import parse_datetime
 from apps.core.models import pick
 from apps.core.roles import role_label
@@ -209,10 +210,24 @@ ICONS = {
 }
 
 
+ICONS_V1 = {  # the drawings of version 1 that differ (apps/core/designs.py)
+    "grid": '<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="4.6" rx="1.6"/><rect x="13" y="11.6" width="7" height="8.4" rx="1.6"/><rect x="4" y="14" width="7" height="6" rx="1.6"/>',
+    "anchor": '<circle cx="12" cy="5.4" r="2.2"/><path d="M12 7.6V21M5 13.5c.5 4.3 3.3 7.5 7 7.5s6.5-3.2 7-7.5M8.5 11.4h7"/>',
+    "ship": '<path d="M3 14.5h18l-2.2 5.5H5.2zM7 14.5v-4h10v4M10 10.5V7h4v3.5M12 7V4"/>',
+    "port": '<path d="M3.5 20.5h17M6 20.5V9l6-4.5L18 9v11.5M10 20.5v-5h4v5"/>',
+    "report": '<path d="M7 3.5h7l4.5 4.5v12.5H7zM14 3.5V8h4.5M10 12.5h5M10 16h5"/>',
+    "shield": '<path d="M12 3l7 2.8v5.4c0 4.4-2.9 7.9-7 9.8-4.1-1.9-7-5.4-7-9.8V5.8z"/>',
+    "coins": '<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/>',
+    "bell": '<path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.6 2.2H4.4zM10 21.2h4"/>',
+    "logout": '<path d="M10 4.5H5.5v15H10M14.5 8.5L18 12l-3.5 3.5M18 12H9.5"/>',
+}
+
+
 @register.simple_tag
 def icon(name, cls=""):
     """<svg> of a line icon; an unknown name draws nothing."""
-    body = ICONS.get(name)
+    body = ICONS_V1.get(name) if designs.current() == "1" else None
+    body = body or ICONS.get(name)
     if body is None:
         return ""
     return format_html('<svg class="ico{}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{}</svg>',

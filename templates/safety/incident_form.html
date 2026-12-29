@@ -2,7 +2,7 @@
 {% block title %}{% trans "Declare an incident" %}{% endblock %}
 {% block content %}
 <div class="pagehead"><div><h1>{% if LANGUAGE_CODE == 'en' %}{{ cat.2 }}{% else %}{{ cat.1 }}{% endif %}</h1><p class="small muted">{{ cat.5 }}</p>
-{% if cat.3 == 'SEC' %}<p class="chip hold">{% trans "Filed in the security space (N4): encrypted, read by the port security officer and the harbour master only." %}</p>
+{% if cat.3 == 'SEC' %}<p class="chip hold">{% trans "Filed in the security space." %}</p>
 {% elif cat.6 == 0 %}<p class="small">{% trans "Tell the harbour master at once, by VHF or telephone first, then declare the event here." %}</p>
 {% else %}<p class="small">{% blocktrans with h=cat.6 %}Tell the harbour master no later than {{ h }} h after the event.{% endblocktrans %}</p>{% endif %}</div>
 <div class="actions"><a class="btn secondary" href="{% url 'safety:incident_new' %}">{% trans "Change category" %}</a></div></div>

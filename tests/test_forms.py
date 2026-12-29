@@ -372,11 +372,11 @@ def test_nothing_is_filed_by_hand_on_a_closed_call_but_the_act_of_a_refusal_is(w
     # the pages say so instead of offering what would be refused
     login(client, world, "AGE")
     page = client.get(f"/escales/{call.pk}/formulaires/ARRIVAL_NOTICE/remplir/").content.decode()
-    assert "nothing more is filed on the call" in page and 'value="submit"' not in page
+    assert "This call is closed." in page and 'value="submit"' not in page
     response = client.post(f"/escales/{call.pk}/formulaires/ARRIVAL_NOTICE/remplir/", {"do": "submit"}, follow=True)
     assert "The call is closed." in response.content.decode() and call.documents.count() == before
     page = client.get(f"/escales/{call.pk}/?tab=documents").content.decode()
-    assert "it receives no more documents" in page and 'name="file"' not in page
+    assert "This call is closed." in page and 'name="file"' not in page
     # the act of a decision is filed whatever the state its decision leaves the call in: a refused green light
     # rejects the call, and its written refusal is the last document the call receives
     other = make_call(world)

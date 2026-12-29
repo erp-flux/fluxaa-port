@@ -11,7 +11,7 @@
 {% endif %}
 {% endif %}
 {% if berth and kind_mismatch %}
-<div class="notice warn" data-berth-kind><b>{{ berth.code }}</b> — {% blocktrans with kinds=berth_kinds|join:", " %}this berth receives: {{ kinds }} — not the kind of cargo chosen. Ask for another berth or check with the terminal.{% endblocktrans %}</div>
+<div class="notice warn" data-berth-kind><b>{{ berth.code }}</b> — {% blocktrans with kinds=berth_kinds|join:", " %}this berth receives: {{ kinds }} — not the kind of cargo chosen.{% endblocktrans %}</div>
 {% endif %}
 {% if berth and vessel and fit %}
 <div class="notice{% if unsuitable %} warn{% endif %}" data-berth-fit>

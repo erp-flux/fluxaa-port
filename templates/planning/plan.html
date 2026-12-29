@@ -27,8 +27,7 @@
   <p class="small muted plan-legend"><span class="plan-key"></span> {% trans "assigned" %} <span class="plan-key asked"></span> {% trans "asked for" %} <span class="plan-key closed"></span> {% trans "berth closed" %} <span class="plan-key exceeds"></span> {% trans "vessel beyond the limits of the berth" %}</p>
 </section>
 
-<section class="section"><h2>{% trans "Arrivals: the time declared, the time computed, the time requested" %}</h2>
-  {% if not pilot_station %}<p class="small muted">{% trans "The time computed from the AIS needs the position of the pilot station (Settings › Port)." %}</p>{% endif %}
+<section class="section"><h2>{% trans "Expected arrivals" %}</h2>
   <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Vessel" %}</th><th>{% trans "Agency" %}</th><th>{% trans "Area" %}</th><th>{% trans "ETA declared" %}</th><th>{% trans "Computed from the AIS" %}</th><th>{% trans "Requested by the harbour master" %}</th></tr></thead>
   {% for a in arriving %}<tr><td>{% if a.call.pk in mine %}<a href="{% url 'registry:call_detail' a.call.pk %}">{{ a.call.vessel.name }}</a>{% else %}{{ a.call.vessel.name }}{% endif %} <span class="code">{{ a.call.reference }}</span></td><td>{{ a.call.agency }}</td>
     <td>{% if a.call.berth %}{{ a.call.berth.code }}{% elif a.call.requested_berth %}{{ a.call.requested_berth.code }}{% else %}{{ a.call.get_requested_berth_kind_display }}{% endif %}</td>

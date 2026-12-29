@@ -18,7 +18,7 @@
   <form method="post" action="{% url 'registry:call_action' call.pk 'request_create' %}" class="form">{% csrf_token %}
     <input type="hidden" name="type" value="{{ x.type.code }}"><input type="hidden" name="back" value="?tab=taches#t{{ t.pk }}">
     <p class="small muted">{{ x.type.label }}</p>
-    {% if x.prefilled %}<p class="small"><span class="prefill-tag">{% trans "pre-filled from the announcement — check before submitting" %}</span></p>{% endif %}
+    {% if x.prefilled %}<p class="small"><span class="prefill-tag">{% trans "pre-filled from the announcement" %}</span></p>{% endif %}
     {% include "registry/_schema_fields.html" with fields=x.fields prefix="" idprefix=x.idprefix %}
     <button class="btn small">{% trans "Submit the request" %}</button></form></div></details>
 {% elif x.kind == "decide" %}

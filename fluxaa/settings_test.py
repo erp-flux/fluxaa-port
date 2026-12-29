@@ -6,6 +6,7 @@ os.environ.setdefault("FLUXAA_TESTING", "1")
 os.environ.setdefault("DATABASE_URL", "postgres://postgres@/fluxaa?host=/tmp")
 os.environ.setdefault("SECURE_DATABASE_URL", "postgres://postgres@/fluxaa_secure?host=/tmp")
 os.environ.setdefault("FLUXAA_N4_KEYS", "pWZ3G3t1b9ZkI3s4H6x4m1lJ2bC5mY8fQ9wq7sDqk2E=")
+os.environ.setdefault("FLUXAA_DEFAULT_DESIGN", "2")
 os.environ.setdefault("FLUXAA_SIGNING_KEY", "test-signing-key")
 
 from .settings import *  # noqa: E402,F401,F403

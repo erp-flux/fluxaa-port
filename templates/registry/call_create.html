@@ -189,7 +189,7 @@
   <fieldset>
     <legend><span class="tile" aria-hidden="true">{% icon "key" %}</span><span>{% trans "Parties you invite and their access" %}</span></legend>
     <div data-party-hints hidden>
-      <div class="label">{% trans "Parties the operations chosen usually bring to the call" %}</div>
+      <div class="label">{% trans "Suggested parties" %}</div>
       <ul class="small plain">
         {% for code, hints in party_hints.items %}{% for h in hints %}<li data-template="{{ code }}" hidden><span class="code">{{ code }}</span> <b>{{ h.role }}</b> — {{ h.label }}
           <button type="button" class="btn quiet small" data-add-party-role="{{ h.role }}" data-add-party-kind="{{ h.label }}">+ {% trans "Add" %}</button></li>{% endfor %}{% endfor %}

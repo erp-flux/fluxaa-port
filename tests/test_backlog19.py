@@ -468,7 +468,7 @@ def test_the_laytime_page_names_the_side_of_a_stop_and_proposes_nothing_on_a_clo
     # closed: the page says so, the button is gone, and the door behind it is shut
     type(call).objects.filter(pk=call.pk).update(status="CLOSED")
     page = client.get(url).content.decode()
-    assert "This call is closed: it receives no more documents." in page and 'value="propose"' not in page
+    assert "This call is closed." in page and 'value="propose"' not in page
     answer = client.post(url, {**terms, "do": "propose"}, follow=True)
     assert "The call is closed." in answer.content.decode() and call.documents.filter(type__code="LAYTIME_STATEMENT").count() == 1
 

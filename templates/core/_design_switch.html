@@ -1,0 +1,5 @@
+{% load i18n %}{% if DESIGN_SWITCH %}<form method="post" action="{% url 'core:design' %}" class="langswitch designswitch" aria-label="{% trans 'Version of the interface' %}">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button name="design" value="1" aria-pressed="{% if DESIGN == '1' %}true{% else %}false{% endif %}">Version 1</button>
+  <button name="design" value="2" aria-pressed="{% if DESIGN == '2' %}true{% else %}false{% endif %}">Version 2</button>
+</form>{% endif %}

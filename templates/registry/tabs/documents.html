@@ -54,7 +54,7 @@
     {% endif %}
     {% if call.is_terminal_state %}
     <section class="section"><h2><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Provide a document" %}</h2>
-      <p class="small muted">{% trans "This call is closed: it receives no more documents." %}</p></section>
+      <p class="small muted">{% trans "This call is closed." %}</p></section>
     {% elif doc_types %}
     <section class="section">
       <h2><span class="tile" aria-hidden="true">{% icon "doc" %}</span>{% trans "Provide a document" %}</h2>

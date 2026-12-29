@@ -7,7 +7,7 @@
 <p class="muted">{% blocktrans with minutes=minutes %}We have sent a six-digit code to your e-mail address. It is valid for {{ minutes }} minutes.{% endblocktrans %}</p>
 <p class="entry-address" title="{% trans 'The address of your account, partly hidden' %}">{{ masked_email }}</p>
 {% else %}
-<p class="muted">{% trans "Open your authenticator application and type the six-digit code it shows for FLUXAA Port." %}</p>
+<p class="muted">{% trans "Authenticator application" %}</p>
 {% endif %}
 <form method="post" class="form">{% csrf_token %}
   <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="method" value="{{ method }}">

@@ -2,7 +2,6 @@
 {# Compliance of the vessel on the page of a call (v1.9): detention, certificates, screening, inspections. #}
 {% if compliance.detention %}{% with d=compliance.detention %}
 <div class="flash error detention" role="alert"><b>{% trans "Vessel detained" %}</b> — {{ d.authority }}, {{ d.started_at|date:"d/m/Y H:i" }}. {{ d.findings }}
-  <span class="small">{% trans "No departure clearance is issued until the authority lifts the detention." %}</span>
   {% if compliance.can_lift %}<details class="action"><summary>{% trans "Lift the detention" %}</summary><div><form method="post" action="{% url 'compliance:call_action' call.pk %}" class="form">{% csrf_token %}<input type="hidden" name="do" value="lift"><input type="hidden" name="inspection" value="{{ d.pk }}">
     <label>{% trans "On what it is lifted" %}</label><input name="note" maxlength="400" required placeholder="{% trans 'Deficiencies rectified, re-inspection of…' %}"><button class="btn small">{% trans "Lift the detention" %}</button></form></div></details>{% endif %}</div>
 {% endwith %}{% endif %}

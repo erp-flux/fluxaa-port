@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% load i18n %}
+{% block title %}{{ vessel.name }}{% endblock %}
+{% block content %}
+<div class="pagehead"><div><h1>{{ vessel.name }} <span class="ref">IMO {{ vessel.imo }}</span></h1>
+<p>{{ kind_label }}{% if vessel.vessel_type %} — {{ vessel.vessel_type }}{% endif %}{% if vessel.flag %} — {{ vessel.flag }}{% endif %}</p></div>
+<a class="btn secondary" href="{% url 'registry:vessel_list' %}">{% trans "All vessels" %}</a></div>
+<div class="split">
+<form method="post" class="form">{% csrf_token %}
+  {% for g in groups %}
+  <fieldset><legend>{{ g.title }}</legend><div class="row">
+    {% for f in g.rows %}<div><label for="v_{{ f.name }}">{{ f.label }}</label>
+      <input id="v_{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" {% if f.kind == "date" %}type="date"{% elif f.kind == "dec" or f.kind == "int" %}inputmode="decimal"{% endif %} {% if not editable %}disabled{% endif %}></div>{% endfor %}
+  </div></fieldset>{% endfor %}
+  {% if editable %}<button class="btn">{% trans "Record the particulars" %}</button>{% endif %}
+</form>
+<aside><section class="section"><h2>{% trans "Calls of this vessel" %}</h2>
+  <ul class="calllist">{% for c in calls %}<li><div><a href="{% url 'registry:call_detail' c.pk %}"><b>{{ c.reference }}</b></a><div class="small muted">{{ c.agency }} — {{ c.get_status_display }}</div></div><time class="small">{{ c.eta|date:"d/m/Y" }}</time></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul></section></aside>
+</div>
+
+<section class="section" id="certificats"><div class="section-head"><h2>{% trans "Certificates of the vessel" %}</h2></div>
+  <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Certificate" %}</th><th>{% trans "Number" %}</th><th>{% trans "Issued by" context "certificate" %}</th><th>{% trans "Issued on" %}</th><th>{% trans "Expires on" %}</th><th>{% trans "Standing" %}</th><th>{% trans "Entered by" %}</th>{% if file.can_record_certificate %}<th></th>{% endif %}</tr></thead>
+  {% for row in file.certificates %}{% with c=row.certificate %}<tr><td>{{ c.label }}</td><td class="code">{{ c.number }}</td><td>{{ c.issued_by }}</td><td>{{ c.issued_on|date:"d/m/Y" }}</td><td>{{ c.expires_on|date:"d/m/Y"|default:"—" }}</td>
+    <td>{% if row.state == "EXPIRED" %}<span class="chip contested">{% trans "expired" context "certificate" %}</span>{% elif row.state == "SOON" %}<span class="chip late">{% trans "expires within 30 days" %}</span>{% elif row.state == "VALID" %}<span class="chip done">{% trans "valid" %}</span>{% else %}<span class="chip pending">{% trans "no date" %}</span>{% endif %}</td>
+    <td class="small">{{ c.recorded_label }}, {{ c.recorded_at|date:"d/m/Y" }}{% if c.source == "extraction" %} · {% trans "read on a document, validated" %}{% endif %}</td>
+    {% if file.can_record_certificate %}<td><form method="post" action="{% url 'compliance:certificate' vessel.pk %}" data-confirm="{% trans 'Withdraw this certificate from the register?' %}">{% csrf_token %}<input type="hidden" name="certificate" value="{{ c.pk }}"><button class="linkbtn" name="do" value="supersede">{% trans "Withdraw" %}</button></form></td>{% endif %}</tr>{% endwith %}
+  {% empty %}<tr><td colspan="8" class="muted">{% trans "No certificate in the register yet." %}</td></tr>{% endfor %}</table></div>
+  {% if file.can_record_certificate %}<details class="action" style="margin-top:10px"><summary>{% trans "Enter or renew a certificate" %}</summary><div><form method="post" action="{% url 'compliance:certificate' vessel.pk %}" class="form" style="max-width:none">{% csrf_token %}
+    <div class="row"><div style="flex:2"><label for="ck">{% trans "Certificate" %}</label><select id="ck" name="kind">{% for value, label in file.certificate_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="cn">{% trans "Name (other certificate)" %}</label><input id="cn" name="name" maxlength="160"></div><div><label for="cu">{% trans "Number" %}</label><input id="cu" name="number" maxlength="80"></div></div>
+    <div class="row"><div><label for="cb">{% trans "Issued by" context "certificate" %}</label><input id="cb" name="issued_by" maxlength="160"></div><div><label for="ci">{% trans "Issued on" %}</label><input id="ci" type="date" name="issued_on"></div>
+      <div><label for="ce">{% trans "Expires on" %}</label><input id="ce" type="date" name="expires_on"></div></div>
+    <div><button class="btn">{% trans "Record the certificate" %}</button></div></form></div></details>{% endif %}
+</section>
+<section class="section"><h2>{% trans "History in this port" %}</h2>
+  <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Call" %}</th><th>{% trans "Agency" %}</th><th>{% trans "Berth" %}</th><th>{% trans "Arrival" %}</th><th>{% trans "Departure" %}</th><th>{% trans "State" %}</th></tr></thead>
+  {% for row in file.history %}<tr><td>{% if row.link %}<a class="code" href="{% url 'registry:call_detail' row.call.pk %}">{{ row.call.reference }}</a>{% else %}<span class="code">{{ row.call.reference }}</span>{% endif %}</td><td>{{ row.call.agency }}</td><td>{{ row.call.berth.code|default:"—" }}</td>
+    <td><time>{% if row.call.ata %}{{ row.call.ata|date:"d/m/Y H:i" }}{% else %}<span class="muted">ETA {{ row.call.eta|date:"d/m/Y H:i" }}</span>{% endif %}</time></td><td><time>{{ row.call.atd|date:"d/m/Y H:i"|default:"—" }}</time></td><td>{{ row.call.get_status_display }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="muted">{% trans "No call of this vessel that you may read." %}</td></tr>{% endfor %}</table></div>
+  {% if file.inspections %}<h3 style="margin-top:22px">{% trans "Inspections on board in this port" %}{% if file.detentions %} — {{ file.detentions }} {% trans "detention(s)" %}{% endif %}</h3>
+  <div class="tablewrap"><table class="grid"><thead><tr><th>{% trans "Date" %}</th><th>{% trans "Call" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Authority" %}</th><th>{% trans "Outcome" %}</th><th>{% trans "Findings" %}</th></tr></thead>
+  {% for i in file.inspections %}<tr><td><time>{{ i.started_at|date:"d/m/Y" }}</time></td><td class="code">{{ i.call.reference }}</td><td>{{ i.get_kind_display }}</td><td>{{ i.authority }}</td><td>{{ i.get_outcome_display }}{% if i.deficiencies %} ({{ i.deficiencies }}){% endif %}{% if i.detention_in_force %} <span class="chip contested">{% trans "in force" %}</span>{% endif %}</td><td class="small">{{ i.findings|truncatechars:160 }}</td></tr>{% endfor %}</table></div>{% endif %}
+</section>
+{% endblock %}

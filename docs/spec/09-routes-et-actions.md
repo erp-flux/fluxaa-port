@@ -89,6 +89,7 @@ Toutes les URL servies par la plateforme, la vue qui les traite et le chapitre d
 | `/compte/deconnexion/` | `logout` | `core.views.logout_view` | oui |
 | `/compte/langue/` | `language` | `core.views.language` | oui |
 | `/compte/theme/` | `theme` | `core.views.theme` | oui |
+| `/compte/version/` | `design` | `core.views.design` | **non** |
 | `/compte/mfa/activer/` | `mfa_setup` | `core.views.mfa_setup` | oui |
 | `/compte/mfa/verifier/` | `mfa_verify` | `core.views.mfa_verify` | oui |
 | `/compte/` | `profile` | `core.views.profile` | oui |

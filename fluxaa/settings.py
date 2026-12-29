@@ -110,6 +110,7 @@ MIDDLEWARE = [
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
+    "apps.core.designs.DesignMiddleware",  # version 1 or 2 of the interface, as chosen on the device
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -127,8 +128,12 @@ TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [BASE_DIR / "templates"],
-        "APP_DIRS": True,
         "OPTIONS": {
+            "loaders": [("apps.core.designs.CachedLoader", [
+                "apps.core.designs.Version1Loader",
+                "django.template.loaders.filesystem.Loader",
+                "django.template.loaders.app_directories.Loader",
+            ])],
             "context_processors": [
                 "django.template.context_processors.request",
                 "django.template.context_processors.i18n",
@@ -203,6 +208,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 30 * 1024 * 1024
 # and headings (up to 80 rows per table): the largest form grown to the most posts about 3,900 fields
 # (tests/test_form_fill.py checks it stays below this limit). Django's default of 1,000 is for ordinary pages.
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 6000
+FLUXAA_DEFAULT_DESIGN = env("FLUXAA_DEFAULT_DESIGN", "1")  # the version shown to a device that has not chosen yet
 FLUXAA_MAX_UPLOAD_MB = int(env("FLUXAA_MAX_UPLOAD_MB", "25"))
 
 # --------------------------------------------------------------------------------------

@@ -22,6 +22,7 @@
 <main id="main" class="entry-panel{% block panel_class %}{% endblock %}">
   <header class="entry-head">
     <a class="brand" href="/"><span class="brand-mark">{% icon "mark" %}</span><span class="brand-name">FLUXAA <small>Port</small></span></a>
+    {% include "core/_design_switch.html" %}
     <form method="post" action="{% url 'core:language' %}" class="langswitch" aria-label="{% trans 'Language' %}">{% csrf_token %}
       <input type="hidden" name="next" value="{{ request.get_full_path }}">
       <button name="language" value="fr" aria-pressed="{% if LANGUAGE_CODE == 'fr' %}true{% else %}false{% endif %}" lang="fr">FR</button>

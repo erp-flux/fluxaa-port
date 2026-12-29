@@ -247,8 +247,21 @@ def build_strip(call) -> dict | None:
     if now < end:
         segs.append({"kind": "future", "left": round(pct(max(now, start)), 2), "width": round(100 - pct(max(now, start)), 2),
                      "label": _("Estimated")})
+    marks = []  # the times written under the strip in version 1 of the interface
+    for label, moment in (("ATA", call.ata or call.eta), ("NOR", call.nor_at), ("ATB", call.atb or call.etb),
+                          ("T0", call.t0), ("T1", call.t1), ("ATD", call.atd or call.etd)):
+        if moment and start <= moment <= end:
+            actual = {"ATA": call.ata, "ATB": call.atb, "ATD": call.atd}.get(label, moment)
+            left = round(pct(moment), 2)
+            marks.append({"label": label, "left": left, "time": moment, "estimate": actual is None, "end": left > 86})
+    # avoid overlapping labels: keep marks at least 7 % apart
+    spaced, last = [], -100.0
+    for m in sorted(marks, key=lambda m: m["left"]):
+        if m["left"] - last >= 7:
+            spaced.append(m)
+            last = m["left"]
     now_pct = round(pct(now), 2) if start < now < end else None
-    return {"segments": [s for s in segs if s], "start": start, "end": end,
+    return {"segments": [s for s in segs if s], "marks": spaced, "start": start, "end": end,
             "now": now_pct, "now_end": now_pct is not None and now_pct > 86}
 
 
@@ -789,10 +802,12 @@ def vessel_detail(request, pk):
         messages.success(request, _("Particulars of %(name)s recorded.") % {"name": vessel.name})
         return redirect("registry:vessel_detail", pk=vessel.pk)
     current_call = rights.call_queryset_for_user(request.user).filter(vessel=vessel, status__in=ACTIVE_STATUSES).order_by("eta").first()
+    # the short list of version 1 of the interface; version 2 reads the history below
+    calls = list(rights.call_queryset_for_user(request.user).filter(vessel=vessel).select_related("agency", "berth").order_by("-eta").distinct()[:10])
     from apps.compliance.services import vessel_context  # certificates, history in the port, inspections (v1.9)
 
     return render(request, "registry/vessel_detail.html", {
-        "vessel": vessel, "groups": _vessel_groups(vessel, posted), "editable": editable, "current_call": current_call, "section": "vessels",
+        "vessel": vessel, "groups": _vessel_groups(vessel, posted), "editable": editable, "current_call": current_call, "calls": calls, "section": "vessels",
         "missing": _missing_particulars(vessel),
         "kind_label": vessel.get_vessel_kind_display(), "file": vessel_context(vessel, actor, request.user),
     })

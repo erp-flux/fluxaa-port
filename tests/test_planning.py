@@ -161,7 +161,7 @@ def test_the_time_of_arrival_is_declared_computed_from_the_ais_and_requested(wor
     newer = services.request_arrival(cap, call, now(11), "Pilot available at 08:00")
     req.refresh_from_db()
     assert req.cancelled_at is not None and services.current_arrival_request(call) == newer
-    assert "Arrivals: the time declared" in client.get("/port/planification/").content.decode()
+    assert "Expected arrivals" in client.get("/port/planification/").content.decode()
     # once she has arrived there is nothing left to request or to compute
     PortCall.objects.filter(pk=call.pk).update(ata=timezone.now())
     call.refresh_from_db()

@@ -15351,3 +15351,59 @@ msgstr "manquante(s)"
 
 msgid "Calls by state"
 msgstr "Escales par état"
+
+msgid "Version of the interface"
+msgstr "Version de l'interface"
+
+msgid "No device is remembered."
+msgstr "Aucun appareil mémorisé."
+
+msgid "Expected arrivals"
+msgstr "Arrivées attendues"
+
+msgid "Signed by both sides."
+msgstr "Signée par les deux parties."
+
+msgid "Cause of the interruption"
+msgstr "Cause de l'interruption"
+
+msgid "Restricted reason"
+msgstr "Motif à accès restreint"
+
+msgid "The quantities"
+msgstr "Les quantités"
+
+msgid "pre-filled from the announcement"
+msgstr "prérempli depuis l'annonce"
+
+msgid "Your access to this call does not allow acting on the tasks."
+msgstr "Votre accès à cette escale ne permet pas d'agir sur les tâches."
+
+msgid "Restricted scenario"
+msgstr "Scénario à accès restreint"
+
+msgid "person-call pairs above 15"
+msgstr "couples personne-escale au-dessus de 15"
+
+msgid "To be regularised"
+msgstr "À régulariser"
+
+msgid "This call is closed."
+msgstr "Cette escale est close."
+
+msgid "To read again before sending."
+msgstr "À relire avant l'envoi."
+
+msgid "Filed in the security space."
+msgstr "Déposé dans l'espace sûreté."
+
+msgid "Suggested parties"
+msgstr "Parties suggérées"
+
+#, python-format
+msgid "Draft written by the assistant at %(t)s."
+msgstr "Brouillon rédigé par l'assistant à %(t)s."
+
+#, python-format
+msgid "this berth receives: %(kinds)s — not the kind of cargo chosen."
+msgstr "ce poste reçoit : %(kinds)s — pas la nature de cargaison choisie."

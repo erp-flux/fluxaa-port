@@ -8,6 +8,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+import pytest
 from django.conf import settings
 from django.urls import reverse
 
@@ -46,8 +47,9 @@ def _declarations(text: str) -> dict[str, list[tuple[int, int]]]:
     return found
 
 
-def test_no_section_of_the_stylesheet_restyles_a_selector_of_another_section():
-    text = STYLESHEET.read_text(encoding="utf-8")
+@pytest.mark.parametrize("sheet", [STYLESHEET, STYLESHEET.with_name("fluxaa-v1.css")], ids=["version 2", "version 1"])
+def test_no_section_of_the_stylesheet_restyles_a_selector_of_another_section(sheet):
+    text = sheet.read_text(encoding="utf-8")
     declared = _declarations(text)
     assert len(declared) > 300, "the stylesheet was not read as expected"
     twice = {selector: [line for _, line in places] for selector, places in declared.items()

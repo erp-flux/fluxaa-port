@@ -14,7 +14,7 @@
   <div class="tide">
     <div><strong>{{ data.notifications.average|default_if_none:"—" }}</strong><span>{% trans "average per person and per call" %}</span></div>
     <div><strong>{{ data.notifications.max|default_if_none:"—" }}</strong><span>{% trans "highest" %}</span></div>
-    <div><strong>{{ data.notifications.over_threshold }}</strong><span>{% trans "person-call pairs above 15 (EF-6 target)" %}</span></div>
+    <div><strong>{{ data.notifications.over_threshold }}</strong><span>{% trans "person-call pairs above 15" %}</span></div>
     <div><strong>{{ data.escalated_tasks }}</strong><span>{% trans "tasks escalated" %}</span></div>
   </div>
 </section>

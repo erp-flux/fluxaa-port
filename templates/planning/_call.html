@@ -10,7 +10,7 @@
     {% if m.regularised_at %}<p class="small"><b>{% blocktrans with t=m.regularised_at|date:"d/m H:i" who=m.regularised_label %}Regularised on {{ t }} by {{ who }}{% endblocktrans %}</b> — {{ m.regularisation|linebreaksbr }}</p>
     {% elif m.status != "CANCELLED" %}
     <p class="small">{% if planning.emergency_in_force and planning.emergency_in_force.pk == m.pk %}{% blocktrans with t=m.stands_until|date:"d/m H:i" %}The order stands for the movement authorization until {{ t }}.{% endblocktrans %}{% else %}{% trans "The order no longer stands for the movement authorization." %}{% endif %}
-      <b>{% trans "To be regularised: the call is not closed before the harbour master has written the account of the movement." %}</b></p>
+      <b>{% trans "To be regularised" %}</b></p>
     {% if planning.can_regularise %}<details class="action"><summary>{% trans "Write the account that regularises it" %}</summary><div><form method="post" action="{% url 'planning:call_action' call.pk %}" class="form">{% csrf_token %}<input type="hidden" name="do" value="emergency_regularise"><input type="hidden" name="movement" value="{{ m.pk }}">
       <label for="acc{{ m.pk }}">{% trans "What happened, what was done, how it ended" %}</label><textarea id="acc{{ m.pk }}" name="account" rows="4" required minlength="30"></textarea>
       <button class="btn small">{% trans "Regularise" %}</button></form></div></details>{% endif %}
@@ -39,7 +39,6 @@
     {% if planning.can_anchor %}<details class="action"><summary>{% trans "Give an anchorage position" %}</summary><div><form method="post" action="{% url 'planning:call_action' call.pk %}" class="form">{% csrf_token %}<input type="hidden" name="do" value="anchor">
       <div class="row"><div><label>{% trans "Latitude" %}</label><input name="latitude" inputmode="decimal" required placeholder="6.0915"></div><div><label>{% trans "Longitude" %}</label><input name="longitude" inputmode="decimal" required placeholder="1.2960"></div>
       <div><label>{% trans "Swinging circle (m)" %}</label><input name="radius_m" inputmode="numeric" value="300"></div></div>
-      <p class="small muted">{% trans "Decimal degrees, south and west negative." %}</p>
       <button class="btn small">{% trans "Give the position" %}</button></form></div></details>{% endif %}
     {% if planning.can_order_emergency and not planning.emergency_in_force %}<details class="action danger"><summary>{% trans "Order an emergency movement" %}</summary><div><form method="post" action="{% url 'planning:call_action' call.pk %}" class="form" data-confirm="{% trans 'Order this emergency movement? Every party of the call is told at once.' %}">{% csrf_token %}<input type="hidden" name="do" value="emergency">
       <div class="row"><div><label for="emk">{% trans "Movement" %}</label><select id="emk" name="kind" required>{% for value, label in planning.emergency_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
